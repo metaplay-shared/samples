@@ -1,0 +1,18 @@
+/* The round's result (RoundOver.uxml). */
+
+.result__title {
+    margin-bottom: 4px;
+    font-size: 24px;
+    -unity-text-align: middle-center;
+}
+
+.result__title--big { font-size: 30px; }
+.result__title--won { color: var(--accent-gold); }
+.result__title--draw { color: var(--accent-amber); }
+
+.result__text {
+    margin-bottom: 20px;
+    color: var(--text-secondary);
+    font-size: 14px;
+    -unity-text-align: middle-center;
+}

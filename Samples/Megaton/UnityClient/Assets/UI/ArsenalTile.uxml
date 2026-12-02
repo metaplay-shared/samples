@@ -1,0 +1,9 @@
+<!-- One warhead size in the arsenal (MatchScreen.cs makes one per size): its charge ring, yield and state. -->
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:mt="Game.UnityClient.UI">
+    <ui:Button name="tile" class="arsenal-tile">
+        <mt:ChargeRing name="ring" class="fill" picking-mode="Ignore" />
+        <ui:Label name="megatons" class="arsenal-tile__megatons font-bold" picking-mode="Ignore" />
+        <ui:Label text="MT" class="arsenal-tile__unit" picking-mode="Ignore" />
+        <ui:Label name="label" class="arsenal-tile__label font-bold" picking-mode="Ignore" />
+    </ui:Button>
+</ui:UXML>

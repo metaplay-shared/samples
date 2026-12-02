@@ -1,0 +1,23 @@
+{
+    "name": "Megaton.Client.Editor",
+    "rootNamespace": "Game.UnityClient.Editor",
+    "references": [
+        "Megaton.Client",
+        "Metaplay",
+        "Metaplay.Unity",
+        "Metaplay.Unity.Editor",
+        "SharedCode",
+        "ClientCore"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

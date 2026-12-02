@@ -1,0 +1,7 @@
+{
+  "name": "io.metaplay.samples.megaton.clientcore",
+  "version": "0.1.0",
+  "displayName": "Megaton Client Core",
+  "description": "The engine-neutral client code the Megaton clients share. A Unity client imports it as a local package, next to the shared code it builds on.",
+  "unity": "6000.7"
+}

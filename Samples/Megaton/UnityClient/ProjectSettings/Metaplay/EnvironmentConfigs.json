@@ -1,0 +1,60 @@
+[
+  {
+    "Id": "localhost",
+    "DisplayName": null,
+    "Description": "A game server on this machine: metaplay dev server.",
+    "DoNotBuildForDevices": true,
+    "ConnectionEndpointConfig": {
+      "ServerHost": "localhost",
+      "ServerPort": 9339,
+      "ServerPortForWebSocket": 9380,
+      "EnableTls": false,
+      "CdnBaseUrl": "http://localhost:5552/",
+      "PublicWebApiUrl": "http://localhost:5560/",
+      "CommitIdCheckRule": "Disabled",
+      "BackupGateways": [],
+      "IsOfflineMode": false
+    },
+    "ClientLoggingConfig": {
+      "LogLevel": "Debug",
+      "LogLevelOverrides": []
+    },
+    "ClientGameConfigBuildApiConfig": {
+      "AdminApiBaseUrl": "http://localhost:5550/api/",
+      "GameConfigPublishPolicy": "Allowed",
+      "AdminApiAuthenticationTokenProvider": "None",
+      "AdminApiCredentialsPath": null,
+      "AdminApiUseOpenIdConnectIdToken": false,
+      "AdminApiOAuth2Settings": null
+    }
+  },
+  {
+    "Id": "offline",
+    "DisplayName": null,
+    "Description": "No game server. Offline mode reaches the main menu only.",
+    "DoNotBuildForDevices": false,
+    "ConnectionEndpointConfig": {
+      "ServerHost": null,
+      "ServerPort": 0,
+      "ServerPortForWebSocket": 0,
+      "EnableTls": false,
+      "CdnBaseUrl": null,
+      "PublicWebApiUrl": null,
+      "CommitIdCheckRule": "Disabled",
+      "BackupGateways": [],
+      "IsOfflineMode": true
+    },
+    "ClientLoggingConfig": {
+      "LogLevel": "Verbose",
+      "LogLevelOverrides": []
+    },
+    "ClientGameConfigBuildApiConfig": {
+      "AdminApiBaseUrl": null,
+      "GameConfigPublishPolicy": "NotAllowed",
+      "AdminApiAuthenticationTokenProvider": "None",
+      "AdminApiCredentialsPath": null,
+      "AdminApiUseOpenIdConnectIdToken": false,
+      "AdminApiOAuth2Settings": null
+    }
+  }
+]

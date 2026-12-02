@@ -1,0 +1,24 @@
+@using Game.ClientCore
+@implements IDisposable
+@inject MetaplayClientService MetaplayService
+
+@* The main menu's backdrop: an auto-rotating globe that shows the presenter's demo scene, with missile arcs. The
+   hosting page layers the logo and the Play button over it. *@
+<div class="menu-globe">
+    <GlobeView @ref="_globe" />
+</div>
+
+@code {
+    private GlobeView? _globe;
+
+    protected override void OnInitialized() => MetaplayService.OnFrame += OnFrame;
+
+    // No StateHasChanged: a new scene changes only what the JS renderer draws, not this component's markup.
+    private void OnFrame()
+    {
+        if (MetaplayService.Presenter is { ShowsMatch: false } presenter)
+            _globe?.ShowSceneOf(presenter);
+    }
+
+    public void Dispose() => MetaplayService.OnFrame -= OnFrame;
+}

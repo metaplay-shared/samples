@@ -1,0 +1,22 @@
+<!-- The match over the globe: the round clock at the top, the target prompt, and the player's arsenal docked at the
+     bottom, or the eliminated notice (MatchScreen.cs). -->
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:mt="Game.UnityClient.UI">
+    <ui:Style src="MatchHud.uss" />
+    <ui:VisualElement name="hud-column" class="column match__column" picking-mode="Ignore">
+        <ui:VisualElement name="globe-area" class="match__area" picking-mode="Ignore">
+            <ui:Label name="round-timer" class="round-timer font-display" picking-mode="Ignore" />
+            <ui:Label name="prompt" text="SELECT TARGET CITY" class="match__prompt font-bold" picking-mode="Ignore" />
+        </ui:VisualElement>
+        <ui:VisualElement name="controls" class="match__controls" picking-mode="Ignore">
+            <ui:VisualElement name="arsenal" class="arsenal">
+                <ui:VisualElement name="tiles" class="arsenal__grid" />
+                <ui:Label name="hint" class="arsenal__hint" />
+            </ui:VisualElement>
+            <ui:Button name="leave" text="Leave match" class="match__leave" />
+            <ui:VisualElement name="eliminated">
+                <ui:Label text="Your nation has been wiped out. Spectating…" class="match__eliminated" />
+                <ui:Button name="eliminated-leave" text="Leave match" class="mt-button font-bold mt-button--blue" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

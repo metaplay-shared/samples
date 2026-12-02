@@ -1,0 +1,153 @@
+/* The match HUD (MatchHud.uxml) and its arsenal tiles (ArsenalTile.uxml). */
+
+.match__column {
+    flex-direction: column;
+}
+
+.match__area {
+    flex-grow: 1;
+    align-items: center;
+    justify-content: space-between;
+    padding: 56px 0 16px 0;
+}
+
+/* The round clock floating over the globe. The web's box is 56 px tall: 6 px of padding around a line of text taller
+   than a label's, so the padding here makes up the difference. */
+.round-timer {
+    padding: 11px 20px;
+    border-width: 1px;
+    border-color: rgba(31, 127, 255, 0.1);
+    border-radius: 12px;
+    background-color: rgba(2, 6, 10, 0.88);
+    color: var(--accent-blue);
+    font-size: 30px;
+}
+
+/* The "select a target" prompt while a warhead is armed; MatchScreen.cs pulses its opacity. Padded to the web's
+   37 px box, as the timer is. */
+.match__prompt {
+    padding: 9.5px 16px;
+    border-width: 1px;
+    border-color: var(--accent-amber);
+    border-radius: 8px;
+    background-color: rgba(245, 166, 35, 0.018);
+    color: var(--accent-amber);
+    font-size: 14px;
+    letter-spacing: 1.4px;
+}
+
+.match__controls {
+    padding: 12px 16px 20px 16px;
+}
+
+.match__leave {
+    margin-top: 12px;
+    height: 37px;
+    border-radius: 8px;
+    background-color: var(--hud-surface);
+    color: var(--text-muted);
+    font-size: 14px;
+}
+
+.match__eliminated {
+    margin-bottom: 12px;
+    padding: 12px;
+    border-width: 1px;
+    border-color: var(--border-color);
+    border-radius: 12px;
+    background-color: var(--hud-surface);
+    color: var(--text-secondary);
+    font-size: 14px;
+    white-space: normal;
+    -unity-text-align: middle-center;
+}
+
+/* ---- The arsenal: one tile per warhead size, framed in the player's nation colour (set by MatchScreen.cs) ---- */
+.arsenal {
+    padding: 12px;
+    border-width: 1px;
+    border-color: var(--border-color);
+    border-radius: 12px;
+    background-color: var(--hud-surface);
+}
+
+.arsenal__grid {
+    flex-direction: row;
+    justify-content: space-between;
+}
+
+/* As tall as the web's line, so the arsenal is as tall as the web's, 144 px. */
+.arsenal__hint {
+    min-height: 18px;
+    margin-top: 10px;
+    color: var(--text-muted);
+    font-size: 12px;
+    white-space: normal;
+    -unity-text-align: middle-center;
+}
+
+/* A raised key that the tile's state recolours: amber when armed, blue when ready, recessed while charging. The
+   neutral look is a warhead that is neither, such as one whose launch is on its way to the server. Square: four of
+   them and three 8 px gaps fill the 390 px inside the arsenal, as the column is always 448 px wide. The web's
+   gradients are their middle colours. */
+.arsenal-tile {
+    width: 91.5px;
+    height: 91.5px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-bottom-width: 3px;
+    border-color: rgba(180, 200, 230, 0.082);
+    border-bottom-color: rgba(0, 0, 0, 0.73);
+    background-color: rgba(120, 140, 170, 0.036);
+    align-items: center;
+    justify-content: center;
+}
+
+.arsenal-tile--ready {
+    border-color: var(--accent-blue);
+    border-bottom-color: rgba(0, 40, 90, 0.97);
+    background-color: rgba(31, 127, 255, 0.043);
+}
+
+.arsenal-tile--armed {
+    border-color: var(--accent-amber);
+    border-bottom-color: rgba(120, 70, 0, 0.97);
+    background-color: rgba(245, 166, 35, 0.036);
+}
+
+.arsenal-tile--charging {
+    border-width: 1px;
+    /* The web's white at 12% over the background. */
+    border-color: rgb(43, 46, 48);
+    background-color: rgb(14, 17, 20);
+}
+
+/* A charging tile is disabled, but its ring and countdown stay at full strength. */
+.arsenal-tile:disabled {
+    opacity: 1;
+}
+
+.arsenal-tile__megatons {
+    font-size: 18px;
+}
+
+.arsenal-tile__unit {
+    margin-top: 2px;
+    color: var(--text-muted);
+    font-size: 9px;
+}
+
+.arsenal-tile__label {
+    margin-top: 4px;
+    color: var(--text-secondary);
+    font-size: 9px;
+}
+
+.arsenal-tile--ready .arsenal-tile__label {
+    color: var(--accent-blue);
+}
+
+.arsenal-tile--armed .arsenal-tile__label,
+.arsenal-tile--armed .arsenal-tile__megatons {
+    color: var(--accent-amber);
+}

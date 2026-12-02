@@ -1,0 +1,31 @@
+/* The connection overlay (ConnectionOverlay.uxml). */
+
+.connection {
+    background-color: rgba(2, 6, 10, 0.97);
+}
+
+.connection__connecting {
+    align-items: center;
+}
+
+.connection__spinner {
+    width: 40px;
+    height: 40px;
+}
+
+.connection__title {
+    margin-top: 12px;
+    color: var(--text-primary);
+    font-size: 18px;
+}
+
+.connection__text {
+    margin-top: 4px;
+    color: var(--text-secondary);
+    font-size: 14px;
+}
+
+.connection__error {
+    margin-bottom: 20px;
+    font-size: 12px;
+}

@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    TEST CODE. The autoplay scenarios in ClientTesting/, which play every Megaton client the same way for the
+    end-to-end tests (ClientTesting/README.md). It is an assembly of its own, apart from the game's code in
+    SharedCode/ and ClientCore/, and nothing in those references it. The web client references this project. A Unity
+    client imports ClientTesting/ as source, so the code there is C# 9 with no implicit usings and nothing a Unity
+    client lacks. This project sits outside ClientTesting/ because Unity would import its build output.
+  -->
+  <PropertyGroup>
+    <!-- Both flavors, as ClientCore has: net10.0-browser for the web client, and net10.0 for ClientCore.Tests. -->
+    <TargetFrameworks>net10.0;net10.0-browser</TargetFrameworks>
+    <LangVersion>9</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>Game.ClientTesting</RootNamespace>
+    <Version>0.1.0.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\ClientTesting\**\*.cs" LinkBase="ClientTesting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ClientCore\ClientCore.csproj" />
+  </ItemGroup>
+
+</Project>

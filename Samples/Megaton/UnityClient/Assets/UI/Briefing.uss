@@ -1,0 +1,66 @@
+/* The briefing (Briefing.uxml). BriefingScreen.cs builds a row per nation, coloured by its bloc. */
+
+.mt-dialog--briefing {
+    align-items: stretch;
+    padding: 20px;
+}
+
+.briefing__countdown {
+    margin-bottom: 8px;
+    color: var(--accent-gold);
+    font-size: 88px;
+    -unity-text-align: middle-center;
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: var(--accent-gold-deep);
+}
+
+.briefing__title {
+    margin-bottom: 12px;
+    color: var(--text-muted);
+    font-size: 14px;
+    -unity-text-align: middle-center;
+}
+
+.briefing__row {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 6px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: rgba(0, 0, 0, 0);
+}
+
+.briefing__row--self {
+    background-color: rgb(17, 21, 25);
+}
+
+.briefing__dot {
+    width: 12px;
+    height: 12px;
+    margin-right: 10px;
+    border-radius: 6px;
+}
+
+.briefing__name {
+    flex-grow: 1;
+    flex-shrink: 1;
+    overflow: hidden;
+    font-size: 14px;
+    text-overflow: ellipsis;
+    -unity-text-align: middle-left;
+}
+
+.briefing__bloc {
+    margin-left: 8px;
+    color: var(--text-muted);
+    font-size: 12px;
+}
+
+.briefing__you {
+    margin-left: 8px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    color: var(--bg-primary);
+    font-size: 10px;
+}

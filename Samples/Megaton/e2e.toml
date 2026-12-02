@@ -1,0 +1,42 @@
+# The browser test stack, run by run_e2e.py next to this file: `python3 run_e2e.py`.
+
+# One build of this solution builds the game server, the web client and the test assembly. List only projects the
+# run starts or tests: the harness starts the outputs of this build with --no-build.
+build = "tools/e2e-stack.slnx"
+
+[server]
+project = "Backend/Server"
+
+# The matchmaker gives a lone queued player a match of CPU nations once its fill wait has passed. The fixtures that
+# check what a queued player can do (MatchmakingTests, the autoplay queue scenario) need the player to stay queued
+# while they run, so the fill wait is longer here than the shipped 10 seconds. The fixtures that want a match press
+# Start now, except MatchmakingTests.LonePlayer_GetsAMatchOfCpuNations_WhenTheFillWaitRunsOut, which waits the fill
+# wait out.
+testArgs = [
+    "--Matchmaking:FillWait=00:00:30",
+]
+testArgsAllowed = [
+    "Matchmaking:FillWait",
+]
+
+[client]
+project = "WebClient/WebClient.csproj"
+framework = "net10.0-browser"
+
+# Every fixture except the ones that own a game server, so a new fixture lands here unless it is given the OwnServer
+# category.
+[[phases]]
+name = "WebClient.Tests"
+command = ["dotnet", "test", "WebClient.Tests/WebClient.Tests.csproj", "--no-build",
+    "--filter", "TestCategory!=OwnServer"]
+nunitWorkers = true
+playwright = "WebClient.Tests/bin/Debug/net10.0"
+
+# The fixtures that stop and start their own game server, to show that each client gets back to the menu after it
+# loses the server (WebClient.Tests/AutoplayReconnectTests.cs). The shared server is stopped for them, and theirs
+# binds the same ports (WebClient.Tests/GameServerProcess.cs).
+[[phases]]
+name = "OwnServer"
+server = false
+command = ["dotnet", "test", "WebClient.Tests/WebClient.Tests.csproj", "--no-build",
+    "--filter", "TestCategory=OwnServer"]

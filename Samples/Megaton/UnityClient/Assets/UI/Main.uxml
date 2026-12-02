@@ -1,0 +1,24 @@
+<!-- The client's one panel: the city labels over the globe, then the screens, each in a file of its own. GameUi
+     (Assets/Code/UI/GameUi.cs) shows the screen for the client's state. Layout-only containers let pointer events
+     through to the globe. -->
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:mt="Game.UnityClient.UI">
+    <ui:Style src="Theme.uss" />
+    <ui:Style src="CityLabels.uss" />
+    <ui:Template name="Menu" src="Menu.uxml" />
+    <ui:Template name="FindingMatch" src="FindingMatch.uxml" />
+    <ui:Template name="Briefing" src="Briefing.uxml" />
+    <ui:Template name="MatchHud" src="MatchHud.uxml" />
+    <ui:Template name="RoundOver" src="RoundOver.uxml" />
+    <ui:Template name="ConnectionOverlay" src="ConnectionOverlay.uxml" />
+    <ui:VisualElement name="root" class="fill" picking-mode="Ignore">
+        <ui:VisualElement name="city-labels" class="fill" picking-mode="Ignore" />
+        <ui:VisualElement name="safe-area" class="fill" picking-mode="Ignore">
+            <ui:Instance template="Menu" name="menu" class="fill" picking-mode="Ignore" />
+            <ui:Instance template="MatchHud" name="match-hud" class="fill" picking-mode="Ignore" />
+        </ui:VisualElement>
+        <ui:Instance template="FindingMatch" name="finding-match" class="fill" picking-mode="Ignore" />
+        <ui:Instance template="Briefing" name="briefing" class="fill" picking-mode="Ignore" />
+        <ui:Instance template="RoundOver" name="round-over" class="fill" picking-mode="Ignore" />
+        <ui:Instance template="ConnectionOverlay" name="connection" class="fill" picking-mode="Ignore" />
+    </ui:VisualElement>
+</ui:UXML>

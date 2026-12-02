@@ -1,0 +1,12 @@
+<!-- The main menu over the rotating globe: the logo at the top, and Play at the bottom (MenuScreen.cs). The globe is
+     framed in the whole screen. -->
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="Menu.uss" />
+    <ui:VisualElement name="menu-column" class="column menu" picking-mode="Ignore">
+        <ui:VisualElement name="logo" class="menu__logo" picking-mode="Ignore" />
+        <ui:VisualElement name="actions" class="menu__actions" picking-mode="Ignore">
+            <ui:Button name="play" text="PLAY" class="menu__play font-display" />
+            <ui:Label name="note" class="menu__note" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

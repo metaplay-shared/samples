@@ -1,0 +1,7 @@
+
+Bot:
+  MaxBots:                  1
+  SpawnRate:                10
+  # Longer than a round, so that a bot plays its round to the end and leaves the match.
+  ExpectedSessionDuration:  00:10:00
+  #ForceConflictingPlayerId: true

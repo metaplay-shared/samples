@@ -1,0 +1,7 @@
+{
+  "name": "io.metaplay.samples.megaton.clientassets",
+  "version": "0.1.0",
+  "displayName": "Megaton Client Assets",
+  "description": "The baked data every Megaton client draws, such as the globe. A Unity client imports it as a local package.",
+  "unity": "6000.7"
+}

@@ -1,0 +1,21 @@
+/* The city labels over the globe (CityLabels.cs), in the city's bloc colour. */
+
+/* Moved to the city's place on the screen by its translation. */
+.city-label-anchor {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+}
+
+.city-label {
+    position: absolute;
+    translate: -50% -100%;
+    font-size: 10px;
+    -unity-text-outline-width: 0.3px;
+    -unity-text-outline-color: rgba(0, 0, 0, 0.87);
+    opacity: 0.9;
+    padding: 0;
+    margin: 0;
+}

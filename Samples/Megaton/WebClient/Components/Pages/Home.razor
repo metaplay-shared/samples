@@ -1,0 +1,116 @@
+@page "/"
+@inherits GamePageBase
+@using Game.ClientCore
+@using Game.Logic
+@using Metaplay.Core
+@using Metaplay.Core.Serialization
+@using Microsoft.Extensions.Logging
+@using System.Web
+@using WebClientBase.Configuration
+@inject WebClientConfig Config
+@inject HttpClient Http
+@inject ILogger<Home> Logger
+@inject NavigationManager Navigation
+
+<PageTitle>@Config.AppTitle</PageTitle>
+
+@* The startup splash shows until the first session has a player and the baked globe has loaded, and with
+   ?megaton-replay until the recorded match has loaded too. The connection overlay (WebClientBase/Components/App.razor)
+   shows connection trouble, so this page does not check the connection. *@
+<StartupSplash IsReady="Player != null && Presenter != null && (_replayUrl is null || MetaplayService.Playback is not null)">
+    @if (Screen.ShowsMatch())
+    {
+        @* The @key mounts a new view for each match, so each match starts with an empty globe. *@
+        <MatchView @key="Presenter!.Hud.Match?.EntityId" />
+    }
+    else
+    {
+        @* The menu globe stays mounted while the player is queued, so the backdrop stays during matchmaking. *@
+        <MenuGlobeBackground />
+
+        <section class="menu">
+            <img src="images/logo.png" alt="Megaton" class="menu__logo animate-fade-in animate-float" />
+
+            @if (!ShowsDialog)
+            {
+                <div class="menu__actions">
+                    <button class="btn-hero btn-glossy font-display menu__play"
+                            disabled="@(!Matchmaking.CanPressPlay)"
+                            @onclick="@(() => Matchmaking.FindMatch())">
+                        @Matchmaking.PlayButtonText
+                    </button>
+                    @if (Matchmaking.MenuNote is string note)
+                    {
+                        <p class="menu__note" role="@(Matchmaking.ShowsJoinFailed ? "alert" : null)">@note</p>
+                    }
+                </div>
+            }
+        </section>
+
+        @* The match-finding dialog. Its countdown shows the longest time the player can still wait. A match can form
+           sooner. After the player presses Start now, both buttons stay disabled until the match arrives. *@
+        @if (ShowsDialog)
+        {
+            <div class="mt-scrim mt-scrim--light animate-fade-in">
+                <div class="mt-dialog animate-pop-in" role="dialog" aria-modal="true" aria-labelledby="finding-match-title">
+                    <h2 id="finding-match-title" class="font-display mt-dialog__title">🛰️ FINDING A MATCH</h2>
+
+                    <div class="radar" aria-hidden="true">
+                        <div class="radar-sweep"></div>
+                        <span class="radar-blip" style="top: 30%; left: 62%;"></span>
+                        <span class="radar-blip radar-blip-delayed" style="top: 64%; left: 38%;"></span>
+                    </div>
+
+                    <p class="mt-dialog__text">CPU nations take the empty seats.</p>
+                    <p class="mt-dialog__countdown" role="status">@Matchmaking.FormatQueueCountdown(MetaTime.Now)</p>
+
+                    <button class="btn-glossy mt-button mt-button--green"
+                            disabled="@(!Matchmaking.CanActInQueue)"
+                            @onclick="@(() => Matchmaking.StartMatchNow())">
+                        Start now
+                    </button>
+                    <button class="mt-button mt-button--plain"
+                            disabled="@(!Matchmaking.CanActInQueue)"
+                            @onclick="@(() => Matchmaking.LeaveQueue())">
+                        Leave queue
+                    </button>
+                </div>
+            </div>
+        }
+    }
+</StartupSplash>
+
+@code {
+    private PlayerModel? Player => MetaplayService.PlayerModel;
+    private MatchmakingFlow Matchmaking => MetaplayService.Matchmaking;
+    private MatchPresenter? Presenter => MetaplayService.Presenter;
+
+    private ClientScreen Screen => Presenter!.Screen;
+
+    /// <summary>The URL of the recorded match the page shows (?megaton-replay), or null.</summary>
+    private string? _replayUrl;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // A video capture shows a recorded match instead of the player's own (docs/video-capture.md):
+        // ?megaton-replay=<url of the recording>&megaton-replay-seat=<the seat whose side it shows, from 0>.
+        var query = HttpUtility.ParseQueryString(Navigation.ToAbsoluteUri(Navigation.Uri).Query);
+        _replayUrl = query["megaton-replay"];
+        try
+        {
+            // Only a recording the client ships with: a link to the game must not show a match from another site.
+            if (_replayUrl != null && (!_replayUrl.StartsWith("replays/", StringComparison.Ordinal) || _replayUrl.Contains("..") || _replayUrl.Contains(':')))
+                throw new ArgumentException($"megaton-replay takes a path under replays/, not '{_replayUrl}'");
+            await MetaplayService.LoadPresenterAsync(Http);
+            if (_replayUrl != null)
+                await MetaplayService.LoadPlaybackAsync(Http, _replayUrl, ReplayOptions.ParseSeat(query["megaton-replay-seat"]));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or MetaSerializationException or ArgumentException or InvalidOperationException)
+        {
+            // Without the baked globe or the recording, the startup splash stays up.
+            Logger.LogError(ex, "The baked globe or the recorded match did not load");
+        }
+    }
+
+    private bool ShowsDialog => Screen == ClientScreen.FindingMatch;
+}

@@ -1,0 +1,11 @@
+<!-- The briefing before the round: a big countdown and who is who (BriefingScreen.cs). -->
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="Briefing.uss" />
+    <ui:VisualElement name="scrim" class="fill mt-scrim">
+        <ui:VisualElement name="dialog" class="mt-dialog mt-dialog--briefing">
+            <ui:Label name="countdown" class="briefing__countdown font-display" />
+            <ui:Label text="NATIONS" class="briefing__title font-bold" />
+            <ui:VisualElement name="nations" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

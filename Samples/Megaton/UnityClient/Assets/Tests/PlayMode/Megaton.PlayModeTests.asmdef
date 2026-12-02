@@ -1,0 +1,25 @@
+{
+    "name": "Megaton.PlayModeTests",
+    "rootNamespace": "Game.UnityClient.Tests",
+    "references": [
+        "UnityEngine.TestRunner",
+        "Megaton.Client",
+        "Metaplay",
+        "Metaplay.Unity",
+        "SharedCode",
+        "ClientCore"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

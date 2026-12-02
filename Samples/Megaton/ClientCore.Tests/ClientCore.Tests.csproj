@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Unit tests of ClientCore/, the client code every engine's client shares: what the globe shows for a match, the
+       baked globe data, the match HUD's rules, the matchmaking flow and the session loop. They run on net10.0 against
+       the net10.0 flavor of ClientCore, SharedCode.Client and Metaplay.Client. Outside Backend/, like
+       tools/GameConfigGen.Tests, because they read files outside Backend/, which the server's test image does not
+       contain. -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="NUnit" Version="4.3.2" />
+    <PackageReference Include="NUnit.Analyzers" Version="4.7.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="5.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="NUnit.Framework" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ClientBuild\ClientCore\ClientCore.csproj" />
+    <!-- The autoplay scenarios the end-to-end tests play on every client, tested in ClientTesting/ here. -->
+    <ProjectReference Include="..\ClientBuild\ClientTesting\ClientTesting.csproj" />
+    <!-- The matches the shared-code tests build, so both test projects set up a match the same way. -->
+    <Compile Include="..\Backend\SharedCode.Tests\TestModels.cs" Link="TestModels.cs" />
+  </ItemGroup>
+
+  <!-- The baked globe and the recorded match the clients ship. -->
+  <ItemGroup>
+    <None Include="..\ClientAssets\Globe\world.bin" Link="Globe\world.bin" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\ClientAssets\Replays\showcase.bin" Link="Replays\showcase.bin" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

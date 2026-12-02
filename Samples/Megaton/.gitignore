@@ -1,0 +1,34 @@
+# Visual Studio cache directory
+.vs/
+
+# Visual Studio launch profiles not shared (Megaton.slnLaunch holds the shared ones)
+*.slnLaunch.user
+
+### Metaplay-related ignores
+
+# Build outputs
+**/out/
+**/bin/
+**/obj/
+
+# State dumps from checksum mismatches with server
+StateDump_*.txt
+
+# Metaplay Agent
+/.claude/metaplay-plugin-assets-dir
+/.claude/scheduled_tasks.lock
+/.claude/worktrees/
+
+# Per-user Claude Code settings (machine-specific; shared defaults live in settings.json)
+/.claude/settings.local.json
+**/node_modules/
+
+# Metaplay client storage
+**/PersistentData/
+**/TemporaryCache/
+
+# Python bytecode cache
+__pycache__/
+
+# The world-atlas source data, downloaded on demand by GlobeBake. Its version is pinned by the URL in Program.cs.
+/tools/GlobeBake/countries-110m.json

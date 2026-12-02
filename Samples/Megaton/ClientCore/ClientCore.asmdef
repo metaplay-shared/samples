@@ -1,0 +1,17 @@
+{
+    "name": "ClientCore",
+    "rootNamespace": "Game.ClientCore",
+    "references": [
+        "Metaplay",
+        "SharedCode"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}

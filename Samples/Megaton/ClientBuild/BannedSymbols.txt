@@ -1,0 +1,4 @@
+N:System.Text.Json; Unity's runtime does not ship System.Text.Json
+N:System.Text.Encodings.Web; Unity's runtime does not ship System.Text.Encodings.Web
+N:System.Net.Http; a Unity client loads its files through the engine, not HttpClient
+T:System.Text.Rune; Unity's runtime does not have System.Text.Rune

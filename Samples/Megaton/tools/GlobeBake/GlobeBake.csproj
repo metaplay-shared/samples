@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Bakes the globe every client draws, ClientAssets/Globe/world.bin, from the world-atlas country outlines.
+    Program.cs says how to run it.
+
+    References the client build of the shared code (ClientBuild/ClientCore), because the baked globe is a ClientCore
+    type (WorldData), which this tool writes with the SDK's serializer.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <RootNamespace>Game.GlobeBake</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\ClientBuild\ClientCore\ClientCore.csproj" />
+  </ItemGroup>
+
+</Project>

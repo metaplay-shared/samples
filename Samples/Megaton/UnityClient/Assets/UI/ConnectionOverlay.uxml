@@ -1,0 +1,17 @@
+<!-- The connection state while the session loop is not connected: connecting, or why the connection was lost and,
+     when it can help, a way to reconnect (ConnectionOverlay.cs). -->
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:mt="Game.UnityClient.UI">
+    <ui:Style src="ConnectionOverlay.uss" />
+    <ui:VisualElement name="scrim" class="fill mt-scrim connection">
+        <ui:VisualElement name="connecting" class="connection__connecting">
+            <mt:Spinner class="connection__spinner" />
+            <ui:Label name="connecting-title" class="connection__title font-display" />
+            <ui:Label name="connecting-text" class="connection__text" />
+        </ui:VisualElement>
+        <ui:VisualElement name="lost" class="mt-dialog">
+            <ui:Label name="lost-title" class="mt-dialog__title font-display" />
+            <ui:Label name="lost-text" class="mt-dialog__text connection__error" />
+            <ui:Button name="reconnect" class="mt-button font-bold mt-button--blue" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

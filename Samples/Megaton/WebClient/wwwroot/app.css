@@ -1,0 +1,612 @@
+/* Megaton's styles, in plain CSS, loaded after WebClientBase's app-base.css (see index.html).
+   The base palette (navy + command-blue) is set in Program.cs via ThemeColors, which App.razor renders as CSS
+   variables (--bg-primary, --text-secondary, --accent-blue, ...); use them rather than colour values. The display
+   font, the element reset and the motion toolkit (.font-display, .animate-*, .btn-glossy) live in app-base.css. */
+
+/* ---------------------------------------------------------------------------
+   Design tokens
+   New variables, not overrides, so defining them here is safe even though App.razor injects the theme :root block
+   after this stylesheet. The gold is the hero accent: the Play button and the briefing countdown.
+   --------------------------------------------------------------------------- */
+:root {
+    --accent-gold:       #f5c542;
+    --accent-gold-deep:  #d99a1f;
+    --accent-armed:      var(--accent-amber);
+    --hero-glow:         rgba(245, 197, 66, 0.55);
+    --hud-surface:       color-mix(in srgb, var(--bg-primary) 72%, transparent);
+}
+
+/* ---------------------------------------------------------------------------
+   Full-screen, app-like behaviour on phones: no pull-to-refresh, no double-tap zoom, no long-press selection
+   menus. Real controls stay selectable.
+   --------------------------------------------------------------------------- */
+html,
+body {
+    overscroll-behavior: none;
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+button,
+input,
+textarea,
+select {
+    -webkit-user-select: auto;
+    user-select: auto;
+}
+
+img {
+    -webkit-user-drag: none;
+}
+
+/* ---------------------------------------------------------------------------
+   Motion additions to the base toolkit
+   --------------------------------------------------------------------------- */
+@keyframes mt-slide-up {
+    from { opacity: 0; transform: translateY(0.75rem); }
+    to   { opacity: 1; transform: none; }
+}
+@keyframes mt-pulse {
+    50% { opacity: 0.55; }
+}
+
+.animate-slide-up { animation: mt-slide-up 0.28s var(--ease-spring) both; }
+.animate-pulse    { animation: mt-pulse 2s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+    .animate-slide-up { animation-duration: 0.001s; }
+    .animate-pulse    { animation: none; }
+}
+
+/* ---------------------------------------------------------------------------
+   Hero CTA (the Play button)
+   A glossy, beveled gold key with a breathing glow. Combine with .btn-glossy (depth/press) from app-base.css.
+   --------------------------------------------------------------------------- */
+.btn-hero {
+    background: linear-gradient(180deg, #ffe27a 0%, var(--accent-gold) 48%, var(--accent-gold-deep) 100%);
+    color: #2a1a00;
+    --glow-color: var(--hero-glow);
+    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+    /* Pops in (transform and opacity), then pulses a gold glow (box-shadow). The two animations change different
+       properties, so both can run on the element. */
+    animation: mp-pop-in 0.32s var(--ease-spring) both,
+               mp-pulse-glow 2.4s ease-in-out 0.32s infinite;
+}
+.btn-hero:active:not(:disabled) {
+    filter: brightness(1.04);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .btn-hero {
+        animation: mp-pop-in 0.001s both;
+    }
+}
+
+/* A full-width dialog and HUD button. */
+.mt-button {
+    width: 100%;
+    padding: 0.75rem;
+    border-radius: 0.75rem;
+    color: white;
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+.mt-button--blue  { background: var(--accent-blue); }
+.mt-button--green { background: var(--accent-green); }
+.mt-button--plain { background: transparent; border: 1px solid var(--border-color); color: var(--text-secondary); }
+.mt-button + .mt-button { margin-top: 0.5rem; }
+.mt-button:disabled { opacity: 0.5; }
+
+/* ---------------------------------------------------------------------------
+   Main menu (Pages/Home.razor)
+   The logo at the top and Play at the bottom, over the menu globe (Globe/MenuGlobeBackground.razor). The section
+   lets pointer events through, so drags reach the globe everywhere except the button.
+   --------------------------------------------------------------------------- */
+.menu {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: calc(4.5rem + env(safe-area-inset-top)) 1.5rem calc(8rem + env(safe-area-inset-bottom));
+    pointer-events: none;
+    /* Top and bottom gradients so the logo and the button read against the globe. */
+    background: linear-gradient(to bottom, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0) 28%, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.7) 100%);
+}
+
+.menu__logo {
+    width: 24rem;
+    max-width: 90%;
+    filter: drop-shadow(0 25px 25px rgba(0, 0, 0, 0.15));
+}
+
+.menu__actions {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.menu__play {
+    padding: 1rem 4rem;
+    border-radius: 999px;
+    font-size: 1.5rem;
+    pointer-events: auto;
+}
+
+.menu__note {
+    max-width: 18rem;
+    padding: 0.375rem 0.75rem;
+    border-radius: 0.5rem;
+    background: var(--hud-surface);
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+    text-align: center;
+}
+
+/* ---------------------------------------------------------------------------
+   Dialogs: matchmaking, the briefing and the round result
+   --------------------------------------------------------------------------- */
+.mt-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 2rem;
+    background: rgba(0, 0, 0, 0.4);
+}
+.mt-scrim--light {
+    background: color-mix(in srgb, var(--bg-primary) 35%, transparent);
+}
+
+.mt-dialog {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    max-width: 20rem;
+    padding: 1.5rem;
+    border: 1px solid var(--border-color);
+    border-radius: 1rem;
+    background: color-mix(in srgb, var(--bg-primary) 85%, transparent);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 12px 48px rgba(0, 0, 0, 0.55);
+    text-align: center;
+}
+.mt-dialog--briefing {
+    align-items: stretch;
+    padding: 1.25rem;
+}
+
+.mt-dialog__title {
+    margin-bottom: 1rem;
+    color: var(--text-primary);
+    font-size: 1.25rem;
+}
+
+.mt-dialog__text,
+.mt-dialog__countdown {
+    font-size: 0.875rem;
+}
+.mt-dialog__text      { margin-bottom: 0.5rem; color: var(--text-secondary); }
+.mt-dialog__countdown { margin-bottom: 1rem; color: var(--accent-blue); font-family: ui-monospace, monospace; }
+
+/* The matchmaking radar: range rings and crosshairs with a rotating sweep beam and a couple of pulsing contacts. */
+.radar {
+    position: relative;
+    width: 6rem;
+    height: 6rem;
+    margin-bottom: 1rem;
+    border-radius: 50%;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--accent-blue) 40%, transparent);
+    box-shadow: inset 0 0 22px -8px color-mix(in srgb, var(--accent-blue) 70%, transparent), 0 0 16px -6px color-mix(in srgb, var(--accent-blue) 50%, transparent);
+    background:
+        repeating-radial-gradient(circle at center, transparent 0 0.75rem, color-mix(in srgb, var(--accent-blue) 16%, transparent) 0.75rem 0.8rem),
+        linear-gradient(color-mix(in srgb, var(--accent-blue) 18%, transparent), color-mix(in srgb, var(--accent-blue) 18%, transparent)) center / 1px 100% no-repeat,
+        linear-gradient(color-mix(in srgb, var(--accent-blue) 18%, transparent), color-mix(in srgb, var(--accent-blue) 18%, transparent)) center / 100% 1px no-repeat,
+        radial-gradient(circle, color-mix(in srgb, var(--accent-blue) 12%, transparent) 0%, transparent 70%),
+        color-mix(in srgb, var(--bg-primary) 45%, transparent);
+}
+
+.radar-sweep {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: conic-gradient(from 0deg,
+                rgba(120, 200, 255, 0.0) 0deg,
+                transparent 270deg,
+                color-mix(in srgb, var(--accent-blue) 35%, transparent) 340deg,
+                rgba(140, 210, 255, 0.85) 360deg);
+    animation: mt-radar-sweep 2.4s linear infinite;
+}
+
+.radar-blip {
+    position: absolute;
+    width: 0.4rem;
+    height: 0.4rem;
+    margin: -0.2rem 0 0 -0.2rem;
+    border-radius: 50%;
+    background: var(--accent-blue);
+    box-shadow: 0 0 8px 1px var(--accent-blue);
+    animation: mt-radar-blip 2.4s ease-in-out infinite;
+}
+.radar-blip-delayed { animation-delay: 1.2s; }
+
+@keyframes mt-radar-sweep {
+    to { transform: rotate(360deg); }
+}
+@keyframes mt-radar-blip {
+    0%, 100% { opacity: 0.15; transform: scale(0.7); }
+    50%      { opacity: 1;    transform: scale(1.1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .radar-sweep { animation: none; }
+    .radar-blip  { animation: none; opacity: 0.8; }
+}
+
+/* The briefing: a big gold countdown over the list of nations. The gradient is clipped to the digits' own element,
+   which the count-pop animates. */
+.battle-timer {
+    margin-bottom: 0.5rem;
+    font-size: 5.5rem;
+    line-height: 1;
+    text-align: center;
+    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.55));
+}
+.battle-timer > span {
+    display: inline-block;
+    color: var(--accent-gold);
+    background: linear-gradient(180deg, #ffe27a 0%, var(--accent-gold) 55%, var(--accent-gold-deep) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.briefing__title {
+    margin-bottom: 0.75rem;
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    font-weight: 600;
+    letter-spacing: 0.025em;
+}
+
+.briefing__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+}
+
+.briefing__row {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.5rem;
+    text-align: left;
+}
+.briefing__row--self {
+    background: rgba(255, 255, 255, 0.06);
+    box-shadow: inset 0 0 0 1px var(--nation-color);
+}
+
+.briefing__dot {
+    flex-shrink: 0;
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 50%;
+    background: var(--nation-color);
+}
+
+.briefing__name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-primary);
+    font-size: 0.875rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.briefing__bloc {
+    color: var(--text-muted);
+    font-family: ui-monospace, monospace;
+    font-size: 0.75rem;
+}
+
+.briefing__you {
+    padding: 0.125rem 0.375rem;
+    border-radius: 0.25rem;
+    background: var(--nation-color);
+    color: var(--bg-primary);
+    font-size: 0.625rem;
+    font-weight: 700;
+}
+
+/* The round result. */
+.result__emoji {
+    margin-bottom: 0.75rem;
+    font-size: 3rem;
+    line-height: 1;
+    animation-delay: 0.12s;
+}
+.result__title {
+    margin-bottom: 0.25rem;
+    font-size: 1.5rem;
+}
+.result__title--big {
+    font-size: 1.875rem;
+    color: var(--text-primary);
+}
+.result__title--won  { color: var(--accent-gold); }
+.result__title--draw { color: var(--accent-amber); }
+.result__text {
+    margin-bottom: 1.25rem;
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+}
+.result__text strong {
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
+/* The menu globe (Globe/MenuGlobeBackground.razor): full-bleed, under the menu. */
+.menu-globe {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    background: var(--bg-primary);
+}
+
+/* The globe's host (Globe/GlobeView.razor) fills its container. */
+.globe-host {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+/* ---------------------------------------------------------------------------
+   The match (Match/MatchView.razor)
+   The globe fills the window. Over it, a portrait column, centred on wider screens: the round clock floats in the
+   column's globe area, the arsenal docks at the bottom. The column lets pointer events through to the globe except
+   on its controls.
+   --------------------------------------------------------------------------- */
+.match {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    justify-content: center;
+    background: var(--bg-primary);
+}
+
+.match__globe {
+    position: fixed;
+    inset: 0;
+}
+
+.match__column {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 28rem;
+    pointer-events: none;
+}
+
+/* The part of the column above the controls. The globe is framed in the window's full width at this height. */
+.match__area {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+}
+
+.match__timer-row,
+.match__prompt-row {
+    position: absolute;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+}
+.match__timer-row  { top: 0; padding-top: calc(3.5rem + env(safe-area-inset-top)); }
+.match__prompt-row { bottom: 1rem; }
+
+/* The round clock floating over the globe. */
+.round-timer {
+    padding: 0.375rem 1.25rem;
+    border: 1px solid color-mix(in srgb, var(--accent-blue) 35%, transparent);
+    border-radius: 0.75rem;
+    background: color-mix(in srgb, var(--bg-primary) 62%, transparent);
+    box-shadow: 0 6px 22px -8px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+    backdrop-filter: blur(6px);
+    color: var(--accent-blue);
+    font-size: 1.875rem;
+    letter-spacing: 0.02em;
+}
+
+/* The "select a target" prompt while a warhead is armed. */
+.match__prompt {
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--accent-armed);
+    border-radius: 0.5rem;
+    background: color-mix(in srgb, var(--accent-armed) 16%, transparent);
+    backdrop-filter: blur(4px);
+    box-shadow: 0 0 18px -4px var(--accent-armed);
+    color: var(--accent-armed);
+    font-size: 0.875rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+}
+
+.match__controls {
+    pointer-events: auto;
+    padding: 0.75rem 1rem calc(1.25rem + env(safe-area-inset-bottom));
+}
+
+.match__leave {
+    width: 100%;
+    margin-top: 0.75rem;
+    padding: 0.5rem;
+    border-radius: 0.5rem;
+    background: var(--hud-surface);
+    backdrop-filter: blur(6px);
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+
+.match__eliminated {
+    margin-bottom: 0.75rem;
+    padding: 0.75rem;
+    border: 1px solid var(--border-color);
+    border-radius: 0.75rem;
+    background: var(--hud-surface);
+    backdrop-filter: blur(6px);
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+    text-align: center;
+}
+
+/* ---------------------------------------------------------------------------
+   The arsenal: one tile per warhead size. Each tile is a raised, pressable key that state recolours: amber when
+   armed, blue when ready, recessed while charging.
+   --------------------------------------------------------------------------- */
+.arsenal {
+    padding: 0.75rem;
+    border: 1px solid var(--border-color);
+    border-radius: 0.75rem;
+    background: var(--hud-surface);
+    backdrop-filter: blur(6px);
+}
+/* Framed in the player's nation colour, which the match view sets as --nation-color. */
+.arsenal--nation {
+    border-color: var(--nation-color);
+    box-shadow: 0 -10px 28px -14px var(--nation-color), 0 0 14px -8px var(--nation-color);
+}
+
+.arsenal__grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+.arsenal__hint {
+    margin-top: 0.625rem;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    text-align: center;
+}
+
+.arsenal-tile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 1;
+    border-radius: 0.5rem;
+    line-height: 1;
+    -webkit-user-select: none;
+    user-select: none;
+    cursor: default;
+    /* A size that is neither ready nor charging: a built warhead that cannot fire yet, such as one whose launch is
+       waiting for the server. */
+    background: linear-gradient(180deg, rgba(150, 170, 200, 0.32), rgba(90, 110, 140, 0.14));
+    border: 1px solid rgba(180, 200, 230, 0.32);
+    box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45), 0 4px 9px -3px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.30);
+    transition: transform 0.07s ease, filter 0.07s ease;
+}
+.arsenal-tile:active:not(:disabled) {
+    transform: translateY(2px);
+    filter: brightness(1.12);
+}
+
+.arsenal-tile--armed {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent-armed) 34%, transparent), color-mix(in srgb, var(--accent-armed) 10%, transparent));
+    border-color: var(--accent-armed);
+    box-shadow: 0 3px 0 rgba(120, 70, 0, 0.55), 0 5px 14px -3px var(--accent-armed), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+    cursor: pointer;
+}
+
+.arsenal-tile--ready {
+    overflow: hidden;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent-blue) 32%, transparent), color-mix(in srgb, var(--bg-primary) 55%, transparent));
+    border-color: var(--accent-blue);
+    box-shadow: 0 3px 0 rgba(0, 40, 90, 0.6), 0 5px 14px -4px var(--accent-blue), inset 0 1px 0 rgba(255, 255, 255, 0.20);
+    cursor: pointer;
+}
+
+/* A charging tile is disabled, but its ring and countdown stay at full strength: the recessed look says it is not
+   ready. */
+.arsenal-tile:disabled {
+    opacity: 1;
+}
+
+.arsenal-tile--charging {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), color-mix(in srgb, var(--bg-primary) 55%, transparent));
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+.arsenal-tile__ring {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+}
+
+.arsenal-tile__megatons {
+    color: var(--text-primary);
+    font-size: 1.125rem;
+    font-weight: 700;
+}
+.arsenal-tile__unit {
+    margin-top: 0.125rem;
+    color: var(--text-muted);
+    font-size: 0.5625rem;
+    font-weight: 500;
+}
+.arsenal-tile__label {
+    margin-top: 0.25rem;
+    color: var(--text-secondary);
+    font-size: 0.5625rem;
+    font-weight: 600;
+}
+
+.arsenal-tile--ready .arsenal-tile__label  { color: var(--accent-blue); }
+.arsenal-tile--armed .arsenal-tile__label,
+.arsenal-tile--armed .arsenal-tile__megatons { color: var(--accent-armed); }
+
+/* A ready warhead shimmers to pull the eye to it: a bright diagonal band sweeps across the key, then rests
+   off-screen for the rest of the loop. The overlay ignores pointer events so taps pass through. */
+.arsenal-tile--ready::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.55) 50%, transparent 65%);
+    background-size: 220% 100%;
+    background-repeat: no-repeat;
+    animation: mt-shimmer 2.4s ease-in-out infinite;
+}
+
+@keyframes mt-shimmer {
+    0%   { background-position: -60% 0; }
+    45%, 100% { background-position: 160% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .arsenal-tile--ready::after {
+        animation: none;
+    }
+}

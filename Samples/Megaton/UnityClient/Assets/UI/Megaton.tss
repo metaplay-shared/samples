@@ -1,0 +1,9 @@
+/* The panel's theme. It takes none of Unity's default control styles: UI/Main.uxml carries its own stylesheets, which
+   style every control the screens use. What the theme has to give is the UIDocument's root, which fills the panel. */
+.unity-ui-document__root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}

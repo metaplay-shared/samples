@@ -1,0 +1,24 @@
+<Project>
+  <!--
+    What the projects that build the code a Unity client imports as source share: SharedCode/, ClientCore/ and the
+    test code in ClientTesting/. Each project compiles its folder as C# 9 with no implicit usings, as Unity does, and
+    the APIs that Unity's runtime lacks are banned here (BannedSymbols.txt; a use is error RS0030).
+
+    They compile against the .NET 10 class library, so they do not catch other APIs missing from Unity's .NET Standard
+    2.1 profile, nor `init` accessors and records, which need a System.Runtime.CompilerServices.IsExternalInit that
+    Unity lacks. Only a Unity compile catches those.
+  -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <WarningsAsErrors>$(WarningsAsErrors);RS0030</WarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="4.14.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+</Project>

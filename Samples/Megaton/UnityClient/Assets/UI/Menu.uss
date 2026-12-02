@@ -1,0 +1,42 @@
+/* The main menu (Menu.uxml): the logo at the top and Play at the bottom, over the globe. */
+
+.menu {
+    align-items: center;
+    justify-content: space-between;
+    padding: 72px 24px 128px 24px;
+}
+
+.menu__logo {
+    width: 384px;
+    max-width: 90%;
+    height: 100px;
+    background-image: url("project://database/Packages/io.metaplay.samples.megaton.clientassets/Images/logo.png");
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.menu__actions {
+    align-items: center;
+}
+
+/* The hero button: a gold key that breathes (MenuScreen.cs pulses its scale). */
+.menu__play {
+    padding: 14px 62px;
+    border-radius: 999px;
+    border-width: 2px;
+    border-color: #ffe27a;
+    background-color: var(--accent-gold);
+    color: #2a1a00;
+    font-size: 24px;
+}
+
+.menu__note {
+    margin-top: 12px;
+    max-width: 288px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    background-color: var(--hud-surface);
+    color: var(--text-secondary);
+    font-size: 13px;
+    white-space: normal;
+    -unity-text-align: middle-center;
+}

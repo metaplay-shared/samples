@@ -1,0 +1,12 @@
+/* The match-finding dialog (FindingMatch.uxml). */
+
+.finding__radar {
+    width: 96px;
+    height: 96px;
+    margin-bottom: 16px;
+}
+
+/* The countdown to the match's start. Two classes, so it outranks the muted text's colour. */
+.mt-dialog__muted.finding__status {
+    color: var(--accent-blue);
+}

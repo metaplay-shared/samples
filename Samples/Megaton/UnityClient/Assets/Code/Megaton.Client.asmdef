@@ -1,0 +1,22 @@
+{
+    "name": "Megaton.Client",
+    "rootNamespace": "Game.UnityClient",
+    "references": [
+        "Metaplay",
+        "Metaplay.Unity",
+        "SharedCode",
+        "ClientCore",
+        "Unity.InputSystem",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

@@ -1,0 +1,20 @@
+{
+    "name": "Megaton.Client.Testing",
+    "rootNamespace": "Game.UnityClient.Testing",
+    "references": [
+        "Megaton.Client",
+        "Metaplay",
+        "SharedCode",
+        "ClientCore",
+        "ClientTesting"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

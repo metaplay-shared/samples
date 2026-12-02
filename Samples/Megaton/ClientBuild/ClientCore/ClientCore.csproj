@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The client code in ClientCore/ that every Megaton client shares, whatever engine draws it. The web client
+    references this project. A Unity client imports ClientCore/ as source, so the code there is C# 9 with no implicit
+    usings and nothing a Unity client lacks. This project sits outside ClientCore/ because Unity would import its
+    build output.
+  -->
+  <PropertyGroup>
+    <!-- Both flavors of SharedCode.Client and Metaplay.Client: net10.0-browser for the web client, and net10.0 for
+         ClientCore.Tests. A single net10.0 build referenced from the browser app would bring the net10.0 flavor of
+         those assemblies into its reference graph alongside the browser one. -->
+    <TargetFrameworks>net10.0;net10.0-browser</TargetFrameworks>
+    <LangVersion>9</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>Game.ClientCore</RootNamespace>
+    <Version>0.1.0.0</Version>
+    <!-- CS8632/CS8669: nullable annotations used while Nullable is disabled, as in SharedCode.Client.csproj. -->
+    <NoWarn>$(NoWarn);CS8632;CS8669</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\ClientCore\**\*.cs" LinkBase="ClientCore" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SharedCode.Client\SharedCode.Client.csproj" />
+  </ItemGroup>
+
+  <!-- The tests reach the rules a client cannot set up without a session, such as the screen for a given match. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="ClientCore.Tests" />
+  </ItemGroup>
+
+</Project>

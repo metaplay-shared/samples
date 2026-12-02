@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Client build of the game logic in SharedCode/. The server compiles the same sources in
+    Backend/SharedCode/SharedCode.csproj, against Metaplay.Cloud.
+
+    The two builds cannot be one assembly: Metaplay.Cloud and Metaplay.Client each compile the SDK's core types into
+    themselves, so the game logic has to be compiled against each. This project sits outside SharedCode/ because a
+    Unity client imports that folder as a package, and Unity would import the build output too.
+  -->
+  <PropertyGroup>
+    <!-- The same two targets as Metaplay.Client: net10.0-browser for WebClient, and net10.0 for ClientCore.Tests. -->
+    <TargetFrameworks>net10.0;net10.0-browser</TargetFrameworks>
+    <!-- SharedCode/ is C# 9, the version a Unity client compiles it as (see ClientBuild/Directory.Build.props). -->
+    <LangVersion>9</LangVersion>
+    <Nullable>disable</Nullable>
+    <!-- Disabled, as in a Unity build of SharedCode/ and in Backend/SharedCode: every file states its usings. -->
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Version>0.1.0.0</Version>
+    <!-- CS8632/CS8669: nullable annotations used while Nullable is disabled. -->
+    <NoWarn>$(NoWarn);CS8632;CS8669</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(SharedCodePath)\**\*.cs" LinkBase="SharedCode" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(MetaplaySDKPath)\Dotnet\Client\Metaplay.Client.csproj" />
+  </ItemGroup>
+
+</Project>

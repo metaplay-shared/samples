@@ -1,0 +1,11 @@
+<!-- The round's result over the globe, and the way back to the menu (RoundOverScreen.cs). -->
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="RoundOver.uss" />
+    <ui:VisualElement name="scrim" class="fill mt-scrim">
+        <ui:VisualElement name="dialog" class="mt-dialog">
+            <ui:Label name="title" class="result__title font-display" />
+            <ui:Label name="text" class="result__text" />
+            <ui:Button name="return" text="Return to menu" class="mt-button font-bold mt-button--blue" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

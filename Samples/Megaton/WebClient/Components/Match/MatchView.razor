@@ -1,0 +1,199 @@
+@using Game.ClientCore
+@using Game.Logic
+@using Metaplay.Core
+@inject MetaplayClientService MetaplayService
+@implements IDisposable
+
+@* The match screen. The globe fills the window. A portrait column over the globe holds the round clock and, docked at
+   the bottom, the player's controls. During the round the globe is framed in the area above the controls
+   (match__area). On the briefing and the round result the globe is framed in the whole window, and both are dialogs
+   over the globe. *@
+
+<div class="match">
+    <div class="match__globe">
+        <GlobeView @ref="_globe" OnCityClicked="OnCityClicked" AutoRotate="false" FrameSelector="@(Screen.ShowsRound() ? ".match__area" : null)" />
+    </div>
+
+    <div class="match__column">
+
+        <div class="match__area">
+            @if (Screen.ShowsRound())
+            {
+                <div class="match__timer-row animate-slide-up">
+                    <span class="round-timer font-display" data-testid="round-timer">@Hud.RoundClockText</span>
+                </div>
+            }
+
+            @if (Hud.ArmedWarhead != null)
+            {
+                <div class="match__prompt-row">
+                    <span class="match__prompt animate-pulse">🎯 SELECT TARGET CITY</span>
+                </div>
+            }
+        </div>
+
+        @if (Screen.ShowsRound())
+        {
+            <div class="match__controls">
+                @if (Screen == ClientScreen.Match)
+                {
+                    string? nationColor = Presenter.Layout?.GetBlocColor(Hud.SelfId);
+                    <div class="arsenal animate-slide-up @(nationColor != null ? "arsenal--nation" : null)" style="@(nationColor != null ? $"--nation-color: {nationColor};" : null)">
+                        <div class="arsenal__grid">
+                            @foreach (WarheadType type in MatchModel.WarheadTypes)
+                            {
+                                ArsenalTile tile = Hud.GetTile(type);
+                                bool isArmed     = tile.State == ArsenalTileState.Armed;
+
+                                <button class="arsenal-tile @GetTileStateClass(tile.State)"
+                                        aria-label="@($"{tile.Megatons} MT warhead, {tile.Label}")"
+                                        aria-pressed="@(isArmed ? "true" : "false")"
+                                        disabled="@(!tile.CanPress)"
+                                        @onclick="_toggleArmed[type]">
+                                    @if (tile.State == ArsenalTileState.Charging)
+                                    {
+                                        <svg class="arsenal-tile__ring" viewBox="0 0 100 100" aria-hidden="true">
+                                            <circle cx="50" cy="50" r="@RingRadius" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="6" />
+                                            <circle cx="50" cy="50" r="@RingRadius" fill="none" stroke="var(--accent-blue)" stroke-width="6"
+                                                    stroke-linecap="round" stroke-dasharray="@RingCircumference" stroke-dashoffset="@(RingCircumference * (1.0 - tile.ChargeProgress))" />
+                                        </svg>
+                                    }
+                                    <span class="arsenal-tile__megatons">@tile.Megatons</span>
+                                    <span class="arsenal-tile__unit">MT</span>
+                                    <span class="arsenal-tile__label">@tile.Label</span>
+                                </button>
+                            }
+                        </div>
+                        <p class="arsenal__hint">@(Hud.ArmedWarhead != null ? "🎯 " : null)@Hud.Hint</p>
+                    </div>
+                    <button class="match__leave" @onclick="@(() => Matchmaking.LeaveMatch())">Leave match</button>
+                }
+                else
+                {
+                    <div class="match__eliminated" role="status">
+                        <p>☠️ Your nation has been wiped out. Spectating…</p>
+                    </div>
+                    <button class="btn-glossy mt-button mt-button--blue" @onclick="@(() => Matchmaking.LeaveMatch())">
+                        Leave match
+                    </button>
+                }
+            </div>
+        }
+    </div>
+
+    @if (Screen == ClientScreen.Briefing)
+    {
+        MatchGlobeLayout layout = Presenter.Layout!;
+        string startCountdown = Hud.StartCountdownText;
+        <div class="mt-scrim animate-fade-in">
+            <div class="mt-dialog mt-dialog--briefing animate-pop-in" role="dialog" aria-modal="true" aria-labelledby="briefing-title">
+                @* The @key changes on every whole second, which restarts the count-pop animation. *@
+                <div class="battle-timer font-display" @key="startCountdown">
+                    <span class="animate-count-pop">@startCountdown</span>
+                </div>
+                <h2 id="briefing-title" class="briefing__title">NATIONS</h2>
+                <div class="briefing__list">
+                    @foreach ((EntityId nationId, MatchNationState nation) in Hud.Match.Nations)
+                    {
+                        bool isSelf = nationId == Hud.SelfId;
+                        <div class="briefing__row @(isSelf ? "briefing__row--self" : null)" style="--nation-color: @(layout.GetBlocColor(nationId));">
+                            <span class="briefing__dot"></span>
+                            <span class="briefing__name">@nation.Name</span>
+                            <span class="briefing__bloc">@(layout.GetBlocName(nationId))</span>
+                            @if (isSelf)
+                            {
+                                <span class="briefing__you">YOU</span>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+
+    @if (Screen == ClientScreen.RoundOver)
+    {
+        bool selfWon = Hud.Result == MatchResult.Won;
+        <div class="mt-scrim animate-fade-in">
+            <div class="mt-dialog animate-pop-in" role="dialog" aria-modal="true" aria-labelledby="result-title">
+                @if (Hud.Result == MatchResult.Draw)
+                {
+                    <div class="result__emoji animate-pop-in">☢️</div>
+                    <h2 id="result-title" class="font-display result__title result__title--draw">@Hud.ResultTitle</h2>
+                    <p class="result__text">@Hud.ResultText</p>
+                }
+                else
+                {
+                    <div class="result__emoji animate-pop-in">@(selfWon ? "🏆" : "☠️")</div>
+                    <h2 id="result-title" class="font-display result__title result__title--big @(selfWon ? "result__title--won" : null)">@Hud.ResultTitle</h2>
+                    <p class="result__text">Winner: <strong>@Hud.WinnerName</strong></p>
+                }
+                <button class="btn-glossy mt-button mt-button--blue" @onclick="@(() => Matchmaking.LeaveMatch())">
+                    Return to menu
+                </button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private GlobeView? _globe;
+
+    /// <summary>Not null here: the page mounts this view only once the presenter exists.</summary>
+    private MatchPresenter Presenter => MetaplayService.Presenter!;
+
+    private MatchHud Hud => Presenter.Hud;
+
+    private MatchmakingFlow Matchmaking => MetaplayService.Matchmaking;
+
+    private ClientScreen Screen => Presenter.Screen;
+
+    /// <summary>A tile's click handler, made once for each warhead, so that a render does not attach new ones.</summary>
+    private readonly Dictionary<WarheadType, Action> _toggleArmed = new();
+
+    // The charge ring, in SVG units. The dash length equals the circle's circumference, so the dash offset sets the
+    // share of the ring that is filled.
+    private const double RingRadius = 44;
+    private static readonly double RingCircumference = 2 * Math.PI * RingRadius;
+
+    protected override void OnInitialized()
+    {
+        MetaplayService.OnStateChanged += OnServiceStateChanged;
+        MetaplayService.OnFrame        += OnFrame;
+        foreach (WarheadType type in MatchModel.WarheadTypes)
+            _toggleArmed[type] = () => Presenter.ToggleArmed(type);
+    }
+
+    private void OnServiceStateChanged() => _ = InvokeAsync(StateHasChanged);
+
+    // The client service updates the presenter before it raises OnFrame, so the presenter's scene is current here.
+    private void OnFrame()
+    {
+        if (Presenter.ShowsMatch)
+            _globe?.ShowSceneOf(Presenter);
+    }
+
+    private void OnCityClicked(int worldCityId)
+    {
+        // A city tap launches only when a warhead is armed and the city is a valid target.
+        if (!Presenter.TryLaunchAt(worldCityId, MetaTime.Now, out MatchHudLaunch launch))
+            return;
+
+        // The globe shows the launch at once, before the server confirms it.
+        _ = _globe?.ShowLaunchAsync(launch.FromCityId, launch.ToCityId);
+    }
+
+    private static string GetTileStateClass(ArsenalTileState state) => state switch
+    {
+        ArsenalTileState.Armed    => "arsenal-tile--armed",
+        ArsenalTileState.Ready    => "arsenal-tile--ready",
+        ArsenalTileState.Charging => "arsenal-tile--charging",
+        _                         => "",
+    };
+
+    public void Dispose()
+    {
+        MetaplayService.OnStateChanged -= OnServiceStateChanged;
+        MetaplayService.OnFrame        -= OnFrame;
+    }
+}

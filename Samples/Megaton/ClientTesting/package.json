@@ -1,0 +1,7 @@
+{
+  "name": "io.metaplay.samples.megaton.clienttesting",
+  "version": "0.1.0",
+  "displayName": "Megaton Client Testing",
+  "description": "TEST CODE. The autoplay scenarios that play every Megaton client the same way for the end-to-end tests. A Unity client imports it as a local package, in an assembly of its own, next to the client core it reads.",
+  "unity": "6000.7"
+}

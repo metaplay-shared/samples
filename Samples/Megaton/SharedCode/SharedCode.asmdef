@@ -1,0 +1,16 @@
+{
+    "name": "SharedCode",
+    "rootNamespace": "Game.Logic",
+    "references": [
+        "Metaplay"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": true
+}

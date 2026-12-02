@@ -1,0 +1,38 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <!-- The Playwright settings, for every dotnet test of this project: the E2E harness's, a hand-started one's
+         and an IDE's. -->
+    <RunSettingsFilePath>$(MSBuildProjectDirectory)/playwright.runsettings</RunSettingsFilePath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="Microsoft.Playwright.NUnit" Version="1.64.1" />
+    <PackageReference Include="NUnit" Version="4.3.2" />
+    <PackageReference Include="NUnit.Analyzers" Version="4.7.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="5.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="NUnit.Framework" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The autoplay scenarios that play every client (ClientTesting/README.md), which run in this process for the
+         web client, the state the tests read from the page (GamePageTest.ReadStateAsync), and the log format the
+         engine clients' runs are read by. Compiled in as source, so that this project does not build the SDK's client
+         for the test host. AutoplayStateReader.cs, which
+         needs the SDK, runs inside the clients and is left out. -->
+    <Compile Include="..\ClientTesting\Autoplay\*.cs" Link="Shared\Autoplay\%(Filename)%(Extension)" />
+    <Compile Include="..\ClientCore\ClientScreen.cs" Link="Shared\ClientScreen.cs" />
+    <Compile Include="..\ClientCore\CommandLineSwitches.cs" Link="Shared\CommandLineSwitches.cs" />
+  </ItemGroup>
+
+</Project>

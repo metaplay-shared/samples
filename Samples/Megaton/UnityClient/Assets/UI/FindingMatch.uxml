@@ -1,0 +1,14 @@
+<!-- The match-finding dialog, over the menu with a light scrim (FindingMatchScreen.cs). -->
+<ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:mt="Game.UnityClient.UI">
+    <ui:Style src="FindingMatch.uss" />
+    <ui:VisualElement name="scrim" class="fill mt-scrim mt-scrim--light">
+        <ui:VisualElement name="dialog" class="mt-dialog">
+            <ui:Label text="FINDING A MATCH" class="mt-dialog__title font-display" />
+            <mt:RadarScope name="radar" class="finding__radar" />
+            <ui:Label text="CPU nations take the empty seats." class="mt-dialog__text" />
+            <ui:Label name="status" class="mt-dialog__muted finding__status" />
+            <ui:Button name="start-now" text="Start now" class="mt-button font-bold mt-button--green" />
+            <ui:Button name="leave-queue" text="Leave queue" class="mt-button font-bold mt-button--plain" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>
