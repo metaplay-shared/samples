@@ -165,7 +165,7 @@ The project was written primarily by AI from specs, people have only spot-checke
 
 Ninja Time Trial is a one-button autorunner. It shows how a conventional fast-paced real-time game is integrated with a Metaplay backend. The run is simulated on the client at 60 Hz with no server round trips. The server validates the finished run afterwards and rewards the player. The sample also shows per-course ghost pools that collect accepted runs and pick each run's opponents.
 
-Use it when your game has real-time gameplay that cannot be expressed as player actions but whose outcome the server still needs to validate. The sample's README explains how a run is validated, what recomputation does and does not prove, and how to run the sample.
+Ninja Time Trial is a good reference for games with real-time gameplay that cannot be expressed as player actions but whose outcome the server still needs to validate. The sample's README explains how a run is validated, what recomputation does and does not prove, and how to run the sample.
 
 <br clear="right" />
 
