@@ -75,7 +75,7 @@ This is the tiny, friendly starter for Unity that gets you from zero to a runnin
 > * **Source:** [`metaplay-shared/blazor-starter-project`](https://github.com/metaplay-shared/blazor-starter-project)
 > * **Documentation:** [Blazor Starter Project](https://docs.metaplay.io/introduction/samples/blazor-starter-project/)
 
-This is an AI-friendly starter project for the Blazor web framework. It lets you build games that compile to WebAssembly and run in the browser with no game engine. When a coding agent sets it up by following its getting-started instructions, it installs [Metaplay Agent](https://docs.metaplay.io/miscellaneous/ai-assistants/metaplay-agent.html) for you. The browser samples below, Sticky Paws, Table Stakes and Ninja Time Trial, are built on it.
+This is an AI-friendly starter project for the Blazor web framework. It lets you build games that compile to WebAssembly and run in the browser with no game engine. When a coding agent sets it up by following its getting-started instructions, it installs [Metaplay Agent](https://docs.metaplay.io/miscellaneous/ai-assistants/metaplay-agent.html) for you. The browser samples below, Sticky Paws, Table Stakes, Ninja Time Trial and Megaton, are built on it.
 
 <br clear="right" />
 
@@ -165,7 +165,20 @@ The project was written primarily by AI from specs, people have only spot-checke
 
 Ninja Time Trial is a one-button autorunner. It shows how a conventional fast-paced real-time game is integrated with a Metaplay backend. The run is simulated on the client at 60 Hz with no server round trips. The server validates the finished run afterwards and rewards the player. The sample also shows per-course ghost pools that collect accepted runs and pick each run's opponents.
 
-Use it when your game has real-time gameplay that cannot be expressed as player actions but whose outcome the server still needs to validate. The sample's README explains how a run is validated, what recomputation does and does not prove, and how to run the sample.
+Ninja Time Trial is a good reference for games with real-time gameplay that cannot be expressed as player actions but whose outcome the server still needs to validate. The sample's README explains how a run is validated, what recomputation does and does not prove, and how to run the sample.
+
+<br clear="right" />
+
+### Megaton
+
+<img align="right" src=".github/images/megaton.jpg" width="220" alt="Missiles from four nations in flight across the globe, with two detonations" />
+
+> * **Platform:** Browser (Blazor WebAssembly) and Unity
+> * **Source:** [`Samples/Megaton`](Samples/Megaton)
+
+Megaton is a real-time multiplayer game for four nations on a 3D globe, in which every player launches missiles at the others' cities at the same time. It has a Blazor WebAssembly client for the browser and a Unity client for Windows and Android, which play in the same matches and share their engine-neutral client code. Each match is a server-authoritative multiplayer entity whose deterministic rules every player's client runs in step with the server, and a singleton matchmaker entity fills the empty seats with CPU nations.
+
+Megaton is a good reference for games with real-time matches between players that the server runs and validates. The Unity client is in `Samples/Megaton/UnityClient`. The sample's README explains what the sample shows and how to run each client.
 
 <br clear="right" />
 
