@@ -178,7 +178,7 @@ Use it when your game has real-time gameplay that cannot be expressed as player 
 
 Megaton is a real-time multiplayer game for four nations on a 3D globe, in which every player launches missiles at the others' cities at the same time. It has a Blazor WebAssembly client for the browser and a Unity client for Windows and Android, which play in the same matches and share their engine-neutral client code. Each match is a server-authoritative multiplayer entity whose deterministic rules every player's client runs in step with the server, and a singleton matchmaker entity fills the empty seats with CPU nations.
 
-Use it when your game has real-time matches between players that the server runs and validates. The Unity client is in `Samples/Megaton/UnityClient` and needs Unity 6000.7.0b10, a beta release. The sample's README explains what the sample shows and how to run each client.
+Megaton is a good reference for games with real-time matches between players that the server runs and validates. The Unity client is in `Samples/Megaton/UnityClient` and needs Unity 6000.7.0b10, a beta release. The sample's README explains what the sample shows and how to run each client.
 
 <br clear="right" />
 
