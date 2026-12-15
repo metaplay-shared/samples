@@ -77,8 +77,9 @@ a runtime option and exits on an unknown one, and a test that starts its own ser
 
 Environment variables for the harness:
   E2E_TEST_WORKERS       NUnit worker count for phases with nunitWorkers. If unset, half the host's cores divided
-                         by the number of active runs (runs holding an admission slot plus stacks left running by
-                         --serve), at most 12.
+                         by the number of runs holding an admission slot, at most 12. Stacks left serving
+                         (--serve, --serve-static, serve.py) are not counted, nor is a `dotnet test` run by hand
+                         against one: set this variable in the runs alongside such work.
   E2E_MAX_RUNS           Maximum number of runs active on this host at once. Further runs wait for a free slot
                          (default 2, 0 disables the limit).
   E2E_ADMISSION_TIMEOUT  Seconds a waiting run waits for a slot before it starts anyway (default 1800,
@@ -924,61 +925,22 @@ def bring_up_stack_with_retry(sample_dir, config, logdir, server_args, wwwroot=N
 # Worker count
 # -----------------------------------------------------------------------------------------------
 
-def served_stack_count():
-    # Counts stacks left running by --serve, for any sample. Their harness processes have exited and released
-    # their admission slots, so they are found through their state directories instead.
-    #
-    # A stack counts only if one of its recorded PIDs is alive with a matching start time, as in stop_stack.
-    # This keeps the state directory of a crashed stack from lowering the worker count of later runs.
-    parent = tempfile.gettempdir()
-    try:
-        entries = os.listdir(parent)
-    except OSError:
-        return 0
-
-    served = 0
-    for entry in entries:
-        if not entry.startswith("metaplay-e2e-"):
-            continue
-        state_path = os.path.join(parent, entry)
-        pids_file = os.path.join(state_path, "pids")
-        if not os.path.isfile(pids_file):
-            continue
-        try:
-            with open(pids_file) as f:
-                pids = [int(token) for token in f.read().split()]
-            identities = {}
-            identities_file = os.path.join(state_path, "idents")
-            if os.path.isfile(identities_file):
-                with open(identities_file) as f:
-                    identities = json.load(f)
-        except (OSError, ValueError):
-            continue
-
-        for pid in pids:
-            live_identity = read_process_identity(pid)
-            if live_identity is not None and identities.get(str(pid)) == live_identity:
-                served += 1
-                break
-
-    return served
-
-
 def active_run_count():
-    # Counts the runs on this host: runs holding an admission slot, including this one, plus stacks left running
-    # by --serve, which hold no slot. A slot port that cannot be bound is held; one that can is closed again.
+    # Counts the runs on this host that are running tests: those holding an admission slot, including this one. A
+    # stack left serving (--serve, --serve-static, serve.py) holds no slot and is not counted: serving pages, and bots
+    # playing at a person's pace, take little CPU from the runs that do run browsers. Heavier work beside a stack, a
+    # `dotnet test` run by hand against it or bots with no think time, is not counted either: E2E_TEST_WORKERS sets
+    # the worker count of the runs alongside it.
     #
     # The count is taken once. A run admitted later is not included, which can make this run use too many
     # workers and run slower, but not fail.
-    served = served_stack_count()
-
     max_runs = _int_env("E2E_MAX_RUNS", 2)
     base = _int_env("E2E_SLOT_PORT_BASE", 30500)
     if max_runs <= 0 or base < 1 or base + max_runs - 1 > 65535:
         # The slot range is disabled or invalid, so the number of other runs is unknown. Assume the default
         # limit of 2 runs instead of 1, because overestimating the CPU share makes cold WASM starts fail with
         # "An unhandled error has occurred".
-        return max(2, 2 + served)
+        return 2
 
     held = 0
     for port in range(base, base + max_runs):
@@ -992,7 +954,7 @@ def active_run_count():
         finally:
             sock.close()
 
-    return max(1, held + served)
+    return max(1, held)
 
 
 def default_test_workers():
