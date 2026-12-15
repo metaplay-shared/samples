@@ -7,7 +7,7 @@ namespace WebClient.Tests;
 /// <summary>What Megaton's browser tests share: the menu's controls, and arming and launching a warhead in a match.</summary>
 public abstract class MegatonPageTest : GamePageTest
 {
-    protected static readonly string BaseUrl = ClientUrl();
+    protected static string BaseUrl => ClientUrl();
 
     protected static ILocator PlayButton(IPage page) => PlaywrightAutoplayClient.FindButton(page, AutoplayButton.Play);
 

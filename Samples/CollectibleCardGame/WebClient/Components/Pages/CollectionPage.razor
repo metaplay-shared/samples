@@ -4,7 +4,6 @@
 @inject CollectionService Collection
 @inject WebClientConfig Config
 @inject NavigationManager Navigation
-@inject StartupQuery StartupQuery
 
 <PageTitle>Collection · @Config.AppTitle</PageTitle>
 <MetagameShell Active="collection">
@@ -211,7 +210,7 @@
         Collection.OnCollectionChanged += OnStateChanged;
 
         // From the address the page was loaded at, like every other query knob in this app.
-        _showDevRanks = StartupQuery.Has("dev", "ranks");
+        _showDevRanks = StartPage.Query.Has("dev", "ranks");
     }
 
     void OnStateChanged() { InvalidateShown(); InvokeAsync(StateHasChanged); }

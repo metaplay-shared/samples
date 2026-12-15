@@ -1,0 +1,149 @@
+@using Game.Logic
+@using Metaplay.Core
+@using WebClientBase.Services
+@inject MetaplayClientService MetaplayService
+@implements IDisposable
+
+@* The world list: the worlds to choose from, in list order.
+   A note shows when a join didn't work, including the session's rejoin of the world that the last session ended in.
+   Tapping a row joins that world.
+   The data-testids and data-world-id are stable hooks for the E2E tests. *@
+<div data-testid="world-list" class="world-list animate-fade-in">
+    @if (MetaplayService.IsOfflineMode)
+    {
+        <div class="world-list__panel">
+            <span data-testid="worlds-unavailable" class="world-list__panel-text">Clearings need a connection</span>
+        </div>
+    }
+    else
+    {
+        <div class="world-list__header">
+            <h2 class="world-list__title font-display">Clearings</h2>
+            <button type="button" data-testid="refresh-worlds" class="ui-button ui-button--small ui-button--secondary"
+                    disabled="@MetaplayService.IsWorldListLoading" @onclick="OnRefresh">
+                @if (MetaplayService.IsWorldListLoading)
+                {
+                    <span class="mp-spinner ui-button__spinner" aria-hidden="true"></span>
+                }
+                Refresh
+            </button>
+        </div>
+
+        @if (NoteText != null)
+        {
+            <div role="alert" class="world-list__note">
+                <span data-testid="world-note" class="world-list__note-text">@NoteText</span>
+                <button type="button" aria-label="Dismiss" class="world-list__note-dismiss" @onclick="MetaplayService.DismissWorldNotes">×</button>
+            </div>
+        }
+
+        @if (MetaplayService.IsWorldListUnavailable)
+        {
+            <span data-testid="worlds-list-error" class="world-list__status">The clearing list couldn't be fetched. Try again.</span>
+        }
+
+        @if (Worlds == null)
+        {
+            <span class="world-list__status is-muted">Looking for clearings…</span>
+        }
+        else if (Worlds.Count == 0)
+        {
+            <span data-testid="worlds-empty" class="world-list__status is-muted">There are no clearings yet.</span>
+        }
+        else
+        {
+            <ul class="world-list__rows">
+                @foreach (WorldListEntry world in Worlds)
+                {
+                    <li>
+                        <button type="button" data-testid="world-row" data-world-id="@world.WorldId" data-full="@(world.IsFull ? "true" : "false")"
+                                class="world-row @(world.IsFull ? "is-full" : "")"
+                                disabled="@world.IsFull"
+                                @onclick="() => OnJoin(world.WorldId)">
+                            <div class="world-row__text">
+                                <span data-testid="world-row-name" class="world-row__name font-display">@world.Name</span>
+                                <span class="world-row__detail">
+                                    <span aria-hidden="true">👥</span>
+                                    <span data-testid="world-row-online">@world.PlayersOnline / @world.PlayerLimit</span>
+                                </span>
+                                @if (world.IsFull)
+                                {
+                                    <span data-testid="world-row-full" class="world-row__full">Full</span>
+                                }
+                                <span data-testid="world-row-vacant" class="world-row__detail">@world.VacantAllotments vacant</span>
+                                @if (world.OwnsAllotment)
+                                {
+                                    <span class="ui-badge ui-badge--success world-row__badge">Yours</span>
+                                }
+                            </div>
+                            <span aria-hidden="true" class="world-row__chevron">›</span>
+                        </button>
+                    </li>
+                }
+            </ul>
+        }
+
+        @* Creating a world is a development action, offered only where the server allows those. *@
+        @if (MetaplayService.CanCreateWorlds)
+        {
+            <div class="world-list__create">
+                <button type="button" data-testid="create-world" class="ui-button ui-button--medium ui-button--primary"
+                        @onclick="OnCreate">
+                    + Create clearing <span class="ui-badge ui-badge--warning world-list__dev-badge">DEV</span>
+                </button>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private IReadOnlyList<WorldListEntry>? Worlds => MetaplayService.WorldList;
+
+    /// <summary>
+    /// The player limit that the development create gives the new world, from the page's <c>devPlayerLimit</c> query parameter,
+    /// or 0 for the configured limit.
+    /// It lets a full world be tried out, and tested, with only a few players.
+    /// </summary>
+    private int DevPlayerLimit => StartPage.Query.GetNonNegativeInt("devPlayerLimit") ?? 0;
+
+    /// <summary>
+    /// The note about a failed rejoin, or a failed create or join, or null for none
+    /// (<see cref="WorldListNotes"/>).
+    /// </summary>
+    private string? NoteText
+    {
+        get
+        {
+            if (MetaplayService.LastRejoinFailure is MetaplayClientService.RejoinFailure rejoin)
+                return WorldListNotes.RejoinFailureText(rejoin.World.WorldName, rejoin.Reason);
+            return WorldListNotes.JoinFailureText(MetaplayService.LastWorldJoinFailure);
+        }
+    }
+
+    private void OnJoin(EntityId worldId) => MetaplayService.JoinWorld(worldId);
+
+    private void OnCreate() => MetaplayService.CreateWorld(DevPlayerLimit);
+
+    private void OnRefresh() => MetaplayService.RefreshWorldList();
+
+    /// <summary>
+    /// Opening the list fetches it afresh, without showing the one from before.
+    /// The list shows which worlds the player has allotments in, which it reads from the player's belongings at home.
+    /// The home view opens only once the player's belongings are home, so a fresh list reads their allotments as they are then.
+    /// </summary>
+    protected override void OnInitialized()
+    {
+        MetaplayService.OnStateChanged += OnStateChanged;
+        MetaplayService.OpenWorldList();
+    }
+
+    private void OnStateChanged()
+    {
+        // A new session fetches the list afresh too; the list from before stays shown until the new one arrives.
+        if (MetaplayService.IsWorldListStale && MetaplayService.ConnectionStatus == ConnectionStatus.Connected)
+            MetaplayService.RefreshWorldList();
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose() => MetaplayService.OnStateChanged -= OnStateChanged;
+}

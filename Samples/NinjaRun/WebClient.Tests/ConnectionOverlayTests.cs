@@ -13,7 +13,7 @@ namespace WebClient.Tests;
 [TestFixture]
 public class ConnectionOverlayTests : NinjaRunPageTest
 {
-    private static readonly string BaseUrl = ClientUrl();
+    private static string BaseUrl => ClientUrl();
 
     private static ILocator StartRunButton(IPage page) => page.GetByRole(AriaRole.Button, new() { Name = "Start run" });
 
@@ -223,28 +223,6 @@ public class ConnectionOverlayTests : NinjaRunPageTest
         }
 
         await Expect(dialog.GetByRole(AriaRole.Button, new() { Name = "Reconnect" })).ToBeVisibleAsync();
-    }
-
-    /// <summary>
-    /// Reset starts a new player and reloads the client at its start page, with the query the page was loaded with, so
-    /// a client the harness pointed at its own game server stays on it.
-    /// </summary>
-    [Test]
-    public async Task Reset_StartsANewPlayer_OnTheSameServer()
-    {
-        await Page.GotoAsync(BaseUrl);
-        await Expect(StartRunButton(Page)).ToBeEnabledAsync(new() { Timeout = 20000 });
-        ILocator playerId = Page.GetByText(new Regex("^Player:"));
-        string firstPlayer = await playerId.InnerTextAsync();
-
-        // What a link to another page of a larger game leaves in the address bar: another route, without the query.
-        await Page.EvaluateAsync("history.replaceState(null, '', 'elsewhere')");
-
-        await Page.GetByRole(AriaRole.Button, new() { Name = "Reset" }).ClickAsync();
-
-        await Expect(playerId).Not.ToHaveTextAsync(firstPlayer, new() { Timeout = 30000 });
-        await Expect(StartRunButton(Page)).ToBeEnabledAsync();
-        Assert.That(Page.Url, Is.EqualTo(BaseUrl));
     }
 
     /// <summary>How far the runner has got, in meters along the course, from the run's last frame.</summary>

@@ -1,0 +1,39 @@
+@* One side's goods in the trade sheet: each item type with its count.
+   On the player's own side, while the trade can still change, each item type also has a button to take it out of the goods. *@
+@if (Items.Count == 0)
+{
+    <p class="trade-goods-empty" data-testid="trade-goods-empty">Nothing yet</p>
+}
+else
+{
+    <ul class="trade-goods-list">
+        @foreach (TradeGoodsItem item in Items)
+        {
+            <li data-testid="trade-goods-slot" data-item-id="@item.ItemId" data-count="@item.Count" aria-label="@($"{item.Name}, {ItemCounts.Full(item.Count)}")">
+                <span class="inventory-slot-icon trade-goods-icon">
+                    <ItemIcon Icon="item.Icon" />
+                    @if (item.Count > 1)
+                    {
+                        <span class="item-count" aria-hidden="true">@ItemCounts.Compact(item.Count)</span>
+                    }
+                </span>
+                @if (CanRemove)
+                {
+                    <button type="button" class="trade-goods-remove" aria-label="@($"Take out {item.Name}")" @onclick="() => OnRemove.InvokeAsync(item.ItemId)">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12" /><path d="M18 6L6 18" /></svg>
+                    </button>
+                }
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<TradeGoodsItem> Items { get; set; } = Array.Empty<TradeGoodsItem>();
+
+    /// <summary>Whether each item has a button to take it out of the goods.</summary>
+    [Parameter] public bool CanRemove { get; set; }
+
+    /// <summary>Called to take the item type with the given id out of the goods.</summary>
+    [Parameter] public EventCallback<string> OnRemove { get; set; }
+}

@@ -24,4 +24,10 @@
     <Using Include="NUnit.Framework" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- ReconnectRulesTests, which needs the SDK's ConnectionLostEvent. -->
+    <ProjectReference Include="$(MetaplaySDKPath)\Dotnet\Client\Metaplay.Client.csproj" />
+    <Compile Include="..\WebClientBase\Services\ReconnectRules.cs" Link="Shared\ReconnectRules.cs" />
+  </ItemGroup>
+
 </Project>

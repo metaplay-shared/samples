@@ -14,7 +14,7 @@ namespace WebClient.Tests;
 [TestFixture]
 public class LiveServerCosmeticsTests : PlaywrightPageTest
 {
-    private static readonly string CosmeticsUrl = ClientUrl("/profile/cosmetics");
+    private static string CosmeticsUrl => ClientUrl("/profile/cosmetics");
 
     /// <summary>
     /// The cheapest coin frame in the shipped catalogue, and a fresh guest's coin balance after buying it. The

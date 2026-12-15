@@ -18,7 +18,7 @@ namespace WebClient.Tests;
 public class OfflineModeTests : OfflinePageTest
 {
     /// <summary>Offline practice on the map named in the published config.</summary>
-    private static readonly string OfflineUrl = ClientUrl(query: "offline");
+    private static string OfflineUrl => ClientUrl(query: "offline");
 
     /// <summary>Long enough for a practice run with no input at all to reach the finish.</summary>
     private const int RunTimeoutMs = 90_000;
@@ -28,31 +28,7 @@ public class OfflineModeTests : OfflinePageTest
     {
         await Page.GotoAsync(OfflineUrl);
 
-        // The debug bar reports a started session the same way it does online. Exact match so it doesn't also
-        // match the hidden Blazor "Browser Disconnected" reconnect banner.
-        await Expect(Page.GetByText("Connected", new() { Exact = true })).ToBeVisibleAsync(new() { Timeout = 30000 });
-        await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Start run" })).ToBeEnabledAsync();
-    }
-
-    /// <summary>
-    /// Reset deletes the offline player along with the credentials, and the reload goes to the start page with the
-    /// query the page was loaded with, so the client comes back offline with a new player, also from a page reached by
-    /// in-app navigation, whose address has no query. The course tools' Orb grant is what tells the two players apart:
-    /// the offline server gives every player the same id.
-    /// </summary>
-    [Test]
-    public async Task OfflineMode_Reset_StartsAFreshPlayer_StillOffline()
-    {
-        await Page.GotoAsync(OfflineUrl);
-        await Page.GetByTestId("open-dev-courses").ClickAsync();
-        await GrantOrbsAsync();
-
-        await Page.GetByRole(AriaRole.Button, new() { Name = "Reset" }).ClickAsync();
-
         await Expect(Page.GetByRole(AriaRole.Button, new() { Name = "Start run" })).ToBeEnabledAsync(new() { Timeout = 30000 });
-        Assert.That(Page.Url, Is.EqualTo(OfflineUrl));
-        await Page.GetByTestId("open-dev-courses").ClickAsync();
-        await Expect(Page.GetByTestId("dev-orb-balance")).ToHaveTextAsync("0", new() { Timeout = 30000 });
     }
 
     /// <summary>

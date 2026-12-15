@@ -1,0 +1,189 @@
+@using Game.Logic
+@using WebClientBase.Configuration
+@using WebClientBase.Services
+@inject MetaplayClientService MetaplayService
+@inject WebClientConfig Config
+
+@* The header over the world list and the world view: the game's title and the player's name.
+   Where the name can be changed (on the world list, with a connection), a button beside it opens an inline field with the
+   current name:
+   - Enter or Save asks the server for the new name;
+   - Escape (anywhere in the field's form) or Cancel closes the field.
+   While a save waits, the field is read-only, and the buttons do nothing rather than being disabled, so that focus stays where
+   it was.
+   The client checks the name with the shared rules first, so that a refusal can say why; the server checks it again.
+   The data-testids are stable hooks for the E2E tests. *@
+<div class="name-header animate-fade-in">
+    <div class="name-header__row">
+        <div class="name-header__logo" aria-hidden="true">@Config.LogoEmoji</div>
+        <div class="name-header__text">
+            <span class="name-header__title">@Config.AppTitle</span>
+            @if (!_editing)
+            {
+                <span data-testid="player-name" class="name-header__name font-display">@PlayerName</span>
+            }
+        </div>
+        @if (!_editing && CanEdit)
+        {
+            <button type="button" @ref="_editButton" data-testid="change-name" aria-label="Change name" title="Change name"
+                    class="name-edit-button" @onclick="Open">
+                <span aria-hidden="true">✎</span>
+            </button>
+        }
+    </div>
+
+    @if (_editing)
+    {
+        <form class="name-form" @onsubmit="SaveAsync" @onkeydown="OnKeyDown" data-testid="name-form" aria-busy="@(_saving ? "true" : "false")">
+            <label for="player-name-input" class="name-form__label">Your name</label>
+            <input id="player-name-input" data-testid="name-input" @ref="_input" class="name-input" type="text"
+                   autocomplete="nickname" spellcheck="false" aria-describedby="player-name-note"
+                   aria-invalid="@(_note != null ? "true" : "false")" readonly="@_saving"
+                   @bind="_draft" @bind:event="oninput" />
+            <div id="player-name-note" data-testid="name-note" role="alert"
+                 class="@(_note != null ? "name-form__note" : "visually-hidden")">@_note</div>
+            <div class="name-form__actions">
+                <button type="button" data-testid="name-cancel" class="ui-button ui-button--small ui-button--secondary"
+                        @onclick="Cancel">Cancel</button>
+                <button type="submit" data-testid="name-save" class="ui-button ui-button--small ui-button--primary">
+                    @if (_saving)
+                    {
+                        <span class="mp-spinner ui-button__spinner" aria-hidden="true"></span>
+                    }
+                    Save
+                </button>
+            </div>
+        </form>
+    }
+</div>
+
+@code {
+    /// <summary>
+    /// Whether the page allows the name to be changed here, which it does on the world list.
+    /// Even then, the button needs a connection, and isn't offered in offline mode, which can't rename.
+    /// </summary>
+    [Parameter] public bool Editable { get; set; }
+
+    /// <summary>
+    /// The player's name (<see cref="PlayerModel.PlayerName"/>).
+    /// The page passes it in, rather than the header reading it from the model, because when the page renders, Blazor renders a
+    /// child component again only if one of the child's parameters has changed.
+    /// So the header shows a new name as soon as the model has it, including when an operator renames the player in the LiveOps
+    /// Dashboard.
+    /// </summary>
+    [Parameter] public string? PlayerName { get; set; }
+
+    private bool CanEdit => Editable && !MetaplayService.IsOfflineMode && MetaplayService.ConnectionStatus == ConnectionStatus.Connected;
+
+    private bool             _editing;
+    private bool             _saving;
+    private bool             _focusInput;
+    private bool             _focusEditButton;
+    private string           _draft = "";
+    private string?          _note;
+    private ElementReference _input;
+    private ElementReference _editButton;
+
+    private void Open()
+    {
+        _draft      = PlayerName ?? "";
+        _note       = null;
+        _editing    = true;
+        _focusInput = true;
+    }
+
+    private void Close()
+    {
+        _editing         = false;
+        _note            = null;
+        _focusEditButton = true;
+    }
+
+    private void Cancel()
+    {
+        if (!_saving)
+            Close();
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving)
+            return;
+
+        string newName = _draft.Trim();
+        _draft = newName;
+
+        PlayerNameRefusal refusal = PlayerNames.Check(newName);
+        if (refusal != PlayerNameRefusal.None)
+        {
+            await ShowNoteAsync(RefusalText(refusal));
+            return;
+        }
+        if (newName == PlayerName)
+        {
+            Close();
+            return;
+        }
+
+        _saving = true;
+        _note   = null;
+        bool saved = await MetaplayService.ChangePlayerNameAsync(newName);
+        _saving = false;
+        if (saved)
+            Close();
+        else
+            await ShowNoteAsync("Your name couldn't be saved. Try again.");
+    }
+
+    /// <summary>
+    /// Shows <paramref name="note"/>, and puts focus back in the field.
+    /// If a note is up, it is emptied and drawn empty first, so that a screen reader announces the same refusal again when the
+    /// player tries again.
+    /// </summary>
+    private async Task ShowNoteAsync(string note)
+    {
+        if (_note != null)
+        {
+            _note = null;
+            StateHasChanged();
+            await Task.Yield();
+        }
+        _note       = note;
+        _focusInput = true;
+    }
+
+    private void OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+            Cancel();
+    }
+
+    private static string RefusalText(PlayerNameRefusal refusal) => refusal switch
+    {
+        PlayerNameRefusal.TooShort => $"A name needs at least {PlayerNames.MinLength} characters.",
+        PlayerNameRefusal.TooLong  => $"A name can be at most {PlayerNames.MaxLength} characters.",
+        _                          => "That name can't be used.",
+    };
+
+    /// <summary>Closes the field when the name stops being changeable here, for example when the player enters a world.</summary>
+    protected override void OnParametersSet()
+    {
+        if (!Editable && !_saving)
+            _editing = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusInput && _editing && !_saving)
+        {
+            _focusInput = false;
+            await _input.FocusAsync();
+        }
+        else if (_focusEditButton && !_editing)
+        {
+            _focusEditButton = false;
+            if (CanEdit)
+                await _editButton.FocusAsync();
+        }
+    }
+}

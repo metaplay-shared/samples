@@ -1,3 +1,4 @@
+using Bunit;
 using Game.Logic;
 using Metaplay.Core;
 using Microsoft.Extensions.DependencyInjection;
@@ -74,7 +75,11 @@ internal static class NoSessionServices
     {
         services.AddSingleton(_ => client);
         services.AddScoped<MetaplayClientService>(sp => sp.GetRequiredService<NoSessionClientService>());
-        services.AddSingleton(new WebClientConfig("Table Stakes", "🃏", GameTheme.Colors));
+        services.AddSingleton(new WebClientConfig("Table Stakes", "🃏"));
         return client;
     }
+
+    /// <summary>Answers the calls to GameDialog's script, which a render test does not run.</summary>
+    public static void SetupGameDialog(this BunitJSInterop jsInterop) =>
+        jsInterop.SetupVoid(invocation => invocation.Identifier.StartsWith("mpGameDialog.", StringComparison.Ordinal)).SetVoidResult();
 }

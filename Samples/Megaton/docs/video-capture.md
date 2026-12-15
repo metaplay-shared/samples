@@ -68,9 +68,11 @@ A client takes part by implementing two methods of `IAutoplayClient` next to the
 ## Capturing
 
 ```bash
-E2E_VIDEO_CAPTURE=1 python3 run_e2e.py --output-dir <dir> --filter "FullyQualifiedName~VideoCaptureTests"
-E2E_VIDEO_CAPTURE=1 python3 run_e2e.py --output-dir <dir> --filter "Name~Video&Name~web"   # one client
+E2E_VIDEO_CAPTURE=1 python3 run_e2e.py --test-timeout 0 --output-dir <dir> --filter "FullyQualifiedName~VideoCaptureTests"
+E2E_VIDEO_CAPTURE=1 python3 run_e2e.py --test-timeout 0 --output-dir <dir> --filter "Name~Video&Name~web"   # one client
 ```
+
+The commands turn off `run_e2e.py`'s hang limit, because one video is a single test that outlasts it.
 
 `WebClient.Tests/VideoCaptureTests.cs` runs the scenario on each client that can run on the machine, through the
 client's launcher (`WebClient.Tests/Autoplay/`), and leaves in `<dir>/video/`:
@@ -103,8 +105,8 @@ A client shows a recording when it is started with these. They are the client's 
 
 The scenario runs in the test process, which plays the page through Playwright
 (`WebClient.Tests/Autoplay/WebClientLauncher.cs`). It opens the page offline in headless Chromium at 448x896 CSS
-pixels and a device scale of 2, so its frames are 896x1792, and hides the development controls. For each frame it
-calls `showFrame(n)` of `wwwroot/js/capture.js` and takes a screenshot. `showFrame`:
+pixels and a device scale of 2, so its frames are 896x1792. For each frame it calls `showFrame(n)` of
+`wwwroot/js/capture.js` and takes a screenshot. `showFrame`:
 
 1. sets the globe renderer's clock (`globe.js` `setTime`), which the renderer reads each scene's tick against;
 2. sets the playback's clock (`Testing/TestStateHook.cs`), and waits until the client's next frame has shown it: the

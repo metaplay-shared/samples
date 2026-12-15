@@ -2,13 +2,10 @@
 @using WebClientBase.Configuration
 @inject WebClientConfig Config
 
-@* Dynamic head content rendered through HeadOutlet (registered in the host builder): the document title and the
-   theme CSS variables, which come from the game-supplied WebClientConfig. The static head lives in index.html. *@
+@* Dynamic head content rendered through HeadOutlet (registered in the host builder): the document title, from the
+   game-supplied WebClientConfig. The static head lives in index.html. *@
 <HeadContent>
     <title>@Config.AppTitle</title>
-    <style>
-        @Config.Theme.ToCssVariables()
-    </style>
     @AdditionalHeadContent
 </HeadContent>
 
@@ -29,6 +26,7 @@
 </Router>
 
 @* Connection trouble shows over every page, whatever its layout, so no page checks the connection itself. *@
+<ConnectionWarning />
 <ConnectionOverlay />
 
 @code {

@@ -85,8 +85,8 @@
     {
         MatchGlobeLayout layout = Presenter.Layout!;
         string startCountdown = Hud.StartCountdownText;
-        <div class="mt-scrim animate-fade-in">
-            <div class="mt-dialog mt-dialog--briefing animate-pop-in" role="dialog" aria-modal="true" aria-labelledby="briefing-title">
+        <GameDialog Class="mt-scrim animate-fade-in" aria-labelledby="briefing-title">
+            <div class="mt-dialog mt-dialog--briefing animate-pop-in">
                 @* The @key changes on every whole second, which restarts the count-pop animation. *@
                 <div class="battle-timer font-display" @key="startCountdown">
                     <span class="animate-count-pop">@startCountdown</span>
@@ -108,14 +108,14 @@
                     }
                 </div>
             </div>
-        </div>
+        </GameDialog>
     }
 
     @if (Screen == ClientScreen.RoundOver)
     {
         bool selfWon = Hud.Result == MatchResult.Won;
-        <div class="mt-scrim animate-fade-in">
-            <div class="mt-dialog animate-pop-in" role="dialog" aria-modal="true" aria-labelledby="result-title">
+        <GameDialog Class="mt-scrim animate-fade-in" aria-labelledby="result-title">
+            <div class="mt-dialog animate-pop-in">
                 @if (Hud.Result == MatchResult.Draw)
                 {
                     <div class="result__emoji animate-pop-in">☢️</div>
@@ -132,7 +132,7 @@
                     Return to menu
                 </button>
             </div>
-        </div>
+        </GameDialog>
     }
 </div>
 

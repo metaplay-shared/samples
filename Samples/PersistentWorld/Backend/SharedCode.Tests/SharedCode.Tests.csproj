@@ -1,0 +1,37 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>Latest</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="nunit" Version="4.4.0" />
+    <PackageReference Include="NUnit.Analyzers" Version="4.10.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="NUnit3TestAdapter" Version="5.1.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SharedCode\SharedCode.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The bot client's pure decisions (which world to join, where to walk, what to drop and pick up, and its errands' choices),
+         and the drop-and-pick-up cycle and the errand runner with the tallies they count into, compiled in here so they are
+         unit-tested: the bot project is an application on the server-side bot SDK, with an entity of its own, which this
+         project's SDK initialization has no place for. -->
+    <Compile Include="..\BotClient\BotChoices.cs" Link="BotClient\BotChoices.cs" />
+    <Compile Include="..\BotClient\DropAndPickUpCycle.cs" Link="BotClient\DropAndPickUpCycle.cs" />
+    <Compile Include="..\BotClient\BotErrands.cs" Link="BotClient\BotErrands.cs" />
+    <Compile Include="..\BotClient\BotErrandRunner.cs" Link="BotClient\BotErrandRunner.cs" />
+    <Compile Include="..\BotClient\BotItemTallies.cs" Link="BotClient\BotItemTallies.cs" />
+  </ItemGroup>
+
+</Project>

@@ -47,6 +47,11 @@ public abstract class MetaplayClientServiceBase<TPlayerModel> : IMetaplayClientS
     /// <summary>The reconnects in a row that the client has made on its own (<see cref="MaxAutoReconnects"/>).</summary>
     private int _autoReconnects;
 
+    /// <summary>When the page last showed again while connected or connecting, or a return last reconnected.</summary>
+    private DateTime? _returnedAt;
+
+    private IDisposable? _lifecycleListener;
+
     /// <summary>A session that stays connected this long ends a run of reconnects in a row.</summary>
     private static readonly TimeSpan StableSessionDuration = TimeSpan.FromSeconds(30);
 
@@ -67,7 +72,7 @@ public abstract class MetaplayClientServiceBase<TPlayerModel> : IMetaplayClientS
     /// How many times in a row the client reconnects on its own before it waits for the player instead. A loss that
     /// happens again in each session, such as from an action that throws for this player, then reaches the player
     /// rather than reconnecting forever. The count starts again when a session stays connected for 30 seconds, and
-    /// when the player reconnects.
+    /// when the player reconnects or the page showing again does.
     /// </summary>
     protected virtual int MaxAutoReconnects => 3;
 
@@ -109,6 +114,11 @@ public abstract class MetaplayClientServiceBase<TPlayerModel> : IMetaplayClientS
     /// </summary>
     public ConnectionLostEvent? ConnectionLost => _connectionLost;
 
+    /// <inheritdoc/>
+    public bool CanReconnect => _connectionLost is { } lost && IsReconnectable(lost);
+
+    private static bool IsReconnectable(ConnectionLostEvent lost) => lost.IsRetryable && !ClientStartException.IsCauseOf(lost);
+
     /// <summary>
     /// The current session, or null before the first session has started. Remains available after a
     /// session ends, so the UI can keep rendering the last known state while reconnecting.
@@ -124,6 +134,12 @@ public abstract class MetaplayClientServiceBase<TPlayerModel> : IMetaplayClientS
     /// Player ID if connected, otherwise null.
     /// </summary>
     public EntityId? PlayerId => PlayerModel?.PlayerId;
+
+    /// <summary>
+    /// Whether the client runs in offline mode (<c>?offline</c>), where an in-process offline server serves the session
+    /// instead of a game server.
+    /// </summary>
+    public bool IsOfflineMode => IEnvironmentConfigProvider.Get().ConnectionEndpointConfig.IsOfflineMode;
 
     /// <summary>
     /// Whether the session is running but the SDK reports its connection as unhealthy: the connection is degraded and
@@ -176,9 +192,6 @@ public abstract class MetaplayClientServiceBase<TPlayerModel> : IMetaplayClientS
         _connectionStatus = ConnectionStatus.Connecting;
         NotifyStateChanged();
 
-        _client ??= CreateClient();
-
-        BrowserFrameLoop.Start(RunFrame);
         _ = RunConnectionLoopAsync();
     }
 
@@ -310,6 +323,9 @@ public abstract class MetaplayClientServiceBase<TPlayerModel> : IMetaplayClientS
     /// </summary>
     private async Task RunConnectionLoopAsync()
     {
+        if (!TryStartClient())
+            return;
+
         while (!_stopped)
         {
             ConnectionLostEvent? connectionLost;
@@ -356,6 +372,7 @@ public abstract class MetaplayClientServiceBase<TPlayerModel> : IMetaplayClientS
         }
 
         _session = session;
+        Console.WriteLine($"[{GetType().Name}] Session started as {PlayerId}");
 
         try
         {
@@ -393,10 +410,34 @@ public abstract class MetaplayClientServiceBase<TPlayerModel> : IMetaplayClientS
     }
 
     /// <summary>
+    /// Create the client and start its frames. A failure is shown as a <see cref="ClientStartException"/> loss, not
+    /// thrown at the page. Returns whether the client started.
+    /// </summary>
+    private bool TryStartClient()
+    {
+        try
+        {
+            _client = CreateClient();
+            BrowserFrameLoop.Start(RunFrame);
+            _lifecycleListener = IntegrationRegistry.Get<IGameEngineIntegration>().StartAppLifecycleListener(OnAppLifecycleEvent);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[{GetType().Name}] Starting the client failed: {ex}");
+            ShowLoss(ConnectionLostEvent.FromConnectionError(
+                new TerminalError.ClientSideConnectionError(new ClientStartException(ex), nameof(TryStartClient)),
+                ConnectionStatistics.ForNewSession()));
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Wait before the next connection: a moment when the client reconnects on its own
-    /// (<see cref="ShouldReconnectAutomatically"/>, at most <see cref="MaxAutoReconnects"/> times in a row), or
-    /// otherwise until the player reconnects (<see cref="Reconnect"/>), with the loss in <see cref="ConnectionLost"/>
-    /// meanwhile.
+    /// (<see cref="ShouldReconnectAutomatically"/>, at most <see cref="MaxAutoReconnects"/> times in a row), none for a
+    /// network failure soon after the page showed again, or otherwise until the player reconnects
+    /// (<see cref="Reconnect"/>) or the page shows again (<see cref="OnAppLifecycleEvent"/>), with the loss in
+    /// <see cref="ConnectionLost"/> meanwhile.
     /// </summary>
     private async Task WaitBeforeReconnectAsync(ConnectionLostEvent connectionLost)
     {
@@ -411,10 +452,17 @@ public abstract class MetaplayClientServiceBase<TPlayerModel> : IMetaplayClientS
             return;
         }
 
+        if (ShouldReconnectAfterReturn(connectionLost))
+        {
+            _returnedAt = null;
+            Console.WriteLine($"[{GetType().Name}] Reconnecting after a loss soon after the page showed again ({connectionLost.Reason})");
+            _connectionStatus = ConnectionStatus.Connecting;
+            NotifyStateChanged();
+            return;
+        }
+
         Console.WriteLine($"[{GetType().Name}] Waiting for the player to reconnect ({connectionLost.Reason})");
-        _connectionStatus = ConnectionStatus.Error;
-        _connectionLost = connectionLost;
-        NotifyStateChanged();
+        ShowLoss(connectionLost);
 
         TaskCompletionSource reconnectSignal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _reconnectSignal = reconnectSignal;
@@ -437,9 +485,45 @@ public abstract class MetaplayClientServiceBase<TPlayerModel> : IMetaplayClientS
     }
 
     /// <summary>
+    /// Whether to reconnect at once after a network failure soon after the page showed again: a hidden page runs no
+    /// frames, so a loss while away is often noticed only after it shows. A page hidden again waits for the next return.
+    /// </summary>
+    private bool ShouldReconnectAfterReturn(ConnectionLostEvent connectionLost) =>
+        MetaplaySDK.ApplicationPauseStatus != ApplicationPauseStatus.Pausing
+        && ReconnectRules.ShouldReconnectAfterReturn(connectionLost, IsReconnectable(connectionLost), _returnedAt, DateTime.UtcNow);
+
+    /// <summary>
+    /// The page showed again. Reconnect a loss that waits for the player, if <see cref="ReconnectRules"/> allow it, and
+    /// remember the return for a loss soon after it. That includes the return's own reconnect, as the network may not be
+    /// usable yet.
+    /// </summary>
+    private void OnAppLifecycleEvent(AppLifecycleEvent lifecycleEvent)
+    {
+        if (lifecycleEvent != AppLifecycleEvent.GameUnpaused || _stopped)
+            return;
+        ConnectionLostEvent? lost = _connectionLost;
+        if (lost != null && !ReconnectRules.ShouldReconnectOnReturn(lost, IsReconnectable(lost)))
+            return;
+        _returnedAt = DateTime.UtcNow;
+        if (lost == null)
+            return;
+        Console.WriteLine($"[{GetType().Name}] Reconnecting as the page showed again ({lost.Reason})");
+        Reconnect();
+    }
+
+    /// <summary>Show <paramref name="connectionLost"/> to the player, in <see cref="ConnectionLost"/>.</summary>
+    private void ShowLoss(ConnectionLostEvent connectionLost)
+    {
+        _connectionStatus = ConnectionStatus.Error;
+        _connectionLost = connectionLost;
+        NotifyStateChanged();
+    }
+
+    /// <summary>
     /// Whether to reconnect after a connection loss without asking the player. The default follows the SDK's
     /// <see cref="ConnectionLostEvent.AutoReconnectRecommended"/>, which is true for the losses a reconnect quietly
-    /// fixes, such as an admin kick or a server that is starting up.
+    /// fixes, such as an admin kick or a server that is starting up. Reconnecting as the page shows again follows
+    /// <see cref="ReconnectRules"/> instead.
     /// </summary>
     protected virtual bool ShouldReconnectAutomatically(ConnectionLostEvent connectionLost) =>
         connectionLost.AutoReconnectRecommended;
@@ -472,6 +556,7 @@ public abstract class MetaplayClientServiceBase<TPlayerModel> : IMetaplayClientS
     private void Stop()
     {
         _stopped = true;
+        _lifecycleListener?.Dispose();
         _reconnectSignal?.TrySetResult();
         _client?.Dispose();
         _client = null;

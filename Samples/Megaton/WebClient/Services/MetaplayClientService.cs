@@ -71,7 +71,7 @@ public class MetaplayClientService : MetaplayClientServiceBase<PlayerModel>, IPl
 
         Matchmaking.ListenTo(MetaplaySDK.MessageDispatcher);
 
-        Matchmaking.IsOfflineMode = IEnvironmentConfigProvider.Get().ConnectionEndpointConfig.IsOfflineMode;
+        Matchmaking.IsOfflineMode = IsOfflineMode;
         return client;
     }
 

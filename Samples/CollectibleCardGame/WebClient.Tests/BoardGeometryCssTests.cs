@@ -1,12 +1,11 @@
 using System.Text;
 using WebClient.Components.Board;
-using Microsoft.Playwright.NUnit;
 
 namespace WebClient.Tests;
 
 /// <summary> Checks the rendered hand identifiers and portrait Den at full and compact board sizes. </summary>
 [TestFixture]
-public sealed class BoardGeometryCssTests : PageTest
+public sealed class BoardGeometryCssTests : PageTestBase
 {
     [TestCase(1280, 720, 2)]
     [TestCase(1280, 720, 10)]

@@ -14,7 +14,7 @@ namespace WebClient.Tests;
 [TestFixture]
 public class DeveloperCourseToolsOfflineModeTests : OfflinePageTest
 {
-    private static readonly string OfflineUrl = ClientUrl(query: "offline");
+    private static string OfflineUrl => ClientUrl(query: "offline");
 
     /// <summary>Long enough for a composed map run with no input to reach the finish.</summary>
     private const int RunTimeoutMs = 150_000;

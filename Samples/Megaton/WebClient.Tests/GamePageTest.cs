@@ -1,5 +1,4 @@
 using Microsoft.Playwright;
-using Microsoft.Playwright.NUnit;
 using NUnit.Framework.Interfaces;
 using Game.ClientTesting;
 using System.Diagnostics;
@@ -11,7 +10,7 @@ namespace WebClient.Tests;
 /// The base of the browser fixtures: where the client under test is, a check that it is this build, and a check after
 /// each test that it did not stop with an error.
 /// </summary>
-public abstract class GamePageTest : PageTest
+public abstract class GamePageTest : PageTestBase
 {
     /// <summary>The web client under test's origin (<see cref="MegatonStack.ClientOrigin"/>).</summary>
     protected static readonly string ClientOrigin = MegatonStack.ClientOrigin;
@@ -45,7 +44,7 @@ public abstract class GamePageTest : PageTest
     }
 
     /// <summary>The client in offline mode. A test that opens it calls <see cref="ExpectNoGameServerConnections"/>.</summary>
-    protected static readonly string OfflineUrl = ClientUrl(query: "offline");
+    protected static string OfflineUrl => ClientUrl(query: "offline");
 
     /// <summary>Fail the fixture before its first test if the client under test is not this build.</summary>
     [OneTimeSetUp]

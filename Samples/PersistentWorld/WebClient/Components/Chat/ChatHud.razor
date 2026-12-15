@@ -1,0 +1,348 @@
+@using Game.Logic
+@using Metaplay.Core
+@using Metaplay.Core.Model
+@inject MetaplayClientService MetaplayService
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+@* The world's chat, in the bottom bar.
+   - The Chat button has a badge that counts the messages the player hasn't seen.
+   - The button opens the chat sheet over the lower half of the map. The sheet lists the world's recent messages, with each
+     sender's name in a colour picked from the name (ChatStyle). The list scrolls to follow the newest message, unless the
+     player has scrolled up to read back.
+   - Below the messages is the field to write in. If the message being typed can't be sent, a note under the field says why
+     as it is typed, and Send is disabled.
+
+   The chat lives in the world's model (WorldModel.Chat). The world view passes the world to this component, which reads the
+   chat from it each time the world view renders it.
+   The messages that are already in the chat when the component is created, as the player enters the world, count as seen.
+   The page closes the sheet when another sheet opens (Close), and hears through OnOpened when this one opens. *@
+<button type="button" data-testid="open-chat" class="hud-bar-button" @ref="_chatButton"
+        aria-expanded="@(_open ? "true" : "false")" aria-controls="chat-sheet" aria-label="@ButtonLabel" @onclick="ToggleAsync">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /><path d="M8 9h8" /><path d="M8 12h5" /></svg>
+    <span aria-hidden="true">Chat</span>
+    @if (_unread > 0 && !_open)
+    {
+        <span data-testid="chat-unread" class="hud-bar-badge" aria-hidden="true">@(_unread > 9 ? "9+" : _unread.ToString())</span>
+    }
+</button>
+
+@if (_open)
+{
+    <section id="chat-sheet" data-testid="chat-sheet" class="bottom-sheet chat-sheet animate-slide-up" role="dialog"
+             aria-labelledby="chat-title" @onkeydown="OnSheetKeyDown">
+        <header class="bottom-sheet-header">
+            <h2 id="chat-title" class="font-display">Chat</h2>
+            <button type="button" data-testid="close-chat" class="bottom-sheet-close" aria-label="Close chat" @onclick="Close">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12" /><path d="M18 6L6 18" /></svg>
+            </button>
+        </header>
+
+        <ol data-testid="chat-messages" class="chat-messages" aria-label="Messages in this clearing" aria-live="polite" @ref="_list">
+            @if (_messages.Count == 0)
+            {
+                <li data-testid="chat-empty" class="chat-empty">Nobody has said anything yet. Say hello!</li>
+            }
+            @foreach (WorldChatMessage message in _messages)
+            {
+                @if (message.IsSystemLine)
+                {
+                    @* A system line, which the world says itself, such as who found a treasure.
+                       It has no sender, and is set apart from the players' messages. *@
+                    <li data-testid="chat-message" data-system="true" data-message-id="@message.Id" class="chat-message is-system" @key="message.Id">
+                        <span data-testid="chat-text" class="chat-text">@message.Text</span>
+                    </li>
+                }
+                else
+                {
+                    <li data-testid="chat-message" data-message-id="@message.Id" class="chat-message @(message.Sender == _playerId ? "is-mine" : "")" @key="message.Id">
+                        <span data-testid="chat-sender" class="chat-sender @ChatStyle.NameClass(message.SenderName)">@message.SenderName</span>
+                        <span data-testid="chat-text" class="chat-text">@message.Text</span>
+                    </li>
+                }
+            }
+        </ol>
+
+        <form class="chat-compose" @onsubmit="SendAsync" @onsubmit:preventDefault="true">
+            <input type="text" data-testid="chat-input" class="chat-input" aria-label="Message" placeholder="Say something…"
+                   autocomplete="off" enterkeyhint="send" aria-describedby="chat-note" @ref="_input"
+                   @bind="Draft" @bind:event="oninput" />
+            <button type="submit" data-testid="chat-send" class="chat-send" disabled="@(DraftRefusal != ChatRefusal.None)">Send</button>
+        </form>
+        @* The note's element is always present, so that screen readers announce the note when it appears. *@
+        <p id="chat-note" data-testid="chat-note" role="status" aria-live="polite"
+           class="chat-note @(NoteText != null ? "is-shown" : "")">@NoteText</p>
+    </section>
+}
+
+@code {
+    /// <summary>How long the note stays up after a message was refused as it was sent.</summary>
+    static readonly TimeSpan NoteDuration = TimeSpan.FromSeconds(4);
+
+    public ChatHud()
+    {
+        _sendNote = new TimedNote(NoteDuration, InvokeAsync, StateHasChanged);
+    }
+
+    /// <summary>
+    /// The world that the player is in. The world view passes it on each render, and shows the chat only while there is a world,
+    /// so the chat never runs without one.
+    /// </summary>
+    [Parameter, EditorRequired] public WorldModel World { get; set; } = null!;
+
+    /// <summary>Called when the sheet opens, so that the page can close whatever else is open over the map.</summary>
+    [Parameter] public EventCallback OnOpened { get; set; }
+
+    ElementReference _chatButton;
+    ElementReference _list;
+    ElementReference _input;
+    bool _open;
+    bool _focusInput;
+    bool _focusButton;
+
+    /// <summary>
+    /// The messages shown, with the newest last.
+    /// This is a copy of the world's list, as <see cref="Update"/> last took it.
+    /// </summary>
+    IReadOnlyList<WorldChatMessage> _messages = Array.Empty<WorldChatMessage>();
+    int _unread;
+    EntityId _playerId = EntityId.None;
+
+    readonly ChatReadMarker _read = new ChatReadMarker();
+    /// <summary>
+    /// The client's own copy of the world's chat rate limit, so that a message sent too soon is refused at once, rather than by
+    /// the world.
+    /// </summary>
+    TokenBucket _limit = null!;
+
+    /// <summary>
+    /// What the list was last drawn from: the newest message's id, whether the sheet was open, and the unread count.
+    /// </summary>
+    (int Latest, bool Open, int Unread) _shownFrom = (-1, false, -1);
+    bool _scrollPending;
+
+    string _draft = "";
+    /// <summary>
+    /// The note that says why the last message was refused as it was sent.
+    /// It stays up for <see cref="NoteDuration"/>, or until the draft changes.
+    /// </summary>
+    readonly TimedNote _sendNote;
+
+    IJSObjectReference? _scrollModule;
+    IJSObjectReference? _follower;
+
+    string Draft
+    {
+        get => _draft;
+        set
+        {
+            _draft = value ?? "";
+            _sendNote.Clear();
+        }
+    }
+
+    int MaxLength => World.SharedConfig.Global.ChatMaxMessageLength;
+
+    /// <summary>
+    /// Why the draft can't be sent as it stands.
+    /// An empty draft gives <see cref="ChatRefusal.Empty"/>.
+    /// </summary>
+    ChatRefusal DraftRefusal => ChatText.Check(_draft, MaxLength);
+
+    /// <summary>
+    /// The note under the field.
+    /// It says why the draft can't be sent, unless the draft is empty.
+    /// Otherwise it says why the last message wasn't sent, while that note is up.
+    /// </summary>
+    string? NoteText
+    {
+        get
+        {
+            ChatRefusal refusal = DraftRefusal;
+            if (refusal != ChatRefusal.None && refusal != ChatRefusal.Empty)
+                return ChatStyle.RefusalText(refusal, MaxLength);
+            return _sendNote.Text;
+        }
+    }
+
+    /// <summary>Whether the chat sheet is open.</summary>
+    public bool IsOpen => _open;
+
+    string ButtonLabel => _unread > 0 && !_open ? $"Chat, {_unread} unread" : "Chat";
+
+    protected override void OnInitialized()
+    {
+        MetaplayService.WorldClient.ChatRefused += OnChatRefused;
+        // The world view, and this component with it, is created on each entry into a world, and exists only while the world is
+        // shown. So the messages in the chat now are those from before the player entered, and they count as seen.
+        _read.OnEntered(World.Chat);
+        _limit = ChatRateLimit.FromConfig(World.SharedConfig, MetaTime.Now);
+    }
+
+    // The world view renders the chat again on each change of the world or of its drawing time, so the chat brings what it shows
+    // up to date then.
+    protected override void OnParametersSet() => Update();
+
+    /// <summary>
+    /// Brings the messages and the unread count up to date with the world's chat.
+    /// </summary>
+    void Update()
+    {
+        _playerId = MetaplayService.PlayerId ?? EntityId.None;
+        WorldChat chat = World.Chat;
+        if (_open)
+            _read.MarkAllSeen(chat);
+        _unread = _read.CountUnread(chat, _playerId);
+
+        (int, bool, int) shownFrom = (chat.LatestMessageId, _open, _unread);
+        if (shownFrom == _shownFrom)
+            return;
+        bool newMessages = shownFrom.Item1 != _shownFrom.Latest;
+        _shownFrom = shownFrom;
+        // A copy, so that the list being drawn doesn't change under the renderer as the world's actions run.
+        _messages = chat.Messages.ToArray();
+        _scrollPending |= newMessages;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_open)
+        {
+            await StopFollowingAsync();
+            if (_focusButton)
+            {
+                _focusButton = false;
+                await _chatButton.FocusAsync();
+            }
+            return;
+        }
+
+        try
+        {
+            if (_follower == null)
+            {
+                _scrollModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/chat-scroll.js");
+                _follower       = await _scrollModule.InvokeAsync<IJSObjectReference>("follow", _list);
+                _scrollPending  = false;
+            }
+            else if (_scrollPending)
+            {
+                _scrollPending = false;
+                await _follower.InvokeVoidAsync("update");
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // The page is going away.
+        }
+
+        if (_focusInput)
+        {
+            _focusInput = false;
+            await _input.FocusAsync();
+        }
+    }
+
+    async Task ToggleAsync()
+    {
+        if (_open)
+        {
+            Close();
+            return;
+        }
+        await OnOpened.InvokeAsync();
+        _open       = true;
+        _focusInput = true;
+        _sendNote.Clear();
+        Update();
+    }
+
+    /// <summary>Closes the chat sheet, if it is open, and gives focus back to the Chat button.</summary>
+    public void Close()
+    {
+        if (!_open)
+            return;
+        _open        = false;
+        _focusButton = true;
+        Update();
+        StateHasChanged();
+    }
+
+    void OnSheetKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape")
+            Close();
+    }
+
+    /// <summary>
+    /// Sends the draft, trimmed, unless it would be refused.
+    /// In that case, a note says why, and the draft stays in the field.
+    /// </summary>
+    Task SendAsync()
+    {
+        string      text    = _draft.Trim();
+        ChatRefusal refusal = ChatText.Check(text, MaxLength);
+        if (refusal == ChatRefusal.None && !_limit.TryTake(MetaTime.Now))
+            refusal = ChatRefusal.TooFast;
+        if (refusal == ChatRefusal.Empty)
+            return Task.CompletedTask;
+        if (refusal != ChatRefusal.None)
+        {
+            ShowNote(ChatStyle.RefusalText(refusal, MaxLength));
+            return Task.CompletedTask;
+        }
+
+        MetaplayService.SendChat(text);
+        _draft      = "";
+        _focusInput = true;
+        _sendNote.Clear();
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Called when the world refused one of the player's messages.
+    /// A note says why, and the message's text goes back into the field if the field is empty.
+    /// </summary>
+    void OnChatRefused(string text, ChatRefusal refusal) => InvokeAsync(() =>
+    {
+        if (string.IsNullOrEmpty(_draft))
+            _draft = text ?? "";
+        ShowNote(ChatStyle.RefusalText(refusal, MaxLength));
+        StateHasChanged();
+    });
+
+    void ShowNote(string text) => _sendNote.Show(text);
+
+    async Task StopFollowingAsync()
+    {
+        if (_follower == null)
+            return;
+        IJSObjectReference follower = _follower;
+        _follower = null;
+        try
+        {
+            await follower.InvokeVoidAsync("dispose");
+            await follower.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // The page is going away, and the listener with it.
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        MetaplayService.WorldClient.ChatRefused -= OnChatRefused;
+        _sendNote.Dispose();
+        await StopFollowingAsync();
+        try
+        {
+            if (_scrollModule != null)
+                await _scrollModule.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // The page is going away.
+        }
+    }
+}

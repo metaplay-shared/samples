@@ -9,7 +9,9 @@ using Metaplay.Core.Player;
 using Metaplay.Unity;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using WebClientBase.Integration;
+using WebClientBase.Services;
 
 namespace WebClient.Integration;
 
@@ -66,7 +68,7 @@ public class TableStakesOfflineServer : BlazorOfflineServer
     {
         await base.InitializeAsync(offlineOptions);
         _timings   = ReadTimingsFromQuery();
-        _matchSeed = TestQuerySettings.TryGetULong(TestQuerySettings.StartQuery, "matchSeed");
+        _matchSeed = ulong.TryParse(StartPage.Query.Get("matchSeed"), NumberStyles.None, CultureInfo.InvariantCulture, out ulong seed) ? seed : null;
         if (_matchSeed.HasValue)
             _hostRng = RandomPCG.CreateFromSeed(_matchSeed.Value);
     }
@@ -111,7 +113,7 @@ public class TableStakesOfflineServer : BlazorOfflineServer
         //
         // The `seatArrives=false` query parameter seats the human as never arrived. Tests use it to reach an
         // abandoned table, where the join window ends with no human present.
-        bool seatArrives = TestQuerySettings.TryGet(TestQuerySettings.StartQuery, "seatArrives") != "false";
+        bool seatArrives = StartPage.Query.Get("seatArrives") != "false";
 
         // Bot names and strengths come from the session's game config, which offline is the config built into the
         // client. Names are drawn without replacement, so every bot has a different name. MatchHost.SetupNewMatch
@@ -300,35 +302,33 @@ public class TableStakesOfflineServer : BlazorOfflineServer
     /// </summary>
     static MatchTimings ReadTimingsFromQuery()
     {
-        string query = TestQuerySettings.StartQuery;
-
         MatchTimings timings = MatchTimings.Default;
         timings.MoveDeadline = MetaDuration.Zero;
 
-        int? moveDeadlineMs = TestQuerySettings.TryGetInt(query, "moveDeadlineMs");
+        int? moveDeadlineMs = StartPage.Query.GetNonNegativeInt("moveDeadlineMs");
         if (moveDeadlineMs.HasValue)
             timings.MoveDeadline = MetaDuration.FromMilliseconds(moveDeadlineMs.Value);
 
         // Offline, the only way a seat becomes absent is the Leave request, which skips the disconnect grace.
         // Tests set a long grace so that they can tell a skipped grace from an expired one. Grace expiry is
         // tested against the server in the unit tests and in LiveServerRobustnessTests.
-        int? disconnectGraceMs = TestQuerySettings.TryGetInt(query, "disconnectGraceMs");
+        int? disconnectGraceMs = StartPage.Query.GetNonNegativeInt("disconnectGraceMs");
         if (disconnectGraceMs.HasValue)
             timings.DisconnectGrace = MetaDuration.FromMilliseconds(disconnectGraceMs.Value);
 
-        int? reclaimDelayMs = TestQuerySettings.TryGetInt(query, "reclaimDelayMs");
+        int? reclaimDelayMs = StartPage.Query.GetNonNegativeInt("reclaimDelayMs");
         if (reclaimDelayMs.HasValue)
             timings.CoveredSeatReclaimDelay = MetaDuration.FromMilliseconds(reclaimDelayMs.Value);
 
-        int? joinWindowMs = TestQuerySettings.TryGetInt(query, "joinWindowMs");
+        int? joinWindowMs = StartPage.Query.GetNonNegativeInt("joinWindowMs");
         if (joinWindowMs.HasValue)
             timings.JoinWindow = MetaDuration.FromMilliseconds(joinWindowMs.Value);
 
-        int? strikes = TestQuerySettings.TryGetInt(query, "strikes");
+        int? strikes = StartPage.Query.GetNonNegativeInt("strikes");
         if (strikes.HasValue)
             timings.StrikesBeforeCover = strikes.Value;
 
-        int? botThinkMs = TestQuerySettings.TryGetInt(query, "botThinkMs");
+        int? botThinkMs = StartPage.Query.GetNonNegativeInt("botThinkMs");
         if (botThinkMs.HasValue)
         {
             timings.BotThinkDelayMin           = MetaDuration.FromMilliseconds(botThinkMs.Value);
@@ -336,7 +336,7 @@ public class TableStakesOfflineServer : BlazorOfflineServer
             timings.BotThinkDelayOccasionalMax = MetaDuration.FromMilliseconds(botThinkMs.Value);
         }
 
-        int? resolvePauseMs = TestQuerySettings.TryGetInt(query, "resolvePauseMs");
+        int? resolvePauseMs = StartPage.Query.GetNonNegativeInt("resolvePauseMs");
         if (resolvePauseMs.HasValue)
             timings.ResolvePause = MetaDuration.FromMilliseconds(resolvePauseMs.Value);
 

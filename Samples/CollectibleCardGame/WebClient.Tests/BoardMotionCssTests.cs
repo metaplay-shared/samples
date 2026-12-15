@@ -1,10 +1,9 @@
-using Microsoft.Playwright.NUnit;
 
 namespace WebClient.Tests;
 
 /// <summary> Exercises the shipped motion styles in Chromium without starting either application server. </summary>
 [TestFixture]
-public sealed class BoardMotionCssTests : PageTest
+public sealed class BoardMotionCssTests : PageTestBase
 {
     [TestCase("den-beat-damage")]
     [TestCase("den-beat-heal")]

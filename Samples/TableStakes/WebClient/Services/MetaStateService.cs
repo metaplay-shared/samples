@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Components;
 using WebClient.Meta;
 using WebClient.Meta.Fixtures;
 using WebClient.Integration;
+using WebClientBase.Services;
 
 namespace WebClient.Services;
 
@@ -36,7 +37,9 @@ public sealed class MetaStateService : IDisposable
     {
         // The scenario comes from the query the page was loaded with. Off the browser, as in the render tests,
         // nothing remembers that query, and the address the service starts at stands in for it.
-        Scenario = ScenarioIn(QueryParameters.AtStart ?? new Uri(navigation.Uri).Query);
+        string scenario = StartPage.Query.Get(ScenarioParameter)
+            ?? QueryParameters.Parse(new Uri(navigation.Uri).Query).Get(ScenarioParameter);
+        Scenario = scenario ?? MetaFixtures.Default;
         _client  = client;
 
         Analytics    = new PlayerTimelineShellAnalytics(client);
@@ -85,9 +88,6 @@ public sealed class MetaStateService : IDisposable
     /// <see cref="MetaFixtures.Default"/>. It holds on every screen, including those reached by in-app navigation.
     /// </summary>
     public string Scenario { get; }
-
-    private static string ScenarioIn(string query) =>
-        QueryParameters.Get(query, ScenarioParameter, StringComparison.OrdinalIgnoreCase) ?? MetaFixtures.Default;
 
     /// <summary>
     /// What the player has already seen in this client. It is not stored on the server. The value is cached,

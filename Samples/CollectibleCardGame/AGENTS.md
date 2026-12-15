@@ -74,9 +74,8 @@ offline server and the client's built-in config archive. The offline player is k
 Matches never run offline. **Reset** in the top bar deletes the state and the credentials; it is also the remedy when a
 `PlayerModel` change leaves an offline account behind, since `GameInitializeNewPlayerModel` never runs again for it.
 
-**In-app links are plain paths.** The client reads its start query once
-([the start query](https://github.com/metaplay-shared/blazor-starter-project/blob/main/docs/web-client.md#the-start-query)),
-and the game reads its own switches once too, through `WebClient/Services/StartupQuery.cs`.
+**In-app links are plain paths**, so the address loses the query the page was loaded with. The game reads its own
+switches from that query through `StartPage.Query` (`WebClientBase/Services/StartPage.cs`), so they hold on every page.
 
 **The published client** — `python3 run_e2e.py --trimmed --no-test` serves the trimmed client and prints its URL.
 Deployment is [`Backend/Deployments/README.md`](Backend/Deployments/README.md).
@@ -117,6 +116,23 @@ Five layers. Add or update tests in the same change that adds or changes the fea
 - **Dashboard tests** (`Backend/Dashboard/`) — `tests/unit/*.test.ts` (vitest) and `tests/e2e/*.spec.ts` (the Node
   Playwright, against the **built** dashboard). They are separate from `run_e2e.py`.
 
+Treat a slower test suite as a problem. When a change makes an existing test slower, or adds more run time than its
+new tests need, fix that in the same change. A browser test that takes much longer than the others needs a reason,
+such as a match it has to play. For browser tests:
+
+- **Use a browser test only for behavior that needs the UI.** Put rules, edge cases and long sequences of play in
+  unit tests.
+- **Delete a test that only restates data**, such as a tuned value or a config item, or that repeats what another
+  test proves.
+- **Wait on state, never a fixed time.** Playwright's `Expect(...)` retries until the condition holds. To prove that
+  something does not happen, wait for a state change that comes after the point where it would have happened, then
+  check. Use a fixed wait only when no such state change exists.
+- **Set up state without playing to it**, with a flag from [Test-only affordances](#test-only-affordances) where one
+  exists.
+- **Never depend on another test's player or on test order.** The tests run in parallel.
+- **Lock only the step that uses a server resource tests cannot share**, not the whole test.
+- **Fix a test that passes only on a rerun.** The harness does not retry a failed test.
+
 ```bash
 dotnet test Backend/SharedCode.Tests/SharedCode.Tests.csproj
 dotnet test Backend/Server.Tests/Server.Tests.csproj
@@ -137,13 +153,13 @@ The browser tests install their Playwright browser before the first test. The da
 own: `npx playwright install chromium` from `Backend/Dashboard`.
 
 **`python3 run_e2e.py`** is the starter project's
-[harness](https://github.com/metaplay-shared/blazor-starter-project/blob/main/docs/testing.md#the-e2e-harness). The phases in
-[`e2e.toml`](e2e.toml) run the fixtures on the shared server first, then stop it, and finish with the suites that own a
-server of their own.
+[harness](https://github.com/metaplay-shared/blazor-starter-project/blob/main/docs/testing.md#the-e2e-harness). The one
+phase in [`e2e.toml`](e2e.toml) runs every fixture against one shared server, except the suites that start a server of
+their own.
 
 ```bash
 python3 run_e2e.py                                     # every suite
-python3 run_e2e.py --phase MatchTests                  # one phase, by its name in e2e.toml
+python3 run_e2e.py --filter "FullyQualifiedName~MatchTests"   # some fixtures
 python3 run_e2e.py --output-dir /tmp/e2e               # keep the logs (otherwise kept only on failure)
 python3 run_e2e.py --serve                             # leave the server and web client running; --stop stops them
 ```
@@ -166,7 +182,7 @@ dotnet test WebClient.Tests/WebClient.Tests.csproj --settings WebClient.Tests/pl
 | `HomePageTests` | Server and web client | Yes |
 | `MatchTests`, `MatchmakingTests`, `MatchStrikeTests` | Server and web client; `[NonParallelizable]` | Yes |
 | `ProgressionTests` | Server and web client | Yes |
-| `MatchAbandonTests`, `TransportOutageTests`, `HeistTests`, `CommunityTests` | Web client only; each **owns** its game server | Yes, after the shared server stops |
+| `MatchAbandonTests`, `TransportOutageTests`, `HeistTests`, `CommunityTests` | Web client and a game server of the fixture's own; `[NonParallelizable]` | Yes |
 | `BoardScreenshots` | Web client only; `[Explicit]`, a capture tool that also checks every scene builds | No; run it by name |
 | `WebClient.UnitTests` | Nothing | No |
 
@@ -178,18 +194,14 @@ Notes on the ones with a reason:
   global queue**, so two taps from two suites inside one fill wait are pooled into one match with two humans in it:
   the product behaving correctly and every "the opponent is a bot" assertion failing. Its fill wait comes from
   `Options.e2e.yaml`, short but never zero, which would make pairing two players impossible.
-- **The suites that own a server** start it through `GameServerProcess`, whose `StartAsync` takes runtime-option
-  overrides (`Session:SessionLingerDuration=00:00:00`, no leading dashes) that win over the port set and survive a
-  restart. `MatchAbandonTests` restarts the server to kill an ephemeral match, with a real **SIGTERM** via
-  `/bin/kill` (`Process.Kill` sends SIGKILL on Unix); `TransportOutageTests` sets `Session:SessionLingerDuration` to
-  zero, so the WebSocket it closes from the page always ends in a new session; `HeistTests` shortens the result
-  retry and the pick clock and is two-browser;
-  `CommunityTests` owns an isolated SQLite directory and proves the leaderboard persists across a restart; it turns
+- **The suites that own a server** start it with `GameServerProcess`, whose `StartAsync` takes runtime-option
+  overrides without the leading dashes. `MatchAbandonTests` restarts the server to end an ephemeral match.
+  `TransportOutageTests` sets `Session:SessionLingerDuration=00:00:00`, so the WebSocket it closes from the page
+  always ends in a new session. `HeistTests` shortens the result retry and the pick clock, and uses two browsers.
+  `CommunityTests` proves the leaderboard persists across a restart; it turns
   off the `Community:` request and sample limits and polls Home with `?poll=`, so each count it reads moves within a
   second, and its fill wait is three seconds. The online count still trails a session start by up to the SDK's
-  fixed ten-second stats tick, so it is the last count the fixture checks. `GameServerProcess` starts every server
-  with `Environment:EnableKeyboardInput=false`: the SDK's console poll blocks on the test runner's redirected input,
-  and a server blocked there logs a SIGTERM and never shuts down.
+  fixed ten-second stats tick, so it is the last count the fixture checks.
 
 **Dashboard e2e**, against the built dashboard and a server at the same port offset:
 
@@ -205,10 +217,8 @@ A unit test importing from `src/` must be a `*.test.ts`: `tsconfig.node.json`, p
 ### Ports and parallel copies
 
 `run_e2e.py` gives each listener a free port and passes them to the fixtures in `E2E_*` environment variables, so two
-checkouts can run it at once. The suites that own a server (`GameServerProcess`) start it with the harness's
-`E2E_SERVER_PORT_ARGS`, so it binds the ports the web client already dials. Run without the harness, the fixtures use
-the stock ports. For a second stack by hand, `python3 run_e2e.py --serve --no-test` starts one on free ports and
-prints its URL.
+checkouts can run it at once. Run without the harness, the fixtures use the stock ports. For a second stack by hand,
+`python3 run_e2e.py --serve --no-test` starts one on free ports and prints its URL.
 
 ### Test-only affordances
 
@@ -235,11 +245,10 @@ STICKYPAWS_SHOT_DIR=/tmp/shots dotnet test WebClient.Tests/WebClient.Tests.cspro
 | `?poll=<ms>` | Home | The leaderboard and activity refresh, shortened from ten seconds (`CommunityTests`). Held by the client service, so it outlives in-app navigation |
 | `?dev=gift` | Home | A button sending the development-only `PlayerDevSetCardGiftProgress`, one match short of the next card gift (`ProgressionTests`) |
 
-Each flag is documented at its reader. The client reads them once, when it starts (`StartupQuery`), so they hold on
-pages reached later. An account
-marked as a developer also gets **Win now → Heist** in the match menu, which ends the game in its favour through the
-real result path — ranks and records move for real (`ProgressionTests` uses it) — and **Run out the clock**, which
-lapses the deadline in force now, whichever seat it is for (`MatchStrikeTests` lapses the other seat's turns with it).
+Each flag is documented at its reader. An account marked as a developer also gets **Win now → Heist** in the match
+menu, which ends the game in its favour through the real result path, so ranks and records move for real
+(`ProgressionTests` uses it). It also gets **Run out the clock**, which lapses the deadline in force now, whichever seat
+it is for (`MatchStrikeTests` lapses the other seat's turns with it).
 
 A newcomer shield on *either* seat shields the match, so two fresh accounts never reach a Heist without `?dev=shield`
 on both. The SDK refuses the `PlayerDev*` actions outside a development environment.
@@ -256,9 +265,10 @@ changes. Client animation is not in it — the client's beat length is `?beat=`.
 **Every positive decision clock arms three seconds longer than it reads**, because `Match:PresentationAllowance`
 (default 3 s) is added to it: a 60 s turn deadline arms at 63 s.
 
-The e2e profile reaches the server as the last entry of `METAPLAY_OPTIONS` —
-`Config/Options.base.yaml;Config/Options.local.yaml;Config/Options.e2e.yaml` — set by `run_e2e.py` and by
-`GameServerProcess`. `metaplay dev server` sets no such variable, so a fixture driven by hand gets the local pacing.
+The e2e profile reaches the server as the last entry of `METAPLAY_OPTIONS`,
+`Config/Options.base.yaml;Config/Options.local.yaml;Config/Options.e2e.yaml`. `run_e2e.py` sets it for the shared
+server and passes it to `GameServerProcess` in `E2E_SERVER_ENV`. `metaplay dev server` sets no such variable, so a fixture driven by hand
+gets the local pacing, unless `METAPLAY_OPTIONS` is set in the shell that runs it.
 It is **`METAPLAY_OPTIONS`, not `METAPLAY_EXTRA_OPTIONS`**: the latter appends but binds without the SDK's strict
 checks, so a misspelled option silently does not apply; `METAPLAY_OPTIONS` replaces the list — hence the two restated
 files — and a typo stops the server. To read back what a running server bound, `curl

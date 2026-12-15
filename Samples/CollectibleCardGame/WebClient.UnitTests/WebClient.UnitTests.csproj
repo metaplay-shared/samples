@@ -39,6 +39,7 @@
     <Compile Include="..\WebClient\Services\MatchmakingCopy.cs" Link="Meta\MatchmakingCopy.cs" />
     <Compile Include="..\WebClient\Services\ManaRamp.cs" Link="Board\ManaRamp.cs" />
     <Compile Include="..\WebClient\Services\TargetPreview.cs" Link="Board\TargetPreview.cs" />
+    <Compile Include="..\WebClientBase\Services\ReconnectRules.cs" Link="Connection\ReconnectRules.cs" />
     <ProjectReference Include="$(MetaplaySDKPath)\Dotnet\Client\Metaplay.Client.csproj" />
     <!-- The board presentation queues the engine's own events, so it needs the shared game types. SharedCode.Client
          multi-targets, and this project's net10.0 TFM picks the non-browser flavor. -->

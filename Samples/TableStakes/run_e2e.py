@@ -27,6 +27,8 @@ Usage, from the sample directory:
   --plain-server                     Start the server without the `testArgs` from e2e.toml, e.g. with the shipped
                                      match timings, for playing by hand.
   --phase NAME                       Run only the phases whose name contains NAME (case-insensitive). Repeatable.
+  --test-timeout SECONDS             End a `dotnet test` phase once no test has started or finished for this long,
+                                     naming the tests still running (default 600, 0 for no limit).
   --serve-static WWWROOT PORT [--bind ADDR]
                                      Serve a published client the way a deployed server does (the harness runs this
                                      itself for --trimmed): the .wasm MIME type, the .br and .gz files the publish
@@ -54,13 +56,11 @@ e2e.toml, at the sample root:
   name = "browser tests"
   command = ["dotnet", "test", "WebClient.Tests/WebClient.Tests.csproj", "--no-build"]
   nunitWorkers = true                           # append an NUnit worker count sized to the host
-  server = true                                 # whether the shared server is up during the phase (default)
   playwright = "WebClient.Tests/bin/Debug/net10.0"   # optional: install the Chromium this build of Playwright needs
 
 The game server always gets its listen ports, --Environment:EnableSystemHttpServer=true (for the /isReady probe) and a
-fresh --Database:SqliteDirectory. The web client is up for every phase. A phase whose tests start their own game
-server (to restart it, or to run it with other options) sets `server = false`: the harness stops the shared server
-first, and the tests start theirs with E2E_SERVER_PORT_ARGS, so it binds the same ports and the web client reaches it.
+fresh --Database:SqliteDirectory. The server and the web client are up for every phase. A test that starts a game
+server of its own (WebClient.Tests/GameServerProcess.cs) gets the shared server's E2E_SERVER_ARGS and E2E_SERVER_ENV.
 
 Environment variables for the tests. They are not prefixed METAPLAY_: the game server reads each METAPLAY_* variable as
 a runtime option and exits on an unknown one, and a test that starts its own server passes its environment on.
@@ -69,16 +69,17 @@ a runtime option and exits on an unknown one, and a test that starts its own ser
   E2E_CDN_PORT           The game server's CDN emulator port; the client reads it from the page URL (?cdnPort=)
   E2E_SERVER_PUBLIC_URL  The server's public web API
   E2E_SERVER_ADMIN_URL   The server's Admin API (and LiveOps Dashboard)
-  E2E_SERVER_SYSTEM_URL  The server's system HTTP server, whose /isReady reports readiness
-  E2E_SERVER_PORT_ARGS   The server's listener arguments, one per line, for a test that starts its own server
+  E2E_CLIENT_TCP_PORT    The game server's TCP port, which engine clients connect to
   E2E_SERVER_ARGS        The extra arguments the server was started with, one per line
+  E2E_SERVER_ENV         The server's environment variables from e2e.toml's server.env, one NAME=value per line
   E2E_CLIENT_WWWROOT     The published wwwroot being served, set only with --trimmed
   E2E_OUTPUT_DIR         The run's output directory. A phase may write summary.txt there, and the harness prints it.
 
 Environment variables for the harness:
   E2E_TEST_WORKERS       NUnit worker count for phases with nunitWorkers. If unset, half the host's cores divided
-                         by the number of active runs (runs holding an admission slot plus stacks left running by
-                         --serve), at most 12.
+                         by the number of runs holding an admission slot, at most 12. Stacks left serving
+                         (--serve, --serve-static, serve.py) are not counted, nor is a `dotnet test` run by hand
+                         against one: set this variable in the runs alongside such work.
   E2E_MAX_RUNS           Maximum number of runs active on this host at once. Further runs wait for a free slot
                          (default 2, 0 disables the limit).
   E2E_ADMISSION_TIMEOUT  Seconds a waiting run waits for a slot before it starts anyway (default 1800,
@@ -145,10 +146,6 @@ class Phase:
         self.command = raw.get("command")
         if not isinstance(self.command, list) or not self.command:
             fail("%s: phases[%d].command must be a non-empty list" % (CONFIG_FILE, index))
-        # Whether the shared game server is up while the phase runs. The web client is up for every phase. A phase
-        # whose tests start their own server sets this to false; its server binds the shared server's ports
-        # (E2E_SERVER_PORT_ARGS), so the web client reaches it.
-        self.server = raw.get("server", True)
         # Whether to append `-- NUnit.NumberOfTestWorkers=N` to a `dotnet test` command.
         self.nunit_workers = raw.get("nunitWorkers", False)
         # The build output directory of a Playwright.NET test assembly. The harness installs the browser that
@@ -928,61 +925,22 @@ def bring_up_stack_with_retry(sample_dir, config, logdir, server_args, wwwroot=N
 # Worker count
 # -----------------------------------------------------------------------------------------------
 
-def served_stack_count():
-    # Counts stacks left running by --serve, for any sample. Their harness processes have exited and released
-    # their admission slots, so they are found through their state directories instead.
-    #
-    # A stack counts only if one of its recorded PIDs is alive with a matching start time, as in stop_stack.
-    # This keeps the state directory of a crashed stack from lowering the worker count of later runs.
-    parent = tempfile.gettempdir()
-    try:
-        entries = os.listdir(parent)
-    except OSError:
-        return 0
-
-    served = 0
-    for entry in entries:
-        if not entry.startswith("metaplay-e2e-"):
-            continue
-        state_path = os.path.join(parent, entry)
-        pids_file = os.path.join(state_path, "pids")
-        if not os.path.isfile(pids_file):
-            continue
-        try:
-            with open(pids_file) as f:
-                pids = [int(token) for token in f.read().split()]
-            identities = {}
-            identities_file = os.path.join(state_path, "idents")
-            if os.path.isfile(identities_file):
-                with open(identities_file) as f:
-                    identities = json.load(f)
-        except (OSError, ValueError):
-            continue
-
-        for pid in pids:
-            live_identity = read_process_identity(pid)
-            if live_identity is not None and identities.get(str(pid)) == live_identity:
-                served += 1
-                break
-
-    return served
-
-
 def active_run_count():
-    # Counts the runs on this host: runs holding an admission slot, including this one, plus stacks left running
-    # by --serve, which hold no slot. A slot port that cannot be bound is held; one that can is closed again.
+    # Counts the runs on this host that are running tests: those holding an admission slot, including this one. A
+    # stack left serving (--serve, --serve-static, serve.py) holds no slot and is not counted: serving pages, and bots
+    # playing at a person's pace, take little CPU from the runs that do run browsers. Heavier work beside a stack, a
+    # `dotnet test` run by hand against it or bots with no think time, is not counted either: E2E_TEST_WORKERS sets
+    # the worker count of the runs alongside it.
     #
     # The count is taken once. A run admitted later is not included, which can make this run use too many
     # workers and run slower, but not fail.
-    served = served_stack_count()
-
     max_runs = _int_env("E2E_MAX_RUNS", 2)
     base = _int_env("E2E_SLOT_PORT_BASE", 30500)
     if max_runs <= 0 or base < 1 or base + max_runs - 1 > 65535:
         # The slot range is disabled or invalid, so the number of other runs is unknown. Assume the default
         # limit of 2 runs instead of 1, because overestimating the CPU share makes cold WASM starts fail with
         # "An unhandled error has occurred".
-        return max(2, 2 + served)
+        return 2
 
     held = 0
     for port in range(base, base + max_runs):
@@ -996,7 +954,7 @@ def active_run_count():
         finally:
             sock.close()
 
-    return max(1, held + served)
+    return max(1, held)
 
 
 def default_test_workers():
@@ -1019,21 +977,20 @@ def default_test_workers():
 SUMMARY_FILE = "summary.txt"
 
 
-def test_environment(ports, server_args, logdir, wwwroot):
+def test_environment(ports, server_args, server_env, logdir, wwwroot):
     env = child_environment()
     env["E2E_OUTPUT_DIR"] = logdir
     # The extra arguments the server was started with (the sample's `args` and, unless --plain-server, its
     # `testArgs`), one per line. A test that has to wait out a shortened window reads its length from here.
     env["E2E_SERVER_ARGS"] = "\n".join(server_args)
+    # The variables are not set in the tests' own environment, because they are meant for the server only.
+    env["E2E_SERVER_ENV"] = "\n".join("%s=%s" % (name, value) for (name, value) in server_env.items())
     env["E2E_CLIENT_URL"] = client_url(ports)
     env["E2E_SERVER_PUBLIC_URL"] = server_public_url(ports)
     env["E2E_SERVER_ADMIN_URL"] = server_admin_url(ports)
-    env["E2E_SERVER_SYSTEM_URL"] = server_system_url(ports)
     env["E2E_WS_PORT"] = str(ports["WS"])
     env["E2E_CDN_PORT"] = str(ports["CDN"])
-    # The listener arguments of the shared server, one per line, for a test that starts its own server on the same
-    # ports while the shared one is down (a phase with server = false).
-    env["E2E_SERVER_PORT_ARGS"] = "\n".join(server_port_args(ports))
+    env["E2E_CLIENT_TCP_PORT"] = str(ports["CLIENT_TCP"])
     # Set only when the web client is served from a publish (--trimmed), so a test can check what it is served.
     if wwwroot is not None:
         env["E2E_CLIENT_WWWROOT"] = wwwroot
@@ -1079,8 +1036,28 @@ def copy_output(stream, log_file):
             pass
 
 
-def run_phase(sample_dir, phase, env, logdir, test_args):
+def passes_option(argv, *names):
+    # dotnet test takes an option as `--name value`, `--name:value` or `--name=value`.
+    return any(arg.split(":", 1)[0].split("=", 1)[0] in names for arg in argv)
+
+
+def run_phase(sample_dir, phase, env, logdir, test_args, test_timeout):
     argv = phase_argv(phase.command, test_args)
+    if test_timeout > 0 and argv[:2] == ["dotnet", "test"]:
+        # VSTest's hang detection: once no test has started or finished for this long, the run fails, naming the tests
+        # still running. With a dump type other than none, VSTest also stops every process the test host started, such
+        # as browsers and game servers, which would otherwise keep running and hold their ports.
+        # Options the caller passed are kept: dotnet test rejects an option given twice.
+        hang_args = []
+        if not passes_option(argv, "--blame-hang-timeout"):
+            hang_args += ["--blame-hang-timeout", "%ds" % test_timeout]
+        if not passes_option(argv, "--blame-hang-dump-type"):
+            hang_args += ["--blame-hang-dump-type", "mini"]
+        # The collector's files go with the run's logs, unless the caller asked for test output of their own: the
+        # logs are removed after a run that passes, and that output would go with them.
+        if not passes_option(argv, "--results-directory", "--logger", "-l", "--collect", "--settings", "-s"):
+            hang_args += ["--results-directory", os.path.join(logdir, phase.name + "-results")]
+        argv[2:2] = hang_args
     if phase.nunit_workers and "--" not in test_args:
         argv += ["--", "NUnit.NumberOfTestWorkers=%s" % (os.environ.get("E2E_TEST_WORKERS") or default_test_workers())]
     summary_path = os.path.join(logdir, SUMMARY_FILE)
@@ -1171,6 +1148,7 @@ def parse_args(argv):
     parser.add_argument("--plain-server", action="store_true")
     parser.add_argument("--phase", action="append", default=[])
     parser.add_argument("--trimmed", action="store_true")
+    parser.add_argument("--test-timeout", type=int, default=600)
     parser.add_argument("-h", "--help", action="store_true")
     return parser.parse_known_args(argv)
 
@@ -1248,16 +1226,13 @@ def _run():
 
     exit_code = 0
     stack = None
-    server_up = False
     for phase in phases:
-        wants_server = phase is None or phase.server
         if stack is None:
             TIMER.start("stack up")
             stack = bring_up_stack_with_retry(sample_dir, config, logdir, server_args, wwwroot)
             if stack is None:
                 sys.stderr.write("run_e2e.py: could not bring the stack up — see %s/*.log\n" % logdir)
                 return 1
-            server_up = True
             ports = stack[1]
             log("web=%d ws=%d cdn=%d publicwebapi=%d (admin=%d clienttcp=%d remoting=%d metric=%d "
                 "systemhttp=%d directudp=%d)"
@@ -1266,28 +1241,13 @@ def _run():
             if wwwroot is not None:
                 log("serving the trimmed publish from %s" % wwwroot)
 
-        (server, web), ports = stack
-        if not wants_server and server_up:
-            # The phase's tests start their own server on these ports, so the shared one has to release them.
-            TIMER.start("server down")
-            log("stopping the shared server for %s" % phase.name)
-            kill_tree(server.pid, proc=server)
-            _tracked_procs.remove(server)
-            server_up = False
-        elif wants_server and not server_up:
-            TIMER.start("server up")
-            log("restarting the shared server")
-            server = launch_server(sample_dir, config, logdir, ports, os.path.join(logdir, "db"), server_args)
-            if not wait_for_server(server, ports, logdir):
-                return 1
-            stack = ((server, web), ports)
-            server_up = True
+        ports = stack[1]
         if phase is None:
             continue
 
         TIMER.start("tests")
-        env = test_environment(ports, server_args, logdir, wwwroot)
-        phase_exit = run_phase(sample_dir, phase, env, logdir, test_args)
+        env = test_environment(ports, server_args, config.server_env, logdir, wwwroot)
+        phase_exit = run_phase(sample_dir, phase, env, logdir, test_args, options.test_timeout)
         if phase_exit != 0:
             log("%s failed with exit code %d" % (phase.name, phase_exit))
             exit_code = exit_code or phase_exit

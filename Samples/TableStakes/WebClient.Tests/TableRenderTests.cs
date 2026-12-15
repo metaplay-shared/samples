@@ -53,6 +53,7 @@ public class TableRenderTests : Bunit.TestContext
     /// </summary>
     private IRenderedComponent<Table> RenderTable(MatchModel match)
     {
+        JSInterop.SetupGameDialog();
         Services.AddNoSessionClient(new NoSessionClientService()).ShowTable(match);
 
         FakeNavigationManager nav = (FakeNavigationManager)Services.GetRequiredService<NavigationManager>();

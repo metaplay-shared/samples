@@ -1,6 +1,7 @@
 using System.Timers;
 using WebClient.Integration;
 using WebClient.Meta;
+using WebClientBase.Services;
 
 namespace WebClient.Services;
 
@@ -163,7 +164,7 @@ public sealed class WalletBurstService : IDisposable
     /// stage duration is a fraction of this value, so all stages scale together.
     /// </summary>
     private int BurstMs =>
-        TestQuerySettings.TryGetInt(TestQuerySettings.StartQuery, "burstMs") ?? WalletBurstPlan.DefaultBurstMs;
+        StartPage.Query.GetNonNegativeInt("burstMs") ?? WalletBurstPlan.DefaultBurstMs;
 
     /// <summary>
     /// Whether the browser requests reduced motion. The hold is timed in C#, so CSS cannot shorten it

@@ -1,0 +1,668 @@
+@using Game.Logic
+@using System.Globalization
+@using Metaplay.Core
+@using Metaplay.Core.Math
+@using Metaplay.Core.Model
+@inject MetaplayClientService MetaplayService
+@implements IDisposable
+
+@* The merchant, in the map's bottom slot.
+   While the player's character stands beside the merchant, a "Talk to the merchant" pill shows, and it opens the merchant's
+   sheet over the lower part of the map. The sheet has four tabs:
+   - Buy lists what the merchant always sells, each with its price.
+   - Sell lists what the merchant buys of the player's inventory, each with its price: everything except the coins. What the player
+     wears isn't in the inventory, so it isn't listed.
+   - Second-hand lists what other players have sold the merchant, from the world's stock, each with how many are left.
+   - Handout offers the "handout": coins that the merchant gives, once per MerchantHandoutCooldown, to a player who has almost none.
+     When the player may claim the handout, the tab has the claim button where the other tabs have their order; otherwise it
+     says why not. While the handout can be claimed, its tab has a marker, so that a player on another tab sees it.
+   Buy, Sell and Second-hand list their items in groups by the item types' categories, such as "Seeds" and "Produce", each headed
+   by its category's name, even when it is the tab's only group. The groups come in the order of the config's ItemCategories sheet.
+   The tabs that list items have a quantity, the total, and the order button for the item picked. The quantity starts at one.
+   The sheet always opens on Buy.
+
+   The panel follows the world's model itself (MerchantRules and PositionRules): where the character is, the merchant's stock
+   and prices, and the player's inventory and handout record as the world has them in custody (the player's own private state).
+   What the panel asks for goes to the world as an action: an order (WorldSellToMerchant, WorldBuyFromMerchant or
+   WorldBuySecondHandFromMerchant, one for each tab that lists items) or a claim (WorldClaimHandoutFromMerchant). The action
+   shows as on its way until the world has run it, and nothing changes here until the model says so.
+   The panel's notes say when an order went through or was refused. They go into the notes over the map (MapNotes), which the
+   page owns and shows under the map's top bar, in view over the sheet, together with the notes of the page and the other panels.
+
+   With ?merchantAnywhere=1 in the page's URL (for testing), the pill is offered wherever the player stands, so that the world's
+   refusal away from the merchant can be seen; the world still decides. *@
+<div class="merchant-panel" data-testid="merchant-panel">
+    @if (_view is MerchantView view)
+    {
+        @if (!_open)
+        {
+            <button type="button" data-testid="merchant-action" class="context-action merchant-action animate-pop-in" @onclick="Open">
+                <span class="merchant-action-icon" aria-hidden="true">🧺</span>
+                <span>Talk to the merchant</span>
+            </button>
+        }
+        else
+        {
+            IReadOnlyList<MerchantRow> rows   = RowsOf(view);
+            MerchantRow?               chosen = rows.Count > 0 ? TryGetSelectedRow(rows) : null;
+            @* The sheet is a fixed frame (bottom-sheet-body and -footer, in app.css):
+               - the title and the tabs are at the top;
+               - the order for the row picked (or the handout's claim), and what is on its way, are at the bottom;
+               - the rows (or what the handout says) scroll between them.
+               So the sheet keeps its size on every tab, and as orders go through. *@
+            <section data-testid="merchant-sheet" class="bottom-sheet has-frame merchant-sheet animate-slide-up" role="dialog" aria-labelledby="merchant-title"
+                     tabindex="-1" @ref="_sheet">
+                <header class="bottom-sheet-header">
+                    <h2 id="merchant-title" class="font-display">Merchant</h2>
+                    <button type="button" data-testid="close-merchant" class="bottom-sheet-close" aria-label="Close merchant" @onclick="Close">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12" /><path d="M18 6L6 18" /></svg>
+                    </button>
+                </header>
+
+                <div class="merchant-tabs" role="tablist" aria-label="Merchant">
+                    @foreach (Tab tab in AllTabs)
+                    {
+                        bool marked = tab == Tab.Handout && view.CanClaim;
+                        <button type="button" role="tab" id="@TabId(tab)" data-testid="@TabId(tab)"
+                                class="merchant-tab @(tab == Tab.Handout ? "has-marker" : "") @(_tab == tab ? "is-selected" : "")"
+                                aria-selected="@(_tab == tab ? "true" : "false")" aria-controls="merchant-tabpanel" aria-label="@(marked ? $"{TabName(tab)}, ready to claim" : null)"
+                                @onclick="() => SelectTab(tab)">
+                            @TabName(tab)
+                            @if (tab == Tab.Handout)
+                            {
+                                <span data-testid="merchant-handout-marker" class="merchant-tab-marker @(marked ? "" : "is-hidden")" aria-hidden="true"></span>
+                            }
+                        </button>
+                    }
+                </div>
+
+                <div class="bottom-sheet-body">
+                    <div id="merchant-tabpanel" role="tabpanel" aria-labelledby="@TabId(_tab)" class="merchant-list">
+                        @if (_tab == Tab.Handout)
+                        {
+                            <div data-testid="merchant-handout" class="merchant-handout @(view.CanClaim ? "is-offered" : "")">
+                                @if (view.CanClaim)
+                                {
+                                    <p>Down on your luck? Here's @ItemCounts.CoinsLabel(view.HandoutCoins) to get you started.</p>
+                                }
+                                else
+                                {
+                                    <p data-testid="merchant-handout-why">@view.HandoutWhyNot</p>
+                                }
+                            </div>
+                        }
+                        else if (rows.Count == 0)
+                        {
+                            <p data-testid="merchant-empty" class="allotment-text">@EmptyText</p>
+                        }
+                        else
+                        {
+                            @foreach (IGrouping<ItemCategoryInfo, MerchantRow> group in rows.GroupBy(row => row.Category))
+                            {
+                                string heading = group.Key.DisplayName;
+                                <h3 class="merchant-group font-display" data-testid="merchant-group">@heading</h3>
+                                <ul class="merchant-rows" aria-label="@(_tab == Tab.Sell ? $"Your {heading.ToLowerInvariant()}" : _tab == Tab.SecondHand ? $"Second-hand {heading.ToLowerInvariant()} for sale" : $"{heading} for sale")">
+                                    @foreach (MerchantRow row in group)
+                                    {
+                                        bool selected = row.ItemId == SelectedId;
+                                        <li>
+                                            <button type="button" data-testid="merchant-row" data-item-id="@row.ItemId" class="merchant-row @(selected ? "is-selected" : "")"
+                                                    aria-pressed="@(selected ? "true" : "false")" aria-label="@RowLabel(row)" @onclick="() => Select(row)">
+                                                <ItemIcon Icon="row.Icon" Class="merchant-row-icon" />
+                                                <span class="merchant-row-name" aria-hidden="true">@row.Name</span>
+                                                <span class="merchant-row-price" aria-hidden="true">@CoinsEach(row.Price)</span>
+                                                <span class="merchant-row-held" aria-hidden="true">@(_tab == Tab.SecondHand ? $"{ItemCounts.Compact(row.Stock)} left" : row.Held > 0 ? $"×{ItemCounts.Compact(row.Held)}" : "")</span>
+                                            </button>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        }
+                    </div>
+                </div>
+
+                @* The lines about the order sit above it, so that the order's button stays where it is as a line comes and goes. *@
+                <div class="bottom-sheet-footer">
+                    @if (chosen != null && CannotReason(chosen, QuantityFor(chosen)) is string reason)
+                    {
+                        <p data-testid="merchant-cannot" class="inventory-plant-hint">@reason</p>
+                    }
+                    @if (SoldOutName(rows) is string soldOut)
+                    {
+                        <p data-testid="merchant-sold-out" class="inventory-plant-hint" role="status">@soldOut is sold out.</p>
+                    }
+                    @if (view.OnItsWay != null)
+                    {
+                        <p data-testid="merchant-pending" class="allotment-text" role="status">@view.OnItsWay</p>
+                    }
+                    @if (chosen != null)
+                    {
+                        int  quantity = QuantityFor(chosen);
+                        long total    = (long)chosen.Price * quantity;
+                        <div class="inventory-actions">
+                            @if (MaxQuantity(chosen) > 1)
+                            {
+                                <div class="quantity-picker" role="group" aria-label="@($"How many to {Verb.ToLowerInvariant()}")">
+                                    <button type="button" aria-label="One fewer" disabled="@(quantity <= 1)" @onclick="() => SetQuantity(chosen, quantity - 1)">−</button>
+                                    <input type="number" data-testid="merchant-quantity" aria-label="@($"How many to {Verb.ToLowerInvariant()}")" inputmode="numeric"
+                                           min="1" max="@MaxQuantity(chosen)" value="@quantity" @onchange="e => SetQuantity(chosen, e.Value)" />
+                                    <button type="button" aria-label="One more" disabled="@(quantity >= MaxQuantity(chosen))" @onclick="() => SetQuantity(chosen, quantity + 1)">+</button>
+                                </div>
+                            }
+                            <button type="button" data-testid="merchant-confirm" class="inventory-drop merchant-confirm" disabled="@(CannotReason(chosen, quantity) != null)"
+                                    aria-label="@($"{Verb} {quantity} {chosen.Name} for {ItemCounts.CoinsLabel(total)}")"
+                                    @onclick="() => OrderAsync(chosen, quantity)">
+                                @Verb @quantity · <ItemIcon Icon="view.CoinIcon" /> <span data-testid="merchant-total">@ItemCounts.Full(total)</span>
+                            </button>
+                        </div>
+                    }
+                    else if (_tab == Tab.Handout)
+                    {
+                        @if (view.CanClaim)
+                        {
+                            <div class="inventory-actions">
+                                <button type="button" data-testid="merchant-claim" class="inventory-drop merchant-claim" @onclick="ClaimAsync">
+                                    Claim <ItemIcon Icon="view.CoinIcon" /> @ItemCounts.Full(view.HandoutCoins)
+                                </button>
+                            </div>
+                        }
+                    }
+                    else if (rows.Count > 0)
+                    {
+                        <p data-testid="merchant-pick" class="inventory-plant-hint merchant-pick">@($"Tap what you'd like to {Verb.ToLowerInvariant()}.")</p>
+                    }
+                </div>
+            </section>
+        }
+    }
+</div>
+
+@code {
+    /// <summary>
+    /// The world that the player is in. The world view passes it on each render, and shows the panel only while there is a world,
+    /// so the panel never runs without one.
+    /// </summary>
+    [Parameter, EditorRequired] public WorldModel World { get; set; } = null!;
+
+    /// <summary>
+    /// The notes over the map, which the page owns and shows. The panel adds its notes about orders and the handout to them.
+    /// </summary>
+    [Parameter, EditorRequired] public MapNotes Notes { get; set; } = null!;
+
+    /// <summary>Called when the sheet opens, so that the page can close whatever else is open over the map.</summary>
+    [Parameter] public EventCallback OnOpened { get; set; }
+
+    enum Tab { Buy, Sell, SecondHand, Handout }
+
+    static readonly Tab[] AllTabs = { Tab.Buy, Tab.Sell, Tab.SecondHand, Tab.Handout };
+
+    static string TabId(Tab tab) => tab switch
+    {
+        Tab.Buy        => "merchant-tab-buy",
+        Tab.Sell       => "merchant-tab-sell",
+        Tab.SecondHand => "merchant-tab-second-hand",
+        _              => "merchant-tab-handout",
+    };
+
+    static string TabName(Tab tab) => tab switch { Tab.Buy => "Buy", Tab.Sell => "Sell", Tab.SecondHand => "Second-hand", _ => "Handout" };
+
+    /// <summary>The order button's verb on the tab shown, if the tab lists items: Sell or Buy.</summary>
+    string Verb => _tab == Tab.Sell ? "Sell" : "Buy";
+
+    /// <summary>What the tab shown says when it is a tab that lists items, and has none.</summary>
+    string EmptyText => _tab switch
+    {
+        Tab.Sell => "You have nothing the merchant buys. Grow something and bring the harvest here.",
+        Tab.Buy  => "The merchant has nothing to sell today.",
+        _        => "Nothing second-hand right now. What players sell the merchant turns up here.",
+    };
+
+    /// <summary>
+    /// One item on a tab that lists items: an item that the merchant buys from the player (with how many they hold), sells to them
+    /// (with how many they already have), or sells to them second-hand, from the stock (with how many are in stock).
+    /// </summary>
+    sealed record MerchantRow(string ItemId, string Name, ItemIconRef Icon, int Price, int Held, ItemCategoryInfo Category, int Stock = 0);
+
+    /// <summary>What the panel shows while the player is at the merchant.</summary>
+    sealed record MerchantView(
+        IReadOnlyList<MerchantRow> Sell, IReadOnlyList<MerchantRow> Buy, IReadOnlyList<MerchantRow> SecondHand, int Coins, ItemIconRef CoinIcon,
+        bool CanClaim, int HandoutCoins, string? HandoutWhyNot, string? OnItsWay);
+
+    /// <summary>Returns the rows of the tab shown. The Handout tab has none.</summary>
+    IReadOnlyList<MerchantRow> RowsOf(MerchantView view) => _tab switch
+    {
+        Tab.Sell       => view.Sell,
+        Tab.Buy        => view.Buy,
+        Tab.SecondHand => view.SecondHand,
+        _              => Array.Empty<MerchantRow>(),
+    };
+
+    /// <summary>What the view was last built from, so that a render with nothing new builds nothing.</summary>
+    (bool NearMerchant, long Inventory, int Pending, bool Claiming, MetaTime? ClaimedAt, long MinutesLeft, SharedGameConfig Config, long Stock) _builtFrom;
+    bool _built;
+
+    MerchantView? _view;
+    ElementReference _sheet;
+    bool _open;
+    bool _focusSheet;
+    Tab _tab = Tab.Buy;
+    string? _selectedSell;
+    string? _selectedBuy;
+    string? _selectedSecondHand;
+    readonly Dictionary<string, int> _quantities = new Dictionary<string, int>();
+
+    bool _anywhere;
+
+    /// <summary>
+    /// The player's orders sent to the world whose result hasn't arrived yet, oldest first, each by the tab that placed it.
+    /// The sheet says what is on its way meanwhile.
+    /// </summary>
+    readonly List<Tab> _pendingOrders = new List<Tab>();
+
+    /// <summary>Whether the player's claim of the handout has been sent, and its result hasn't arrived yet.</summary>
+    bool _claimPending;
+
+    /// <summary>Whether the merchant's sheet is open.</summary>
+    public bool IsOpen => _open && _view != null;
+
+    string? SelectedId => _tab switch { Tab.Sell => _selectedSell, Tab.Buy => _selectedBuy, Tab.SecondHand => _selectedSecondHand, _ => null };
+
+    protected override void OnInitialized()
+    {
+        _anywhere = StartPage.Query.Has("merchantAnywhere", "1") || StartPage.Query.Has("merchantAnywhere", "true");
+        MetaplayService.WorldClient.SellToMerchantDone            += OnSellDone;
+        MetaplayService.WorldClient.BuyFromMerchantDone           += OnBuyDone;
+        MetaplayService.WorldClient.BuySecondHandFromMerchantDone += OnBuySecondHandDone;
+        MetaplayService.WorldClient.HandoutClaimDone              += OnHandoutClaimDone;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusSheet && IsOpen)
+        {
+            _focusSheet = false;
+            await _sheet.FocusAsync();
+        }
+    }
+
+    // The world view renders the panel again on each change of the world or of its drawing time, so the panel brings what it shows
+    // up to date then.
+    protected override void OnParametersSet() => Refresh();
+
+    /// <summary>
+    /// Brings the view up to date with the world's model: whether the character is beside the merchant, and if so, the rows, the
+    /// handout, and what is on its way.
+    /// Walking away from the merchant closes the sheet.
+    /// </summary>
+    void Refresh()
+    {
+        EntityId    playerId     = MetaplayService.PlayerId ?? EntityId.None;
+        bool        nearMerchant = IsNearTheMerchant(World);
+        Belongings? inCustody    = World.Custody.ByPlayer.GetValueOrDefault(playerId)?.Belongings;
+
+        // The handout's wait, MerchantHandoutCooldown in the game's config, is counted down in minutes.
+        // It is judged as WhyNotClaimHandout judges it, at the model's time, which may be up to the world's send interval behind the
+        // drawing time. So the minute count moves a moment late, but no more than that.
+        MetaTime     now         = World.CurrentTime;
+        MetaDuration handoutIn   = inCustody != null ? inCustody.HandoutAvailableAt(World.SharedConfig) - now : MetaDuration.Zero;
+        long         minutesLeft = handoutIn > MetaDuration.Zero ? handoutIn.Milliseconds / 60_000 + 1 : 0;
+        (bool, long, int, bool, MetaTime?, long, SharedGameConfig, long) builtFrom = (
+            nearMerchant, inCustody != null ? InventorySignature.Of(inCustody.Inventory) : -1, _pendingOrders.Count, _claimPending,
+            inCustody?.HandoutClaimedAt, minutesLeft, World.SharedConfig, StockSignature(World));
+        if (_built && builtFrom == _builtFrom)
+            return;
+        _built     = true;
+        _builtFrom = builtFrom;
+
+        if (!nearMerchant || inCustody == null)
+        {
+            _view = null;
+            _open = false;
+            return;
+        }
+        _view = BuildView(World, inCustody, playerId, now);
+    }
+
+    /// <summary>
+    /// Returns whether the player's character is at the merchant now, as the world would judge it.
+    /// With ?merchantAnywhere=1, the character counts as at the merchant anywhere.
+    /// </summary>
+    bool IsNearTheMerchant(WorldModel world)
+    {
+        WorldCharacter? me = world.Characters.GetValueOrDefault(MetaplayService.PlayerId ?? EntityId.None);
+        if (me == null)
+            return false;
+        if (_anywhere)
+            return true;
+        return PositionRules.IsNearMerchant(world, me, MetaplayService.WorldClient.DrawingTime);
+    }
+
+    MerchantView BuildView(WorldModel world, Belongings belongings, EntityId localId, MetaTime now)
+    {
+        SharedGameConfig  config     = world.SharedConfig;
+        Inventory         inventory  = belongings.Inventory;
+        List<MerchantRow> sell       = new List<MerchantRow>();
+        List<MerchantRow> buy        = new List<MerchantRow>();
+        List<MerchantRow> secondHand = new List<MerchantRow>();
+        foreach (ItemInfo item in config.Items.Values)
+        {
+            // The merchant neither buys nor sells an item type that has no row in its prices, such as the coin.
+            if (!config.MerchantPrices.TryGetValue(item.Id, out MerchantPriceInfo prices))
+                continue;
+            ItemCategoryInfo category = item.Category.GetItem(config);
+
+            // For each item type: how many the inventory holds (worn clothes aren't in it), what the merchant pays for it and asks for it,
+            // and how many the stock has, if the merchant sells it second-hand. A null price means that the merchant doesn't trade the
+            // item type in that way.
+            int held = inventory.Items.GetValueOrDefault(item.Id);
+            if (prices.SellPrice is int sellPrice && held > 0)
+                sell.Add(new MerchantRow(item.Id.Value, item.DisplayName, ItemIconRef.Of(item), sellPrice, held, category));
+            if (prices.BuyPrice is int buyPrice)
+                buy.Add(new MerchantRow(item.Id.Value, item.DisplayName, ItemIconRef.Of(item), buyPrice, held, category));
+            int inStock = world.MerchantStock.Counts.GetValueOrDefault(item.Id);
+            if (inStock > 0 && prices.SecondHandPrice is int secondHandPrice)
+                secondHand.Add(new MerchantRow(item.Id.Value, item.DisplayName, ItemIconRef.Of(item), secondHandPrice, held, category, Stock: inStock));
+        }
+        // Each tab's groups go in the order of the ItemCategories sheet, and within a group the items keep the config's order, because
+        // OrderBy is stable.
+        List<ItemCategoryInfo> categoryOrder = config.ItemCategories.Values.ToList();
+        sell       = sell.OrderBy(row => categoryOrder.IndexOf(row.Category)).ToList();
+        buy        = buy.OrderBy(row => categoryOrder.IndexOf(row.Category)).ToList();
+        secondHand = secondHand.OrderBy(row => categoryOrder.IndexOf(row.Category)).ToList();
+
+        // Whether the character is at the merchant is for the world to judge, at the time it runs the claim, which is a little
+        // ahead of what is drawn. So this check leaves it out: the panel is shown only beside the merchant anyway (or anywhere,
+        // with ?merchantAnywhere=1, so that the world's refusal can be seen).
+        MetaActionResult handout = _claimPending ? MetaActionResult.Success : MerchantRules.WhyNotClaimHandout(world, localId);
+        if (handout == MerchantResults.NotNearMerchant)
+            handout = MetaActionResult.Success;
+        return new MerchantView(sell, buy, secondHand, inventory.Items.GetValueOrDefault(config.CoinType.Id), ItemIconRef.Of(config.CoinType),
+            CanClaim:      handout.IsSuccess && !_claimPending,
+            HandoutCoins:  config.Global.MerchantHandoutCoins,
+            HandoutWhyNot: _claimPending ? "Your handout is on its way…" : handout.IsSuccess ? null : HandoutWhyNot(world, belongings, handout, now),
+            OnItsWay:      OnItsWayText());
+    }
+
+    /// <summary>Returns why the handout isn't offered, or why it was refused, in the merchant's words.</summary>
+    static string HandoutWhyNot(WorldModel world, Belongings belongings, MetaActionResult result, MetaTime now)
+    {
+        if (result == MerchantResults.HandoutTooSoon)
+            return $"You've had your handout. Come back {ComeBackIn(belongings.HandoutAvailableAt(world.SharedConfig) - now)}.";
+        if (result == MerchantResults.HandoutHasCoins)
+            return $"The merchant's handout is for players down to their last {ItemCounts.CoinsLabel(world.SharedConfig.Global.MerchantHandoutMaxCoins)}.";
+        if (result == MerchantResults.NotNearMerchant)
+            return "You weren't next to the merchant.";
+        if (result == ActionResults.InventoryFull)
+            return "Your inventory can't hold any more coins.";
+        return "There's no handout for you right now.";
+    }
+
+    /// <summary>Returns the handout's wait as text, such as "in 23 h", "in 40 min" or "in a minute".</summary>
+    static string ComeBackIn(MetaDuration left)
+    {
+        long minutes = Math.Max(1, (left.Milliseconds + 59_999) / 60_000);
+        if (minutes >= 60)
+            return string.Create(CultureInfo.InvariantCulture, $"in {(minutes + 59) / 60} h");
+        return minutes == 1 ? "in a minute" : string.Create(CultureInfo.InvariantCulture, $"in {minutes} min");
+    }
+
+    /// <summary>
+    /// Returns what the player has on its way to the merchant, if anything: the orders sent that the world hasn't run yet.
+    /// </summary>
+    string? OnItsWayText()
+    {
+        int numSelling = 0;
+        int numBuying  = 0;
+        foreach (Tab tab in _pendingOrders)
+        {
+            if (tab == Tab.Sell)
+                numSelling++;
+            else
+                numBuying++;
+        }
+        return (numSelling, numBuying) switch
+        {
+            (0, 0) => null,
+            (_, 0) => "Selling…",
+            (0, _) => "Buying…",
+            _      => "Selling and buying…",
+        };
+    }
+
+    /// <summary>
+    /// Returns a hash of the world's merchant stock, which changes when the stock changes.
+    /// Two different stocks can have the same signature, but only by a rare hash collision.
+    /// </summary>
+    static long StockSignature(WorldModel world)
+    {
+        long signature = world.MerchantStock.Counts.Count;
+        foreach ((ItemTypeId type, int count) in world.MerchantStock.Counts)
+            signature = signature * 31 + type.GetHashCode() * 17L + count;
+        return signature;
+    }
+
+    /// <summary>
+    /// Returns the name of the item selected on the Second-hand tab if the stock has none of it any more, for example because
+    /// another player bought the last of it; otherwise null.
+    /// </summary>
+    string? SoldOutName(IReadOnlyList<MerchantRow> rows)
+    {
+        string? id = _selectedSecondHand;
+        if (_tab != Tab.SecondHand || id == null || rows.Any(row => row.ItemId == id))
+            return null;
+        return NameOf(ItemTypeId.FromString(id));
+    }
+
+    /// <summary>
+    /// Returns the row that the order controls are for, or null.
+    /// The sheet selects each tab's first row as it opens; after that, only a tap selects a row.
+    /// So a row that goes away (for example, because a sale emptied it) leaves nothing selected, rather than moving the selection,
+    /// and a second tap on the same button can't sell the next produce.
+    /// </summary>
+    MerchantRow? TryGetSelectedRow(IReadOnlyList<MerchantRow> rows)
+    {
+        string? id = SelectedId;
+        return id == null ? null : rows.FirstOrDefault(row => row.ItemId == id);
+    }
+
+    /// <summary>
+    /// Returns the most items of <paramref name="row"/> that one order can take.
+    /// On the Sell tab, that is all that is held. On the other tabs, it is as many as the coins buy and the inventory has room for, and on
+    /// the Second-hand tab no more than the stock has.
+    /// It is at least one, so that the order still shows the price.
+    /// </summary>
+    int MaxQuantity(MerchantRow row)
+    {
+        if (_tab == Tab.Sell)
+            return Math.Max(1, row.Held);
+        // As many as the coins pay for and the inventory has room for (Inventory.MaxCount); the action refuses anything past either.
+        long affordable = (_view?.Coins ?? 0) / Math.Max(1, row.Price);
+        long room       = Inventory.MaxCount - (long)row.Held;
+        long most       = Math.Min(affordable, room);
+        if (_tab == Tab.SecondHand)
+            most = Math.Min(most, row.Stock);
+        return (int)Math.Max(1, most);
+    }
+
+    /// <summary>
+    /// Returns how many items of <paramref name="row"/> the order is for: what the player picked, or else one.
+    /// The quantity starts at one on every tab, so that no order sells or buys more than one item unless the player asks for more.
+    /// </summary>
+    int QuantityFor(MerchantRow row)
+    {
+        int picked = _quantities.TryGetValue(Key(row), out int q) ? q : 1;
+        return Math.Clamp(picked, 1, MaxQuantity(row));
+    }
+
+    string Key(MerchantRow row) => _tab switch { Tab.Sell => "sell:", Tab.Buy => "buy:", _ => "second-hand:" } + row.ItemId;
+
+    /// <summary>Returns the order that the tab shown places, for <paramref name="count"/> items of <paramref name="item"/>.</summary>
+    WorldClientAction OrderFor(ItemTypeId item, int count) => _tab switch
+    {
+        Tab.Sell => new WorldSellToMerchant(item, count),
+        Tab.Buy  => new WorldBuyFromMerchant(item, count),
+        _        => new WorldBuySecondHandFromMerchant(item, count),
+    };
+
+    void SetQuantity(MerchantRow row, object? value)
+    {
+        int quantity = value switch
+        {
+            int number => number,
+            string text when int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed) => parsed,
+            _ => QuantityFor(row),
+        };
+        _quantities[Key(row)] = Math.Clamp(quantity, 1, MaxQuantity(row));
+    }
+
+    /// <summary>
+    /// Returns why the order can't be placed, from its action's own checks (<see cref="MerchantRules.WhyNotSell"/> and the like) on
+    /// the player's copy of the world, or null if it can.
+    /// It leaves out whether the character is at the merchant.
+    /// </summary>
+    string? CannotReason(MerchantRow row, int quantity)
+    {
+        EntityId         playerId = MetaplayService.PlayerId ?? EntityId.None;
+        ItemTypeId       item     = ItemTypeId.FromString(row.ItemId);
+        MetaActionResult result   = _tab switch
+        {
+            Tab.Sell => MerchantRules.WhyNotSell(World, playerId, item, quantity, out _),
+            Tab.Buy  => MerchantRules.WhyNotBuy(World, playerId, item, quantity, out _),
+            _        => MerchantRules.WhyNotBuySecondHand(World, playerId, item, quantity, out _),
+        };
+        // Whether the character is at the merchant is left to the world, which judges it at its own time; the panel is shown only
+        // beside the merchant anyway (or anywhere, with ?merchantAnywhere=1).
+        if (result == MerchantResults.NotNearMerchant)
+            return null;
+        return result.IsSuccess ? null : RefusedNote(result, row.Name, (long)row.Price * quantity);
+    }
+
+    static string RefusedNote(MetaActionResult result, string name, long coins) =>
+        result == ActionResults.NotEnoughCoins               ? $"You need {ItemCounts.CoinsLabel(coins)} for that."
+        : result == ActionResults.NotEnoughItems             ? $"You don't have that many {name}."
+        : result == ActionResults.InventoryFull              ? "Your inventory can't hold that many."
+        : result == MerchantResults.OrderTooLarge            ? "That's more than the merchant deals in at once."
+        : result == MerchantResults.OutOfStock               ? $"Someone else bought the {name} first."
+        : result == MerchantResults.NotNearMerchant          ? "You weren't next to the merchant."
+        : result == MerchantResults.NotBoughtHere            ? "The merchant doesn't buy that."
+        : result == MerchantResults.NotSoldHere || result == MerchantResults.NotSoldSecondHand ? "The merchant doesn't sell that."
+        : "The merchant can't do that.";
+
+    void SelectTab(Tab tab) => _tab = tab;
+
+    void Select(MerchantRow row)
+    {
+        if (_tab == Tab.Sell)
+            _selectedSell = row.ItemId;
+        else if (_tab == Tab.Buy)
+            _selectedBuy = row.ItemId;
+        else
+            _selectedSecondHand = row.ItemId;
+    }
+
+    async Task Open()
+    {
+        _open       = true;
+        _focusSheet = true;
+        MerchantView? view = _view;
+        _tab                = Tab.Buy;
+        _selectedSell       = view?.Sell.FirstOrDefault()?.ItemId;
+        _selectedBuy        = view?.Buy.FirstOrDefault()?.ItemId;
+        _selectedSecondHand = view?.SecondHand.FirstOrDefault()?.ItemId;
+        _quantities.Clear();
+        await OnOpened.InvokeAsync();
+    }
+
+    /// <summary>Closes the merchant's sheet, if it is open.</summary>
+    public void Close()
+    {
+        if (!_open)
+            return;
+        _open = false;
+        StateHasChanged();
+    }
+
+    /// <summary>
+    /// Places the order, which shows as on its way until the world runs it (<see cref="OnOrderDone"/>).
+    /// If the player's copy of the world refuses the order, a note says why at once.
+    /// </summary>
+    Task OrderAsync(MerchantRow row, int quantity)
+    {
+        _quantities.Remove(Key(row));
+        if (CannotReason(row, quantity) is string reason)
+        {
+            ShowNote(reason, isGood: false);
+            return Task.CompletedTask;
+        }
+        _pendingOrders.Add(_tab);
+        MetaplayService.EnqueueWorldAction(OrderFor(ItemTypeId.FromString(row.ItemId), quantity));
+        Refresh();
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Claims the handout, which shows as on its way until the world runs the claim (<see cref="OnHandoutClaimDone"/>).
+    /// </summary>
+    Task ClaimAsync()
+    {
+        _claimPending = true;
+        MetaplayService.EnqueueWorldAction(new WorldClaimHandoutFromMerchant());
+        Refresh();
+        return Task.CompletedTask;
+    }
+
+    void OnSellDone(ItemTypeId item, int count, int coins, MetaActionResult result) => OnOrderDone(Tab.Sell, item, count, coins, result);
+    void OnBuyDone(ItemTypeId item, int count, int coins, MetaActionResult result) => OnOrderDone(Tab.Buy, item, count, coins, result);
+    void OnBuySecondHandDone(ItemTypeId item, int count, int coins, MetaActionResult result) => OnOrderDone(Tab.SecondHand, item, count, coins, result);
+
+    /// <summary>
+    /// Called when one of the player's orders, placed on <paramref name="tab"/>, has run, or the world refused it, with the order's total
+    /// in <paramref name="coins"/>.
+    /// The order is no longer on its way, and a note says which happened.
+    /// </summary>
+    void OnOrderDone(Tab tab, ItemTypeId item, int count, int coins, MetaActionResult result) => InvokeAsync(() =>
+    {
+        _pendingOrders.Remove(tab);
+        string name = NameOf(item);
+        if (result.IsSuccess)
+            ShowNote(tab == Tab.Sell ? $"Sold {name} ×{count} for {ItemCounts.CoinsLabel(coins)}" : $"Bought {name} ×{count}", isGood: true);
+        else
+            ShowNote(RefusedNote(result, name, coins), isGood: false);
+        Refresh();
+        StateHasChanged();
+    });
+
+    /// <summary>
+    /// Called when the player's claim of the handout has run, or the world refused it. A note says which happened.
+    /// </summary>
+    void OnHandoutClaimDone(int coins, MetaActionResult result) => InvokeAsync(() =>
+    {
+        _claimPending = false;
+        if (result.IsSuccess)
+            ShowNote($"The merchant gave you {ItemCounts.CoinsLabel(coins)}. Good luck!", isGood: true);
+        // A copy with none of the player's belongings in custody has no character for the player either, so no note is shown, and the
+        // refresh below closes the panel.
+        else if (World.Custody.ByPlayer.GetValueOrDefault(MetaplayService.PlayerId ?? EntityId.None) is BelongingsInCustody inCustody)
+            ShowNote(HandoutWhyNot(World, inCustody.Belongings, result, World.CurrentTime), isGood: false);
+        Refresh();
+        StateHasChanged();
+    });
+
+    string NameOf(ItemTypeId? item) => item == null ? "items" : World.SharedConfig.Items.GetValueOrDefault(item)?.DisplayName ?? item.Value;
+
+    static string CoinsEach(int price) => price == 1 ? "1 coin each" : $"{ItemCounts.Full(price)} coins each";
+
+    string RowLabel(MerchantRow row) =>
+        _tab == Tab.SecondHand ? $"{row.Name}, {CoinsEach(row.Price)}, {ItemCounts.Full(row.Stock)} in stock"
+        : row.Held > 0 ? $"{row.Name}, {CoinsEach(row.Price)}, {ItemCounts.Full(row.Held)} held" : $"{row.Name}, {CoinsEach(row.Price)}";
+
+    void ShowNote(string note, bool isGood) => Notes.Show(MapNoteSource.Merchant, note, isGood);
+
+    public void Dispose()
+    {
+        MetaplayService.WorldClient.SellToMerchantDone            -= OnSellDone;
+        MetaplayService.WorldClient.BuyFromMerchantDone           -= OnBuyDone;
+        MetaplayService.WorldClient.BuySecondHandFromMerchantDone -= OnBuySecondHandDone;
+        MetaplayService.WorldClient.HandoutClaimDone              -= OnHandoutClaimDone;
+    }
+}

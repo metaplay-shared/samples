@@ -1,0 +1,243 @@
+@* The panel for the allotment that the player's character is on or next to, in the map's bottom slot.
+   - A pill names the allotment and says who owns it.
+   - Tapping the pill opens a sheet over the lower part of the map. The sheet shows the allotment's label, owner and size, and
+     what the player can do there: buy the allotment when it is vacant, or sell their own, after a confirmation.
+     The sheet has the same size whatever it shows.
+
+   The panel only shows what it is given, and asks for changes through its callbacks, so nothing changes here until the
+   models do.
+   The page says why a purchase or a sale was refused, in the notes over the map (MapNotes). *@
+@if (Allotment is HudAllotment allotment)
+{
+    @if (!_open)
+    {
+        <button type="button" data-testid="allotment-action" data-allotment="@allotment.Label" class="context-action allotment-action animate-pop-in"
+                aria-label="@PillLabel(allotment)" @onclick="Open">
+            <span class="allotment-sign" aria-hidden="true">🪧</span>
+            <span aria-hidden="true">Allotment @allotment.Label · @StandingText(allotment)</span>
+        </button>
+    }
+    else
+    {
+        @* The sheet is a fixed frame (bottom-sheet-body and -footer, in app.css).
+           The facts and the text about them scroll between the header and the footer, and the footer has the buttons for what
+           the player can do. So the sheet keeps its size as the allotment goes from vacant to bought to sold. *@
+        <section data-testid="allotment-sheet" class="bottom-sheet has-frame allotment-sheet animate-slide-up" role="dialog" aria-labelledby="allotment-title"
+                 tabindex="-1" @ref="_sheet">
+            <header class="bottom-sheet-header">
+                <h2 id="allotment-title" class="font-display">Allotment @allotment.Label</h2>
+                <button type="button" data-testid="close-allotment" class="bottom-sheet-close" aria-label="Close allotment" @onclick="Close">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12" /><path d="M18 6L6 18" /></svg>
+                </button>
+            </header>
+
+            <div class="bottom-sheet-body">
+                <dl class="allotment-facts">
+                    <div>
+                        <dt>Owner</dt>
+                        <dd data-testid="allotment-owner">@OwnerText(allotment)</dd>
+                    </div>
+                    <div>
+                        <dt>Size</dt>
+                        <dd data-testid="allotment-size">@allotment.NumTiles @(allotment.NumTiles == 1 ? "tile" : "tiles")</dd>
+                    </div>
+                    @if (allotment.Standing is AllotmentStanding.Mine or AllotmentStanding.Selling or AllotmentStanding.Others)
+                    {
+                        <div class="allotment-facts-wide">
+                            <dt>Crops</dt>
+                            <dd data-testid="allotment-crops">@CropsText(allotment)</dd>
+                        </div>
+                    }
+                </dl>
+
+                @if (allotment.Standing == AllotmentStanding.Vacant && allotment.CannotBuyReason != null)
+                {
+                    <p data-testid="allotment-cannot-buy" class="allotment-text">@allotment.CannotBuyReason</p>
+                }
+                else if (allotment.Standing == AllotmentStanding.Mine && _confirmingSale)
+                {
+                    <p id="sell-confirmation" data-testid="sell-confirmation" class="allotment-text">
+                        Sell Allotment @allotment.Label back to the clearing for @ItemCounts.CoinsLabel(allotment.SalePrice)? It cost
+                        @ItemCounts.CoinsLabel(allotment.Price). @CropsLostText(allotment) Anything lying on it stays, but anyone can pick it
+                        up once it's sold.
+                    </p>
+                }
+                else if (allotment.Standing == AllotmentStanding.Others)
+                {
+                    <p class="allotment-text">This allotment is @allotment.OwnerName's.</p>
+                }
+            </div>
+
+            <div class="bottom-sheet-footer">
+                @switch (allotment.Standing)
+                {
+                    case AllotmentStanding.Vacant:
+                        <div class="inventory-actions">
+                            <button type="button" data-testid="buy-allotment" class="inventory-drop" disabled="@(allotment.CannotBuyReason != null)"
+                                    aria-label="@($"Buy for {ItemCounts.CoinsLabel(allotment.Price)}")" @onclick="() => OnBuy.InvokeAsync(allotment.Label)">
+                                Buy for <ItemIcon Icon="CoinIcon" /> @ItemCounts.Full(allotment.Price)
+                            </button>
+                        </div>
+                        break;
+
+                    case AllotmentStanding.Buying:
+                        <p data-testid="allotment-buying" class="allotment-text" role="status">Buying…</p>
+                        break;
+
+                    case AllotmentStanding.Selling:
+                        <p data-testid="allotment-selling" class="allotment-text" role="status">Selling…</p>
+                        break;
+
+                    case AllotmentStanding.Mine:
+                        @if (!_confirmingSale)
+                        {
+                            <div class="inventory-actions">
+                                <button type="button" data-testid="sell-allotment" class="allotment-secondary" @onclick="() => _confirmingSale = true">
+                                    Sell this allotment
+                                </button>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="inventory-actions" role="group" aria-label="Confirm the sale" aria-describedby="sell-confirmation">
+                                <button type="button" data-testid="cancel-sell" class="allotment-secondary" @onclick="() => _confirmingSale = false">Keep it</button>
+                                <button type="button" data-testid="confirm-sell" class="inventory-drop allotment-danger" @onclick="ConfirmSaleAsync">
+                                    Sell for <ItemIcon Icon="CoinIcon" /> @ItemCounts.Full(allotment.SalePrice)
+                                </button>
+                            </div>
+                        }
+                        break;
+                }
+            </div>
+        </section>
+    }
+}
+
+@code {
+    /// <summary>The allotment the player's character is on or next to, or null when there is none.</summary>
+    [Parameter] public HudAllotment? Allotment { get; set; }
+
+    /// <summary>The coin type's icon, shown with the prices.</summary>
+    [Parameter] public ItemIconRef CoinIcon { get; set; } = new ItemIconRef("🪙");
+
+    /// <summary>Called to buy the allotment with the given label.</summary>
+    [Parameter] public EventCallback<string> OnBuy { get; set; }
+
+    /// <summary>Called to sell the allotment with the given label, once the player has confirmed the sale.</summary>
+    [Parameter] public EventCallback<string> OnSell { get; set; }
+
+    /// <summary>Called when the sheet opens, so that the page can close whatever else is open over the map.</summary>
+    [Parameter] public EventCallback OnOpened { get; set; }
+
+    ElementReference _sheet;
+    bool _open;
+    bool _focusSheet;
+    bool _confirmingSale;
+    string? _shownLabel;
+
+    /// <summary>Whether the sheet is open.</summary>
+    public bool IsOpen => _open;
+
+    protected override void OnParametersSet()
+    {
+        // Walking away from the allotment, or onto another one, closes the sheet.
+        string? label = Allotment?.Label;
+        if (label != _shownLabel)
+        {
+            _shownLabel     = label;
+            _open           = false;
+            _confirmingSale = false;
+        }
+        // A sale confirmation that is showing is dismissed once the allotment's standing is no longer Mine.
+        if (Allotment?.Standing != AllotmentStanding.Mine)
+            _confirmingSale = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusSheet && _open)
+        {
+            _focusSheet = false;
+            await _sheet.FocusAsync();
+        }
+    }
+
+    async Task Open()
+    {
+        _open           = true;
+        _focusSheet     = true;
+        _confirmingSale = false;
+        await OnOpened.InvokeAsync();
+    }
+
+    /// <summary>Closes the sheet, if it is open.</summary>
+    public void Close()
+    {
+        if (!_open)
+            return;
+        _open           = false;
+        _confirmingSale = false;
+        StateHasChanged();
+    }
+
+    async Task ConfirmSaleAsync()
+    {
+        if (Allotment is not HudAllotment allotment)
+            return;
+        _confirmingSale = false;
+        await OnSell.InvokeAsync(allotment.Label);
+    }
+
+    static string StandingText(HudAllotment allotment) => allotment.Standing switch
+    {
+        AllotmentStanding.Vacant  => "For sale",
+        AllotmentStanding.Buying  => "Buying…",
+        AllotmentStanding.Mine    => "Yours",
+        AllotmentStanding.Selling => "Selling…",
+        _                         => allotment.OwnerName ?? "Taken",
+    };
+
+    static string PillLabel(HudAllotment allotment) => allotment.Standing switch
+    {
+        AllotmentStanding.Vacant  => $"Allotment {allotment.Label}, for sale",
+        AllotmentStanding.Buying  => $"Allotment {allotment.Label}, buying",
+        AllotmentStanding.Mine    => $"Allotment {allotment.Label}, yours",
+        AllotmentStanding.Selling => $"Allotment {allotment.Label}, selling",
+        _                         => $"Allotment {allotment.Label}, {allotment.OwnerName}'s",
+    };
+
+    /// <summary>
+    /// Returns what grows on the allotment: "None", or how many crops are ripe and how many are growing.
+    /// While a crop is growing, the text also says when the next one is ripe.
+    /// </summary>
+    static string CropsText(HudAllotment allotment)
+    {
+        if (allotment.NumCrops == 0)
+            return "None";
+        int           growing = allotment.NumCrops - allotment.NumRipe;
+        List<string>  parts   = new List<string>();
+        if (allotment.NumRipe > 0)
+            parts.Add($"{allotment.NumRipe} ripe");
+        if (growing > 0)
+            parts.Add($"{growing} growing");
+        string counts = string.Join(", ", parts);
+        return allotment.NextRipeIn != null ? $"{counts} · next ripe in {allotment.NextRipeIn}" : counts;
+    }
+
+    /// <summary>Returns the sale confirmation's warning that the allotment's crops are lost, with how many there are.</summary>
+    static string CropsLostText(HudAllotment allotment) => allotment.NumCrops switch
+    {
+        0 => "Crops planted on it are lost.",
+        1 => "Its crop is lost.",
+        _ => $"Its {allotment.NumCrops} crops are lost.",
+    };
+
+    static string OwnerText(HudAllotment allotment) => allotment.Standing switch
+    {
+        AllotmentStanding.Vacant  => "Nobody: it's vacant",
+        AllotmentStanding.Buying  => "Nobody yet: you're buying it",
+        AllotmentStanding.Mine    => "You",
+        AllotmentStanding.Selling => "You, until the sale goes through",
+        _                         => allotment.OwnerName ?? "Someone",
+    };
+}

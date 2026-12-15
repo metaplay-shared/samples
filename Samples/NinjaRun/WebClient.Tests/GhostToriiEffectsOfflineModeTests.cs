@@ -13,7 +13,7 @@ namespace WebClient.Tests;
 [TestFixture]
 public class GhostToriiEffectsOfflineModeTests : OfflinePageTest
 {
-    private static readonly string OfflineUrl = ClientUrl(query: "offline");
+    private static string OfflineUrl => ClientUrl(query: "offline");
 
     [Test]
     public async Task TheFieldWarpsInAtTheStartLine_AndPoofsAtTheFinishLine()

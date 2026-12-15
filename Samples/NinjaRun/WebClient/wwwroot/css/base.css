@@ -1,8 +1,19 @@
 /* The game's own styles, loaded after WebClientBase's app-base.css and the game's element reset (preflight.css) as
    one stylesheet per view, linked from index.html in cascade order: base, menu, customize, run, score, controls,
    transition, dev-tools. This one holds the body face and what every view shares.
-   The base palette (navy + command-blue) is set in Program.cs via ThemeColors; the display face and the
-   score screen's entrance animation (.font-display, .animate-pop-in) live in app-base.css. */
+   The display face and the score screen's entrance animation (.font-display, .animate-pop-in) live in
+   app-base.css. */
+
+/* The theme: the colours app-base.css and WebClientBase's components read, a navy base with a command-blue accent.
+   index.html's theme-color and manifest.webmanifest repeat --bg-primary. */
+:root {
+    --bg-primary: #02060a;
+    --bg-secondary: #070d15;
+    --bg-card: #0c141f;
+    --bg-hover: #16202e;
+    --border-color: rgba(255, 255, 255, 0.08);
+    --accent-blue: #1f7fff;
+}
 
 /* The body face, Inter (a variable font covering weights 400 to 800), served from ../fonts/ with its SIL Open Font
    License text. Each file is one script subset; the browser fetches only the subsets whose ranges the page's text
@@ -70,7 +81,7 @@
     unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/* Every element is set in Inter, the shell's debug bar, splash and dialogs included, unless a rule of its own
+/* Every element is set in Inter, the shell's splash and dialogs included, unless a rule of its own
    names another face. */
 * {
     font-family: 'Inter', system-ui, sans-serif;
@@ -78,8 +89,6 @@
 
 /* ---------------------------------------------------------------------------
    Design tokens
-   These are NEW variables (not overrides), so defining them here is safe even though App.razor injects
-   the theme :root block after this stylesheet.
    --------------------------------------------------------------------------- */
 :root {
     --accent-gold:       #f5c542;
@@ -100,66 +109,10 @@
     --orbit-radius:      95px;
 }
 
-/* ---------------------------------------------------------------------------
-   Full-screen, app-like behavior (phones; emulated on desktop browsers)
-   - The page itself never scrolls or zooms.
-   - No pull-to-refresh / rubber-band overscroll.
-   - No double-tap zoom, no long-press selection menus.
-   --------------------------------------------------------------------------- */
-html,
-body {
-    height: 100%;
-    margin: 0;
-    overflow: hidden;                 /* the page (document) never scrolls */
-    overscroll-behavior: none;        /* no pull-to-refresh / rubber-band */
-    touch-action: manipulation;       /* no double-tap-to-zoom */
-    -webkit-user-select: none;
-    user-select: none;                /* no long-press text selection menus */
-    -webkit-touch-callout: none;      /* no iOS long-press Copy/Share/Save popup */
-    -webkit-tap-highlight-color: transparent;
-}
-
-/* Block image drag / drag-to-save. */
-img {
-    -webkit-user-drag: none;
-    user-drag: none;
-}
-
 /* Lock the body in place so mobile Safari can't drag the whole page around. */
 body {
     position: fixed;
     inset: 0;
-}
-
-/* Keep real controls selectable/usable even though selection is disabled globally. */
-button,
-input,
-textarea,
-select {
-    -webkit-user-select: auto;
-    user-select: auto;
-}
-
-/* ---------------------------------------------------------------------------
-   Portrait phone-width column
-   Constrain the UI to a phone-width column so it feels native on phones and is emulated as a centered
-   column on desktop: the page's screen (WebClientBase/MainLayout.razor's main.mp-screen), and the debug bar
-   over it, below the notch.
-   --------------------------------------------------------------------------- */
-.mp-debugbar {
-    max-width: 26rem;
-    margin-inline: auto;
-    padding: env(safe-area-inset-top) 1rem 0;
-    transition: opacity 200ms linear, visibility 200ms linear;
-}
-
-/* The debug bar is debug info, and its chips blur whatever is under them. Over a run that is a canvas
-   changing every frame, so the compositor would redo the blur on every composite; it fades out while the
-   game view is up and back in when it goes. The view swaps behind the covered curtain, so the fade runs
-   while the curtain holds and the bar never pops. */
-.mp-debugbar:has(~ .mp-screen .time-trial-view) {
-    opacity: 0;
-    visibility: hidden;
 }
 
 /* ---------------------------------------------------------------------------
@@ -191,20 +144,19 @@ select {
     image-rendering: pixelated;          /* no browser smoothing on top of the renderer's own scaling */
 }
 
-/* The page's screen is the ONLY scroll surface, and only when a view is taller than the screen (app-base.css).
-   Everything else stays put. The transparent debug bar floats over the top of this area. */
+/* The page's screen: a phone-width column, so the UI feels native on phones and is a centered column on desktop. It
+   does not scroll: .portrait-game-area below is sized to fit it. */
 .mp-screen {
     max-width: 26rem;
     margin-inline: auto;
     /* Respect the home-indicator / bottom safe area. */
     padding: 1.25rem 1rem calc(1.25rem + env(safe-area-inset-bottom));
-    -webkit-overflow-scrolling: touch;
 }
 
 /* ---------------------------------------------------------------------------
    Portrait game area
    The menu, race canvas, HUD and result all replace one another inside this stable clipped area. Shared
-   shell UI, desktop margins and the fixed debug bar remain outside it when the foreground transition passes.
+   shell UI and desktop margins remain outside it when the foreground transition passes.
    This area owns the rounding and the clip; the views inside it are edge-to-edge, so nothing draws a frame
    around the composition.
    --------------------------------------------------------------------------- */
@@ -214,4 +166,14 @@ select {
     height: calc(100dvh - 3.5rem - env(safe-area-inset-bottom));
     overflow: hidden;
     border-radius: 1rem;
+}
+
+/* The startup screen (WebClientBase's .mp-startup), before the client runs and in StartupSplash: a pale moon glow
+   over the night, with the spinner and the bar in moonlight. */
+.mp-startup {
+    --accent-blue: #dbe6ff;
+    background: radial-gradient(circle at 50% 38%, rgba(219, 230, 255, 0.12) 0%, transparent 32%);
+    font-size: 0.8rem;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
 }

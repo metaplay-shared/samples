@@ -1,0 +1,114 @@
+/* The wardrobe (Components/Wardrobe/WardrobePanel.razor): the character's preview beside its clothing slots, then the clothes held,
+   in the inventory's slot style. A world shows it in the wardrobe sheet (WardrobeHud.razor), a bottom sheet like the inventory's
+   (app.css), and the home screen in the card of the player's things (Components/HomeBelongingsView.razor). */
+
+.wardrobe-sheet {
+    gap: 0.6rem;
+}
+
+.wardrobe-dressing {
+    display: flex;
+    align-items: stretch;
+    gap: 0.75rem;
+}
+
+.wardrobe-preview {
+    flex: none;
+    width: 6.5rem;
+    height: 9rem;
+    border-radius: 1rem;
+    background: color-mix(in srgb, var(--accent-green) 12%, var(--bg-secondary));
+    border: 1px solid var(--border-color);
+}
+
+.wardrobe-slots {
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.4rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.wardrobe-slot {
+    width: 100%;
+    height: 100%;
+    min-height: 4.1rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.1rem;
+    padding: 0.3rem 0.25rem;
+    border-radius: 0.8rem;
+    border: 2px solid transparent;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    text-align: center;
+}
+
+.wardrobe-slot.is-worn {
+    border-color: var(--accent-green);
+    background: color-mix(in srgb, var(--accent-green) 10%, var(--bg-card));
+}
+
+.wardrobe-slot.is-empty {
+    border-style: dashed;
+    border-color: var(--border-color);
+    color: var(--text-secondary);
+}
+
+.wardrobe-slot .item-icon {
+    font-size: 1.4rem;
+    line-height: 1;
+}
+
+.wardrobe-slot-label {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+}
+
+.wardrobe-slot-name {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+
+.wardrobe-subtitle {
+    font-size: 1.1rem;
+}
+
+.wardrobe-garments {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.wardrobe-garment-slot {
+    font-size: 0.65rem;
+    color: var(--text-secondary);
+}
+
+.wardrobe-note {
+    min-height: 1.2rem;
+    margin: 0;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--accent-red, #b3412e);
+    visibility: hidden;
+}
+
+.wardrobe-note.is-shown {
+    visibility: visible;
+}

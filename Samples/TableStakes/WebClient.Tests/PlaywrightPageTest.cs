@@ -89,7 +89,7 @@ public abstract class PlaywrightPageTest : GamePageTest
     /// The table page in offline mode: the real multiplayer entity hosted in the browser, with no game server.
     /// Offline fixtures append their timing knobs to this URL.
     /// </summary>
-    protected static readonly string OfflineTableUrl = ClientUrl("/table", "offline");
+    protected static string OfflineTableUrl => ClientUrl("/table", "offline");
 
     /// <summary>Boot timeout. A cold WASM boot under parallel test load can take tens of seconds.</summary>
     protected const int BootTimeoutMs = 60000;
@@ -216,10 +216,10 @@ public abstract class PlaywrightPageTest : GamePageTest
     }
 
     /// <summary>The Shop, on this test's stack.</summary>
-    protected static readonly string ShopUrl = ClientUrl("/shop");
+    protected static string ShopUrl => ClientUrl("/shop");
 
     /// <summary>The seasonal tournament's Compete screen, on this test's stack.</summary>
-    protected static readonly string CompeteUrl = ClientUrl("/compete");
+    protected static string CompeteUrl => ClientUrl("/compete");
 
     /// <summary>
     /// Open Compete with a page load and wait until the session state has loaded, not only until the screen has

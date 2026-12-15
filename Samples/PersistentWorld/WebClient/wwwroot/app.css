@@ -1,0 +1,1447 @@
+/* The game's styles, loaded after WebClientBase's app-base.css, so that its rules win over the base styles at equal
+   specificity. The motion toolkit (.font-display, .animate-*, .btn-glossy) lives in app-base.css. */
+
+/* ---------------------------------------------------------------------------
+   The theme: the colours app-base.css and WebClientBase's components read, a light meadow palette of cream panels on
+   warm paper, dark earthy text and a forest-green accent. Use these variables rather than colour values.
+   index.html's theme-color and manifest.webmanifest repeat --bg-primary.
+   The theme is light, so the browser draws focus rings, scrollbars and form controls in light-scheme colours.
+   --------------------------------------------------------------------------- */
+:root {
+    color-scheme: light;
+    --bg-primary: #f3efe2;
+    --bg-secondary: #ebe5d3;
+    --bg-card: #fffdf6;
+    --bg-hover: #e6dfca;
+    --border-color: rgba(70, 58, 24, 0.16);
+    --text-primary: #2b2a1f;
+    --text-secondary: #5d5a48;
+    --text-muted: #8a8570;
+    --accent-blue: #2f6b3f;
+    --accent-green: #3f8f4f;
+    --accent-amber: #c98a12;
+    --accent-red: #c23b32;
+}
+
+/* The startup screen (WebClientBase's .mp-startup), before the client runs and in StartupSplash. The base draws the
+   progress bar's track in white, which doesn't show on the light page, so here the track is a tint of the text. */
+.mp-startup__bar {
+    background: color-mix(in srgb, var(--text-primary) 12%, transparent);
+}
+
+/* A sheet slides up into place as it opens, landing with the motion toolkit's spring; with reduced motion, it is there at
+   once. */
+@keyframes slide-up {
+    from { opacity: 0; transform: translateY(14px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+.animate-slide-up {
+    animation: slide-up 0.32s var(--ease-spring) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .animate-slide-up {
+        animation-duration: 0.001s;
+    }
+}
+
+/* Lock the body in place so mobile Safari can't drag the whole page around. The base styles' page frame keeps the page
+   from scrolling, zooming or selecting text. */
+body {
+    position: fixed;
+    inset: 0;
+}
+
+/* ---------------------------------------------------------------------------
+   Portrait phone-width column
+   The game screen (Pages/Home.razor) is a phone-width column, so that it feels native on phones and shows as a centred
+   column on desktop. The page around it does not scroll (WebClientBase's .mp-screen), but the home view's lists can be
+   taller than a phone's window, so the game screen scrolls as a whole when a view is taller than the window. It takes the
+   window's full width, so that it scrolls wherever the pointer is, and its side padding centres the column in it. The
+   column keeps clear of the notch and the home indicator.
+   --------------------------------------------------------------------------- */
+.game-screen {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    /* A 24rem column in the middle of a wider window, and 1rem at each side of a narrower one. */
+    padding: calc(1.25rem + env(safe-area-inset-top)) max(1rem, (100% - 24rem) / 2) calc(1.25rem + env(safe-area-inset-bottom));
+}
+
+/* The screens between the clearing list and a clearing (Components/LeavingView.razor) are plain loading screens, with their card
+   in the middle of the page. */
+.game-screen.is-loading {
+    justify-content: center;
+}
+
+/* What the game's styles take for granted beyond the base reset: lists without markers, form fields without the
+   browser's own border and background, which the game's rules draw where they want them, and placeholders at half the
+   text's colour. */
+ul,
+ol {
+    list-style: none;
+}
+
+input,
+textarea {
+    border: 0;
+    background: transparent;
+}
+
+::placeholder {
+    color: color-mix(in srgb, currentColor 50%, transparent);
+    opacity: 1;
+}
+
+/* ---------------------------------------------------------------------------
+   Buttons and badges of the screens around the world: the clearing list, the name field and the leaving view
+   --------------------------------------------------------------------------- */
+.ui-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.5rem;
+    font-weight: 500;
+    transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.ui-button--small {
+    padding: 0.375rem 0.75rem;
+    font-size: 0.75rem;
+    line-height: 1rem;
+}
+
+.ui-button--medium {
+    padding: 0.5rem 1rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+}
+
+.ui-button--primary   { background: var(--accent-blue); color: white; }
+.ui-button--secondary { background: var(--bg-hover); color: var(--text-secondary); }
+
+.ui-button:disabled {
+    background: var(--bg-hover);
+    color: var(--text-muted);
+}
+
+/* The spinner of a button waiting for something, in the button's text colour. */
+.ui-button__spinner {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    margin-right: 0.5rem;
+    border-width: 2px;
+    border-color: currentColor;
+    border-right-color: transparent;
+}
+
+.ui-badge {
+    padding: 0.125rem 0.375rem;
+    border-radius: 0.25rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    line-height: 1rem;
+}
+
+.ui-badge--success { background: rgba(34, 197, 94, 0.15); color: var(--accent-green); }
+.ui-badge--warning { background: rgba(245, 158, 11, 0.15); color: var(--accent-amber); }
+
+/* ---------------------------------------------------------------------------
+   The header with the player's name (Components/PlayerNameHeader.razor)
+   --------------------------------------------------------------------------- */
+.name-header {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+    border-radius: 1rem;
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+}
+
+.name-header__row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.name-header__logo {
+    font-size: 1.875rem;
+    line-height: 2.25rem;
+}
+
+.name-header__text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    text-align: left;
+}
+
+.name-header__title {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    line-height: 1rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.name-header__name {
+    overflow: hidden;
+    color: var(--text-primary);
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.name-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.name-form__label,
+.name-form__note {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    text-align: left;
+}
+
+.name-form__label {
+    color: var(--text-secondary);
+}
+
+.name-form__note {
+    color: var(--accent-red);
+}
+
+.name-form__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+
+/* ---------------------------------------------------------------------------
+   The clearing list (Components/WorldListView.razor)
+   --------------------------------------------------------------------------- */
+.world-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.world-list__panel {
+    padding: 1rem 1.25rem;
+    border-radius: 1rem;
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+}
+
+.world-list__panel-text,
+.world-list__status {
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+}
+
+.world-list__status {
+    padding: 0 0.25rem;
+}
+
+.world-list__status.is-muted {
+    color: var(--text-muted);
+}
+
+.world-list__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 0.25rem;
+}
+
+.world-list__title {
+    color: var(--text-primary);
+    font-size: 1.5rem;
+    line-height: 2rem;
+}
+
+/* A join or a return that didn't work. */
+.world-list__note {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+    border-radius: 0.75rem;
+    border: 1px solid color-mix(in srgb, var(--accent-red) 35%, transparent);
+    background: color-mix(in srgb, var(--accent-red) 10%, var(--bg-card));
+    color: var(--accent-red);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    text-align: left;
+}
+
+.world-list__note-text {
+    flex: 1;
+}
+
+.world-list__note-dismiss {
+    padding: 0 0.25rem;
+    font-weight: 700;
+}
+
+.world-list__rows {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.world-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    padding: 0.75rem 1rem;
+    border-radius: 1rem;
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    text-align: left;
+    transition-property: color, background-color, border-color;
+    transition-duration: 0.15s;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* A full clearing can't be joined. */
+.world-row.is-full {
+    background: var(--bg-secondary);
+    color: var(--text-muted);
+    opacity: 0.75;
+}
+
+.world-row__text {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.world-row__name {
+    overflow: hidden;
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.world-row__detail,
+.world-row__full {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+}
+
+.world-row__detail {
+    color: var(--text-secondary);
+}
+
+.world-row__full {
+    color: var(--accent-red);
+    font-weight: 600;
+}
+
+.world-row__badge {
+    align-self: flex-start;
+    margin-top: 0.25rem;
+}
+
+.world-row__chevron {
+    color: var(--accent-blue);
+    font-size: 1.5rem;
+    line-height: 2rem;
+}
+
+.world-list__create {
+    display: flex;
+    justify-content: center;
+    margin-top: 0.5rem;
+}
+
+.world-list__dev-badge {
+    margin-left: 0.5rem;
+}
+
+/* ---------------------------------------------------------------------------
+   The player's things at home, under the clearing list (Components/HomeBelongingsView.razor). Its title is set as the clearing
+   list's. On a card, as the sheets have them, are the wardrobe (css/wardrobe.css), whose subtitle is set as the card's own, and
+   the in-world inventory sheet's slots (.inventory-grid, .inventory-slot).
+   --------------------------------------------------------------------------- */
+.home-belongings {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.home-belongings__title {
+    padding: 0 0.25rem;
+    color: var(--text-primary);
+    font-size: 1.5rem;
+    line-height: 2rem;
+    text-align: left;
+}
+
+/* The card is positioned so that the slots' labels for screen readers (.visually-hidden, absolutely positioned) are placed within it.
+   Otherwise their containing block would be the page's body, which they would make scrollable below the screen. */
+.home-belongings__panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding: 0.75rem;
+    border-radius: 1rem;
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+}
+
+.home-belongings__subtitle,
+.home-belongings .wardrobe-subtitle {
+    margin-top: 0.25rem;
+    color: var(--text-primary);
+    font-size: 1.1rem;
+    text-align: left;
+}
+
+/* At home, the wardrobe's note keeps no room for itself while it is empty, so that no blank line sits above the inventory.
+   The wardrobe sheet keeps the room, so that nothing in the sheet moves when a refusal comes back from the world. */
+.home-belongings .wardrobe-note {
+    min-height: 0;
+}
+
+/* A name that doesn't fit its slot wraps onto another line rather than being cut, because at home there is no details panel to
+   read it whole in. */
+.home-belongings .inventory-slot-name,
+.home-belongings .wardrobe-slot-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
+    text-align: center;
+}
+
+/* ---------------------------------------------------------------------------
+   The player's mail, between the clearing list and the player's things (Components/Mail/HomeMailView.razor). Its title is set as
+   the clearing list's, and each mail is a card like a clearing's row.
+   --------------------------------------------------------------------------- */
+.home-mail {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.home-mail__header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0 0.25rem;
+}
+
+.home-mail__title {
+    color: var(--text-primary);
+    font-size: 1.5rem;
+    line-height: 2rem;
+    text-align: left;
+}
+
+.home-mail__empty {
+    padding: 0 0.25rem;
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    text-align: left;
+}
+
+.home-mail__list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.mail-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+    border-radius: 1rem;
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+    text-align: left;
+}
+
+/* A mail with attachments to claim stands out a little from those read and done with. */
+.mail-card.is-unclaimed {
+    border-color: color-mix(in srgb, var(--accent-amber) 50%, var(--border-color));
+}
+
+.mail-card__title {
+    color: var(--text-primary);
+    font-size: 1.15rem;
+    line-height: 1.5rem;
+    overflow-wrap: anywhere;
+}
+
+/* The text keeps the line breaks that the operator wrote. */
+.mail-card__body {
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.mail-card__attachments {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+}
+
+.mail-attachment {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.25rem 0.5rem;
+    border-radius: 0.5rem;
+    background: var(--bg-hover);
+    color: var(--text-primary);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+}
+
+.mail-attachment .item-icon {
+    font-size: 1.1rem;
+}
+
+.mail-card__actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+
+/* ---------------------------------------------------------------------------
+   Between clearings (Components/LeavingView.razor)
+   --------------------------------------------------------------------------- */
+.leaving-view {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 1.5rem 1.25rem;
+    border-radius: 1rem;
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+    text-align: center;
+}
+
+.leaving-view__spinner {
+    width: 1.5rem;
+    height: 1.5rem;
+}
+
+.leaving-view__text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.leaving-view__title {
+    color: var(--text-primary);
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+}
+
+.leaving-view__detail {
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+}
+
+/* ---------------------------------------------------------------------------
+   The world map (Components/Map/WorldMapView.razor)
+   The map fills the phone-width column from top to bottom. The canvas takes every
+   touch itself (no browser panning or zooming); the overlay passes touches through to it except on its
+   controls and bars.
+   --------------------------------------------------------------------------- */
+/* The world view around the map takes the whole screen too, so that it has a size of its own, and passes
+   touches through to the map. */
+.world-view {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+}
+
+.world-view > * {
+    pointer-events: auto;
+}
+
+/* Read by screen readers, not shown. */
+.visually-hidden {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* The notes under the map's top bar (Components/MapNotesView.razor): what the world view, the HUD and the panels have to say for a
+   moment, in a column of their own over the map, newest at the bottom. Nothing is laid out against them, so they move no control as
+   they come and go, and they stay in view over a sheet, which comes up from the bottom. Taps go through them to the map. */
+.world-map-slot > .world-notes {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.4rem;
+    margin-top: 0.5rem;
+    pointer-events: none;
+}
+
+/* A short note over the map, such as a refused move. */
+.world-note {
+    max-width: 100%;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.75rem;
+    font-size: 0.875rem;
+    text-align: center;
+    background: color-mix(in srgb, var(--accent-red) 12%, var(--bg-card));
+    border: 1px solid color-mix(in srgb, var(--accent-red) 35%, transparent);
+    box-shadow: 0 2px 6px rgba(40, 50, 20, 0.2);
+    color: var(--accent-red);
+}
+
+/* A note about something that went well, such as an allotment bought. */
+.world-note.is-good {
+    background: color-mix(in srgb, var(--accent-green) 12%, var(--bg-card));
+    border-color: color-mix(in srgb, var(--accent-green) 35%, transparent);
+    color: var(--accent-green);
+}
+
+.world-map {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(100%, 26rem);
+    overflow: hidden;
+    background: #4a6236;
+}
+
+.world-map-canvas {
+    position: absolute;
+    inset: 0;
+    display: block;
+    touch-action: none;
+    cursor: grab;
+}
+
+.world-map-canvas:active {
+    cursor: grabbing;
+}
+
+/* What lies over the map is laid out from a few fixed sizes, so that nothing moves as other things come and go: the inset from
+   the map's edges and the gap between things, the bottom bar's height (the same whatever its buttons say, two lines of label
+   included), and the width of the controls column at the right, which stands on the bar at that height. The bottom slot's pills
+   and prompts keep to the lane left of the column, and its sheets cover all of it from the bottom of the screen. */
+.world-map-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    pointer-events: none;
+    --map-edge: 0.75rem;
+    --map-gap: 0.5rem;
+    --map-bottom-inset: calc(0.75rem + env(safe-area-inset-bottom));
+    --map-bar-height: 4.75rem;
+    --map-controls-width: 8rem;
+    --map-lane-width: calc(100% - var(--map-controls-width) - var(--map-gap));
+}
+
+.world-map-slot > * {
+    pointer-events: auto;
+}
+
+/* The top bar sits below the notch. */
+.world-map-top {
+    padding: calc(var(--map-edge) + env(safe-area-inset-top)) var(--map-edge) 0;
+}
+
+.world-map-bottom {
+    padding: 0 var(--map-edge) var(--map-bottom-inset);
+}
+
+.world-map-spacer {
+    flex: 1;
+}
+
+/* The controls column at the right edge, within reach of the thumb: the world's actions (the Dig button) over the quick pan
+   buttons. It stands on the bottom bar, at the bar's fixed height, so it holds still whatever shows in the lane beside it, and a
+   sheet covers it rather than moving it. The pan group keeps room for all three buttons, top-aligned, so the column has one height
+   whether or not "My allotment" (the last) shows. */
+.world-map-controls {
+    position: absolute;
+    right: var(--map-edge);
+    bottom: calc(var(--map-bottom-inset) + var(--map-bar-height) + var(--map-gap));
+    display: flex;
+    flex-direction: column;
+    gap: var(--map-gap);
+    width: var(--map-controls-width);
+    pointer-events: none;
+}
+
+.world-map-controls button {
+    pointer-events: auto;
+}
+
+.world-map-pan {
+    display: flex;
+    flex-direction: column;
+    gap: var(--map-gap);
+    min-height: calc(3 * 2.75rem + 2 * var(--map-gap));
+}
+
+.world-map-pan-button {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0.4rem 0.6rem 0.4rem 0.5rem;
+    border-radius: 0.8rem;
+    border: 1.5px solid color-mix(in srgb, var(--accent-blue) 55%, var(--bg-card));
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.1;
+    text-align: left;
+    box-shadow: 0 2px 6px rgba(40, 50, 20, 0.22);
+    -webkit-user-select: none;
+    user-select: none;
+    transition: background-color 0.15s ease;
+}
+
+/* Pressed, a button over the map shrinks its contents a little (the pan buttons also darken); the box itself stays
+   put. Buttons and bars over the map are opaque, so the map's tile lines and terrain edges never show through them
+   as seams sliding across them while the view moves, and their bordered, shadowed boxes are never scaled, which
+   would resample the border and the shadow at fractional device pixels. */
+.world-map-pan-button:active:not(:disabled),
+.hud-bar-button:active:not(:disabled),
+.context-action:active:not(:disabled) {
+    transform: none;
+}
+
+.world-map-pan-button > *,
+.hud-bar-button > *,
+.context-action > * {
+    transition: transform 0.1s ease;
+}
+
+.world-map-pan-button:active:not(:disabled) > *,
+.hud-bar-button:active:not(:disabled) > *,
+.context-action:active:not(.is-pending) > * {
+    transform: scale(0.92);
+}
+
+.world-map-pan-button:active:not(:disabled) {
+    background: color-mix(in srgb, var(--accent-blue) 10%, var(--bg-card));
+}
+
+.world-map-pan-button svg {
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    fill: none;
+    stroke: var(--accent-blue);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* "Me" is lit while the view is not following the player's character, as the way back to it. */
+.world-map-pan-button.is-lit {
+    background: color-mix(in srgb, var(--accent-green) 22%, var(--bg-card));
+    border-color: var(--accent-blue);
+}
+
+.world-map-pan-button.is-lit:active:not(:disabled) {
+    background: color-mix(in srgb, var(--accent-green) 32%, var(--bg-card));
+}
+
+/* Under the map's bottom slot: the panels' pills, prompts and sheets, and the items HUD with the bottom bar, in a column. The
+   pills and prompts stack up from the bar in the lane left of the controls column; the sheets lie over the whole map. The world
+   view's bottom slot lets taps between its controls through to the map. */
+.world-bottom {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--map-gap);
+}
+
+/* The lane: whatever stands on the bottom bar keeps clear of the controls column. */
+.world-map-bottom .context-action,
+.world-map-bottom .crop-status,
+.world-map-bottom .trade-prompt {
+    max-width: var(--map-lane-width);
+}
+
+.world-map-slot > .world-bottom {
+    pointer-events: none;
+}
+
+/* The world's name, how many are here and the player's coins, across the top of the map (Components/WorldView.razor). */
+.world-top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.75rem;
+    border: 1px solid var(--border-color);
+    background: color-mix(in srgb, var(--bg-card) 92%, transparent);
+}
+
+.world-top-bar__name {
+    overflow: hidden;
+    color: var(--text-primary);
+    font-size: 1.125rem;
+    line-height: 1.75rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.world-top-bar__facts {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.75rem;
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.25rem;
+}
+
+/* The /dev/map preview (Components/Pages/DevMapPreview.razor): what it says before it can draw, and its top bar. */
+.dev-map-message {
+    padding: 3.25rem 1rem 0;
+    color: var(--text-secondary);
+    text-align: center;
+}
+
+.dev-map-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.75rem;
+    border: 1px solid var(--border-color);
+    background: color-mix(in srgb, var(--bg-card) 92%, transparent);
+    color: var(--text-primary);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+}
+
+.dev-map-bar__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.dev-map-bar__title {
+    font-weight: 600;
+}
+
+.dev-map-bar__dev,
+.dev-map-bar__note,
+.dev-map-bar__button {
+    font-size: 0.75rem;
+    line-height: 1rem;
+}
+
+.dev-map-bar__dev {
+    color: var(--text-muted);
+}
+
+.dev-map-bar__note {
+    color: var(--text-secondary);
+}
+
+.dev-map-bar__button {
+    align-self: flex-start;
+    font-weight: 600;
+    text-decoration: underline;
+}
+
+/* The buttons that show a stand-in note from each source (?notes=1), side by side. */
+.dev-map-bar__notes {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+}
+
+.world-bottom > * {
+    pointer-events: auto;
+}
+
+/* ---------------------------------------------------------------------------
+   Items over the map (Components/Items/ItemsHud.razor): the context button, the bottom bar and the inventory
+   sheet. Like the world's bottom bar, the HUD lets taps between its controls through to the map.
+   --------------------------------------------------------------------------- */
+.world-map-slot > .items-hud,
+.world-bottom > .items-hud {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+    width: 100%;
+    pointer-events: none;
+}
+
+.items-hud > * {
+    pointer-events: auto;
+}
+
+.item-icon {
+    font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", system-ui, sans-serif;
+    line-height: 1;
+}
+
+/* An icon from the art pack, as big as an emoji in the same font size would be. */
+img.item-icon {
+    display: inline-block;
+    flex: none;
+    width: 1.2em;
+    height: 1.2em;
+    object-fit: contain;
+    vertical-align: middle;
+    user-select: none;
+}
+
+/* The context action: one pill, at the start of the lane above the bottom bar. Text that doesn't fit the lane, such as a long
+   name, wraps onto another line rather than being cut, and the pill's ends stay as round as a one-line pill's. */
+.context-action {
+    align-self: flex-start;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    max-width: 100%;
+    padding: 0.45rem 0.9rem 0.45rem 0.7rem;
+    border-radius: 1.375rem;
+    border: 1.5px solid var(--accent-blue);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-weight: 600;
+    font-size: 0.9rem;
+    box-shadow: 0 3px 8px rgba(40, 50, 20, 0.25);
+}
+
+.context-action > span:last-child {
+    min-width: 0;
+    line-height: 1.25;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+.context-action .item-icon {
+    font-size: 1.35rem;
+}
+
+.context-action.is-pending {
+    opacity: 0.7;
+    cursor: progress;
+}
+
+/* The bottom bar: a row of large buttons, icon over label, within reach of the thumb. Its height is fixed (--map-bar-height), with
+   room for labels of two lines, because the controls column over the map stands on it. */
+.hud-bar {
+    display: flex;
+    gap: 0.35rem;
+    height: var(--map-bar-height, auto);
+    padding: 0.3rem;
+    border-radius: 1rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    box-shadow: 0 2px 6px rgba(40, 50, 20, 0.22);
+}
+
+.hud-bar-button {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 3.25rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.15rem;
+    padding: 0.3rem 0.25rem;
+    border-radius: 0.75rem;
+    color: var(--text-primary);
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1.1;
+    transition: background-color 0.15s ease;
+}
+
+.hud-bar-button:hover,
+.hud-bar-button[aria-expanded="true"] {
+    background: var(--bg-hover);
+}
+
+.hud-bar-button svg {
+    width: 1.5rem;
+    height: 1.5rem;
+    fill: none;
+    stroke: var(--accent-blue);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* A count by a bar button's icon: the Chat button's unread messages, and the unread mail at home on the "Leave clearing" button,
+   which has an envelope before the count. It grows to the right, away from the icon. */
+.hud-bar-badge {
+    position: absolute;
+    top: 0.15rem;
+    left: calc(50% + 0.25rem);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.15rem;
+    min-width: 1.2rem;
+    height: 1.2rem;
+    padding: 0 0.3rem;
+    border-radius: 999px;
+    background: var(--accent-red);
+    color: #fff;
+    font-size: 0.7rem;
+    font-weight: 800;
+    line-height: 1.2rem;
+    box-shadow: 0 0 0 2px var(--bg-card);
+}
+
+.hud-bar-badge svg {
+    flex: none;
+    width: 0.8rem;
+    height: 0.8rem;
+    stroke: currentColor;
+    stroke-width: 2.5;
+}
+
+.hud-bar-button:focus-visible,
+.context-action:focus-visible,
+.inventory-slot:focus-visible,
+.bottom-sheet button:focus-visible,
+.bottom-sheet input:focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--accent-amber) 80%, transparent);
+    outline-offset: 2px;
+}
+
+/* A panel over the lower part of the map, leaving the rest of the map in view above it. Every panel is one: the inventory, the
+   chat, the wardrobe, the merchant, the allotment and the trade. It comes up from the bottom of the screen, over the bottom bar and
+   the controls column, so a tap beside it can't land on the map, and it moves nothing as it opens. Its containing block is the
+   map's overlay: nothing between the overlay and a sheet is positioned. The map's camera finds it by this class, and keeps the
+   player's character above it (WorldMapView). */
+.bottom-sheet {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    max-height: 62%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.85rem 1rem calc(1rem + env(safe-area-inset-bottom));
+    border-radius: 1.25rem 1.25rem 0 0;
+    background: var(--bg-card);
+    border-top: 1px solid var(--border-color);
+    box-shadow: 0 -6px 18px rgba(40, 50, 20, 0.25);
+    color: var(--text-primary);
+}
+
+.bottom-sheet:focus {
+    outline: none;
+}
+
+/* A sheet with a fixed frame (the trade, the merchant and the allotment sheets): it keeps one size whatever it shows, so that it
+   holds still as tabs change and things go through, the same size for all three, tall enough on a phone for both sides' goods
+   in a trade with the picker, and for an allotment's facts with the warning of its sale. Its header (and the merchant's tabs) stay at
+   the top, its footer with what the player can do stays at the bottom, and its body between them scrolls when it doesn't fit.
+   What the footer says about an action sits above the action, so that the action's button stays put as a line comes and goes.
+   The body lets the focus outline of what is at its edges show. */
+.bottom-sheet.has-frame {
+    height: min(25rem, 62%);
+    max-height: none;
+    overflow: hidden;
+}
+
+.bottom-sheet-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    margin: -0.35rem;
+    padding: 0.35rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.bottom-sheet-footer {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+}
+
+.bottom-sheet-header {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.bottom-sheet-header h2 {
+    flex: 1;
+    font-size: 1.6rem;
+}
+
+.coin-balance {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--accent-amber) 14%, var(--bg-card));
+    border: 1px solid color-mix(in srgb, var(--accent-amber) 35%, transparent);
+    font-weight: 700;
+}
+
+.bottom-sheet-close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 999px;
+    background: var(--bg-secondary);
+}
+
+.bottom-sheet-close svg {
+    width: 1.25rem;
+    height: 1.25rem;
+    fill: none;
+    stroke: var(--text-secondary);
+    stroke-width: 2.25;
+    stroke-linecap: round;
+}
+
+.inventory-empty {
+    color: var(--text-secondary);
+    padding: 1rem 0;
+    text-align: center;
+}
+
+.inventory-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.inventory-slot {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.4rem 0.2rem 0.35rem;
+    border-radius: 0.8rem;
+    border: 2px solid transparent;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+}
+
+.inventory-slot.is-selected {
+    border-color: var(--accent-green);
+    background: color-mix(in srgb, var(--accent-green) 10%, var(--bg-card));
+}
+
+.inventory-slot.is-dropping {
+    opacity: 0.55;
+}
+
+.inventory-slot-icon {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 3rem;
+    height: 3rem;
+    font-size: 2.2rem;
+}
+
+.item-count {
+    position: absolute;
+    right: -0.35rem;
+    bottom: -0.2rem;
+    min-width: 1.35rem;
+    padding: 0 0.3rem;
+    border-radius: 999px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1.25rem;
+    text-align: center;
+}
+
+.inventory-slot-name {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.75rem;
+}
+
+.inventory-details {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.5rem 0.75rem;
+    align-items: center;
+    padding: 0.75rem;
+    border-radius: 0.9rem;
+    border: 1px solid var(--border-color);
+    background: var(--bg-primary);
+}
+
+.inventory-details-icon {
+    font-size: 2.6rem;
+}
+
+.inventory-details-text h3 {
+    font-size: 1.25rem;
+}
+
+.inventory-details-category,
+.inventory-details-description {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+}
+
+.inventory-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 0.5rem;
+}
+
+.quantity-picker {
+    display: flex;
+    align-items: center;
+    border-radius: 0.75rem;
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+    overflow: hidden;
+}
+
+.quantity-picker button {
+    width: 2.75rem;
+    height: 2.75rem;
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--accent-blue);
+}
+
+.quantity-picker button:disabled {
+    color: var(--text-muted);
+}
+
+.quantity-picker input {
+    width: 3rem;
+    height: 2.75rem;
+    text-align: center;
+    font-weight: 700;
+    background: transparent;
+    color: var(--text-primary);
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+
+.quantity-picker input::-webkit-outer-spin-button,
+.quantity-picker input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.inventory-drop {
+    flex: 1;
+    min-height: 2.75rem;
+    border-radius: 0.75rem;
+    background: var(--accent-blue);
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 1rem;
+}
+
+.inventory-drop:active {
+    transform: scale(0.98);
+}
+
+.inventory-drop:disabled {
+    opacity: 0.5;
+    transform: none;
+}
+
+/* ---------------------------------------------------------------------------
+   The allotment in front of the player (Components/Allotments/AllotmentPanel.razor): a pill over the bottom bar
+   like the context action, and a sheet with its facts, buying and selling.
+   --------------------------------------------------------------------------- */
+.allotment-action {
+    border-color: var(--accent-green);
+}
+
+.allotment-sign {
+    font-size: 1.25rem;
+    line-height: 1;
+}
+
+.allotment-facts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+    margin: 0;
+}
+
+.allotment-facts > div {
+    padding: 0.6rem 0.75rem;
+    border-radius: 0.8rem;
+    border: 1px solid var(--border-color);
+    background: var(--bg-primary);
+}
+
+.allotment-facts dt {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+}
+
+/* An owner's long name wraps rather than being cut. */
+.allotment-facts dd {
+    margin: 0;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.allotment-text {
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+}
+
+.allotment-secondary {
+    flex: 1;
+    min-height: 2.75rem;
+    border-radius: 0.75rem;
+    border: 1.5px solid var(--border-color);
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font-weight: 700;
+}
+
+.inventory-drop.allotment-danger {
+    background: var(--accent-red);
+}
+
+/* ---------------------------------------------------------------------------
+   Farming (Components/WorldView.razor and the inventory sheet): the harvest pill, the note of how long the crop in
+   front of the player has left, and the Plant action beside Drop.
+   --------------------------------------------------------------------------- */
+.harvest-action {
+    border-color: var(--accent-amber);
+}
+
+/* The crop status stands in the lane like the other pills, left of the controls column, so that it never covers a button. */
+.crop-status {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.3rem 0.85rem;
+    border-radius: 999px;
+    border: 1px solid var(--border-color);
+    background: color-mix(in srgb, var(--bg-card) 92%, transparent);
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.inventory-drop.inventory-plant {
+    background: var(--accent-green);
+}
+
+.inventory-plant-hint {
+    grid-column: 1 / -1;
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+
+.allotment-facts > .allotment-facts-wide {
+    grid-column: 1 / -1;
+}
+
+/* ---------------------------------------------------------------------------
+   The player's name in the header, and the field to change it
+   --------------------------------------------------------------------------- */
+.name-edit-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 9999px;
+    font-size: 1.25rem;
+    color: var(--text-secondary);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+}
+
+.name-input {
+    width: 100%;
+    height: 2.75rem;
+    padding: 0 0.75rem;
+    border-radius: 0.75rem;
+    font-size: 1rem;
+    color: var(--text-primary);
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+}
+
+.name-input[aria-invalid="true"] {
+    border-color: var(--accent-red);
+}
+
+.name-edit-button:focus-visible,
+.name-input:focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--accent-amber) 80%, transparent);
+    outline-offset: 2px;
+}

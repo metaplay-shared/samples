@@ -5,12 +5,10 @@
 @using Metaplay.Core
 @using Metaplay.Core.Serialization
 @using Microsoft.Extensions.Logging
-@using System.Web
 @using WebClientBase.Configuration
 @inject WebClientConfig Config
 @inject HttpClient Http
 @inject ILogger<Home> Logger
-@inject NavigationManager Navigation
 
 <PageTitle>@Config.AppTitle</PageTitle>
 
@@ -51,8 +49,8 @@
            sooner. After the player presses Start now, both buttons stay disabled until the match arrives. *@
         @if (ShowsDialog)
         {
-            <div class="mt-scrim mt-scrim--light animate-fade-in">
-                <div class="mt-dialog animate-pop-in" role="dialog" aria-modal="true" aria-labelledby="finding-match-title">
+            <GameDialog Class="mt-scrim mt-scrim--light animate-fade-in" aria-labelledby="finding-match-title">
+                <div class="mt-dialog animate-pop-in">
                     <h2 id="finding-match-title" class="font-display mt-dialog__title">🛰️ FINDING A MATCH</h2>
 
                     <div class="radar" aria-hidden="true">
@@ -75,7 +73,7 @@
                         Leave queue
                     </button>
                 </div>
-            </div>
+            </GameDialog>
         }
     }
 </StartupSplash>
@@ -94,8 +92,7 @@
     {
         // A video capture shows a recorded match instead of the player's own (docs/video-capture.md):
         // ?megaton-replay=<url of the recording>&megaton-replay-seat=<the seat whose side it shows, from 0>.
-        var query = HttpUtility.ParseQueryString(Navigation.ToAbsoluteUri(Navigation.Uri).Query);
-        _replayUrl = query["megaton-replay"];
+        _replayUrl = StartPage.Query.Get("megaton-replay");
         try
         {
             // Only a recording the client ships with: a link to the game must not show a match from another site.
@@ -103,7 +100,7 @@
                 throw new ArgumentException($"megaton-replay takes a path under replays/, not '{_replayUrl}'");
             await MetaplayService.LoadPresenterAsync(Http);
             if (_replayUrl != null)
-                await MetaplayService.LoadPlaybackAsync(Http, _replayUrl, ReplayOptions.ParseSeat(query["megaton-replay-seat"]));
+                await MetaplayService.LoadPlaybackAsync(Http, _replayUrl, ReplayOptions.ParseSeat(StartPage.Query.Get("megaton-replay-seat")));
         }
         catch (Exception ex) when (ex is HttpRequestException or MetaSerializationException or ArgumentException or InvalidOperationException)
         {

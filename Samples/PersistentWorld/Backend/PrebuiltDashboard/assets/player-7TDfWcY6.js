@@ -1,0 +1,1 @@
+function e(e){if(e.custody.worldId!==`None`)return e.custody.worldId}function t(e,t){let n=e?.[t];return n?{displayName:n.displayName,icon:n.icon??``}:{displayName:t,icon:``}}export{e as n,t};

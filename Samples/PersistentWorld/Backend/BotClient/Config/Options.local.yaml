@@ -1,0 +1,7 @@
+# Runtime options when running the BotClient locally, read after Options.base.yaml. The bot client reloads this file when
+# it changes, so the bots' behaviour (BotBehaviour, BotBehaviourOptions.cs) can be changed here while they run, for the
+# keys not also given on the command line, which win. For example, uncomment these to have every bot stand still and drop
+# and pick up a stack of its own, half a second after each pick-up:
+#BotBehaviour:
+#  Activity: DropAndPickUp
+#  DropAndPickUpInterval: 00:00:00.5

@@ -25,15 +25,13 @@ public class WebClientHostBuilder<TApp, TPlayerModel, TClientService>
     private readonly string[] _args;
     private readonly string _appTitle;
     private readonly string? _logoEmoji;
-    private readonly ThemeColors _theme;
     private Action<WebAssemblyHostBuilder>? _builderConfigurer;
 
-    private WebClientHostBuilder(string[] args, string appTitle, string? logoEmoji, ThemeColors theme)
+    private WebClientHostBuilder(string[] args, string appTitle, string? logoEmoji)
     {
         _args = args;
         _appTitle = appTitle;
         _logoEmoji = logoEmoji;
-        _theme = theme;
     }
 
     /// <summary>
@@ -42,14 +40,12 @@ public class WebClientHostBuilder<TApp, TPlayerModel, TClientService>
     /// <param name="args">Command-line arguments (unused in the browser, kept for API symmetry).</param>
     /// <param name="appTitle">The application title displayed in the header.</param>
     /// <param name="logoEmoji">Optional emoji the game's pages can show as its logo.</param>
-    /// <param name="theme">Optional theme color configuration. Uses defaults if not specified.</param>
     public static WebClientHostBuilder<TApp, TPlayerModel, TClientService> Create(
         string[] args,
         string appTitle,
-        string? logoEmoji = null,
-        ThemeColors? theme = null)
+        string? logoEmoji = null)
     {
-        return new WebClientHostBuilder<TApp, TPlayerModel, TClientService>(args, appTitle, logoEmoji, theme ?? new ThemeColors());
+        return new WebClientHostBuilder<TApp, TPlayerModel, TClientService>(args, appTitle, logoEmoji);
     }
 
     /// <summary>
@@ -70,7 +66,7 @@ public class WebClientHostBuilder<TApp, TPlayerModel, TClientService>
         WebAssemblyHostBuilder builder = WebAssemblyHostBuilder.CreateDefault(_args);
 
         // Mount the root app component and the head outlet (the latter lets components render <PageTitle>/<HeadContent>
-        // into the document head — used for the dynamic theme variables and title).
+        // into the document head — used for the title).
         builder.RootComponents.Add<TApp>("#app");
         builder.RootComponents.Add<HeadOutlet>("head::after");
 
@@ -78,7 +74,7 @@ public class WebClientHostBuilder<TApp, TPlayerModel, TClientService>
         builder.Services.AddScoped(_ => new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });
 
         // WebClientBase services (config + the typed client service). DI registration is container-agnostic.
-        WebClientConfig config = new(_appTitle, _logoEmoji, _theme);
+        WebClientConfig config = new(_appTitle, _logoEmoji);
         builder.Services.AddWebClientBase<TPlayerModel, TClientService>(config);
 
         _builderConfigurer?.Invoke(builder);

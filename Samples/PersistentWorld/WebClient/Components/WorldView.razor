@@ -1,0 +1,1186 @@
+@using Game.Logic
+@using System.Globalization
+@using Metaplay.Core
+@using Metaplay.Core.Math
+@using Metaplay.Core.Model
+@using WebClient.Components.Map
+@using WebClient.Components.Wardrobe
+@using WebClient.Components.Treasure
+@using WebClient.Components.Mail
+@inject MetaplayClientService MetaplayService
+@implements IDisposable
+
+@* The view of the world the player is in: the map, with the HUD and the panels over it.
+   - The top bar shows the world's name, how many players are here, and the player's coins.
+     Under it are the treasure's hint while a treasure is buried here (TreasureHint), and the "notes": short messages that this
+     view, the HUD and the panels show for a moment (MapNotes). This view owns the one list of notes and gives it to the others.
+   - The Dig button, above the pan buttons, digs the tile the player stands on (DigButton).
+   - The items HUD (ItemsHud) is at the bottom: the context button, and a bottom bar with the inventory, the Wardrobe, the chat
+     and the button that leaves the world. The panels' pills sit in the lane above the bar, and their sheets open over the map
+     from the bottom of the screen.
+   - The button that leaves the world has a badge while the player has unread mail, which is shown at home (UnreadMail).
+
+   The inventory sheet shows the player's inventory as the world has it in custody. That is part of the player's belongings, which the
+   world has in custody while the player is in it, and which only the player's own client sees.
+   This view shows only once the player's own character is in the world, and the character arrives only once the world has
+   accepted the player's check-in, so the inventory is always there.
+   Everything the player does with their belongings is a world action, and it shows as pending until the world has run it or
+   refused it: for example, items being dropped show as "dropping", and seeds being planted as "planting".
+   A seed selected in the inventory can be planted when the character is on or next to an empty tile of the player's own allotment.
+
+   On the map:
+   - Tapping a tile walks there, a crop's tile included: only the harvest pill harvests.
+     Tapping a ground item picks it up if it is in reach.
+   - Each character is drawn in the outfit the world has for it. The Wardrobe dresses the player's own character.
+   - Every allotment that has an owner is marked, and the player's own is highlighted.
+   - Crops are drawn on their tiles as they grow.
+
+   Above the bottom bar:
+   - The allotment the character is on or next to can be looked at, bought and sold (AllotmentPanel). It shows as buying or
+     selling while the purchase or the sale is pending.
+   - A ripe crop of the player's own in reach is offered to harvest, and a growing one says how long it has left.
+   - Beside the merchant, the merchant's pill shows (MerchantPanel).
+
+   The data-testids and data-world-id are stable hooks for the E2E tests.
+   Who is on the map, and where, is on the map element's data-characters (see WorldMapView). *@
+@if (World != null)
+{
+    <div data-testid="world-view" data-world-id="@World.EntityId" class="world-view">
+        @* The map is a canvas, which has no text for screen readers, so who is here is also given as a list that only screen
+           readers read. *@
+        <h2 class="visually-hidden">Who's here</h2>
+        <ul data-testid="world-players" class="visually-hidden">
+            @foreach (MapCharacter character in _characters)
+            {
+                <li>@character.Name@(character.IsLocal ? " (you)" : "")@(character.IsAway ? " (away)" : "")</li>
+            }
+        </ul>
+
+        <WorldMapView Layout="World.Layout" Config="World.SharedConfig" Characters="_characters" MyAllotment="_myAllotment" Destination="_destinationMarker?.Destination"
+                      GroundItems="_mapItems" AllotmentOwners="_allotmentOwners" Crops="_mapCrops" ChatBubbles="_chatBubbles"
+                      OnTileTapped="OnTileTapped" OnGroundItemTapped="OnGroundItemTapped">
+            <TopContent>
+                <div class="world-top-bar">
+                    <h2 data-testid="world-name" class="world-top-bar__name font-display">@World.Name</h2>
+                    <div class="world-top-bar__facts">
+                        <span data-testid="world-online"
+                              aria-label="@($"{World.Characters.Count} of {World.GetPlayerLimit()} players here")">@HereText</span>
+                        <span data-testid="world-coins" class="coin-balance"
+                              aria-label="@ItemCounts.CoinsLabel(_coins)"><ItemIcon Icon="_coinIcon" /> @ItemCounts.Full(_coins)</span>
+                    </div>
+                </div>
+                <TreasureHint Text="@_treasureHint" />
+                @* The notes, in a column of their own, with the newest at the bottom. *@
+                <MapNotesView Notes="_notes" />
+            </TopContent>
+            <PanContent>
+                <DigButton State="_digState" SecondsLeft="_digSecondsLeft" OnClick="OnDig" />
+            </PanContent>
+            <BottomContent>
+                <div class="world-bottom">
+                    <TradePanel World="World" Notes="_notes" OnOpened="OnTradeOpened" />
+                    <MerchantPanel @ref="_merchant" World="World" Notes="_notes" OnOpened="() => { _hud?.CloseInventory(); _allotmentPanel?.Close(); _chat?.Close(); _wardrobe?.Close(); }" />
+                    @if (!IsSheetOpen && _harvestable is HudCrop ripe)
+                    {
+                        bool pending = _pendingHarvest == ripe.Tile;
+                        @* While the harvest is pending, the button stays focusable, as the pick-up button does: it is
+                           aria-disabled rather than disabled. *@
+                        <button type="button" data-testid="harvest-action" class="context-action harvest-action animate-pop-in @(pending ? "is-pending" : "")"
+                                aria-disabled="@(pending ? "true" : "false")" aria-busy="@(pending ? "true" : "false")" @onclick="() => Harvest(ripe)">
+                            <ItemIcon Icon="ripe.Icon" />
+                            <span>@(pending ? $"Harvesting {ripe.Name}…" : $"Harvest {ripe.Name} ×{ripe.Count}")</span>
+                        </button>
+                    }
+                    else if (!IsSheetOpen && _growingNearby is HudCrop growing)
+                    {
+                        <div data-testid="crop-status" class="crop-status">
+                            <span aria-hidden="true">🌱</span><span>@growing.Name · ripe in @growing.RipeIn</span>
+                        </div>
+                    }
+                    <AllotmentPanel @ref="_allotmentPanel" Allotment="_allotmentInReach" CoinIcon="_coinIcon"
+                                    OnBuy="OnBuyAllotment" OnSell="OnSellAllotment" OnOpened="() => { _hud?.CloseInventory(); _chat?.Close(); _wardrobe?.Close(); _merchant?.Close(); }" />
+                    <ItemsHud @ref="_hud" Notes="_notes" Inventory="_inventory" GroundItems="_groundItems" LocalTile="_localTile"
+                              CanPlantHere="_plantTile != null" PlantHint="@_plantHint" OnPlant="OnPlant"
+                              OnDrop="OnDrop" OnPickUp="OnPickUp" OnInventoryOpened="() => { _allotmentPanel?.Close(); _chat?.Close(); _wardrobe?.Close(); _merchant?.Close(); }">
+                        <BarContent>
+                            <WardrobeHud @ref="_wardrobe" OnOpened="() => { _hud?.CloseInventory(); _allotmentPanel?.Close(); _chat?.Close(); _merchant?.Close(); }" />
+                            <ChatHud @ref="_chat" World="World" OnOpened="() => { _hud?.CloseInventory(); _allotmentPanel?.Close(); _wardrobe?.Close(); _merchant?.Close(); }" />
+                            <button type="button" data-testid="leave-world" class="hud-bar-button" aria-label="@LeaveLabel" @onclick="MetaplayService.LeaveWorld">
+                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l-5-5 5-5" /><path d="M5 12h11" /><path d="M14 4h5v16h-5" /></svg>
+                                <span aria-hidden="true">Leave clearing</span>
+                                @if (_unreadMail.Count > 0)
+                                {
+                                    <span data-testid="leave-world-mail" class="hud-bar-badge" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3.5 6.5L12 13l8.5-6.5" /></svg>@(_unreadMail.Count > 9 ? "9+" : _unreadMail.Count.ToString(CultureInfo.InvariantCulture))
+                                    </span>
+                                }
+                            </button>
+                        </BarContent>
+                    </ItemsHud>
+                </div>
+            </BottomContent>
+        </WorldMapView>
+    </div>
+}
+
+@code {
+    private WorldModel? World => MetaplayService.World;
+
+    /// <summary>
+    /// How many characters are here, out of the world's player limit, such as "5 / 20".
+    /// Players who are away count too, as they do in the world's capacity, because they keep their place until their session ends.
+    /// A player is "away" while their connection is lost (or their app is paused) but their session lingers on the server.
+    /// </summary>
+    private string HereText => World == null ? "" : $"{World.Characters.Count} / {World.GetPlayerLimit()}";
+
+    List<MapCharacter> _characters = new List<MapCharacter>();
+
+    /// <summary>
+    /// Each player's id as a string, as the map knows them.
+    /// They are cached so that they aren't formatted again on every refresh.
+    /// </summary>
+    readonly Dictionary<EntityId, string> _idStrings = new Dictionary<EntityId, string>();
+
+    /// <summary>The marker of where the player last told their character to walk.</summary>
+    readonly DestinationMarker _destinationMarker = new DestinationMarker();
+
+    /// <summary>
+    /// The notes over the map.
+    /// The HUD and the panels are given this list, so that they can show their own notes in it.
+    /// </summary>
+    readonly MapNotes _notes = new MapNotes();
+
+    // The player's items, and the items lying in the world, as the HUD and the map show them.
+    // The ground items are a new list only when what they show has changed, because that is how the HUD and the map tell that
+    // they have changed.
+    ItemsHud? _hud;
+    IReadOnlyList<InventoryItem> _inventory = Array.Empty<InventoryItem>();
+    /// <summary>
+    /// The player's coins in the inventory in custody, less any being dropped, as the top bar shows them next to the coin type's icon
+    /// (<see cref="_coinIcon"/>).
+    /// </summary>
+    long _coins = 0;
+
+    /// <summary>
+    /// The drops sent to the world whose result hasn't arrived yet, oldest first.
+    /// Their items stay in the inventory in custody until the world runs the drop, and the inventory shows them as dropping meanwhile.
+    /// </summary>
+    readonly List<(ItemTypeId Type, int Count)> _pendingDrops = new List<(ItemTypeId, int)>();
+    ItemIconRef _coinIcon = new ItemIconRef("🪙");
+    IReadOnlyList<HudGroundItem> _groundItems = Array.Empty<HudGroundItem>();
+    IntVector2? _localTile;
+    /// <summary>
+    /// The player's tile while their character stands still on it, or null while the character walks.
+    /// Stacks on this tile are drawn beside the character.
+    /// </summary>
+    IntVector2? _standingTile;
+    IReadOnlyList<MapGroundItem> _mapItems = Array.Empty<MapGroundItem>();
+
+    AllotmentPanel? _allotmentPanel;
+    /// <summary>The Chat button in the bottom bar, and its sheet. It follows the world's chat by itself.</summary>
+    ChatHud? _chat;
+    /// <summary>The Wardrobe button in the bottom bar, and its sheet. It follows the player's own outfit by itself.</summary>
+    WardrobeHud? _wardrobe;
+    /// <summary>What each character wears, as the map draws it. It is worked out again only when an outfit or the world's config changes.</summary>
+    readonly MapOutfits _outfits = new MapOutfits();
+    /// <summary>
+    /// The speech bubbles over the characters of players who just said something.
+    /// The list is a new one only when the bubbles change.
+    /// </summary>
+    readonly MapChatBubbles _bubbles = new MapChatBubbles();
+    IReadOnlyList<MapChatBubble> _chatBubbles = Array.Empty<MapChatBubble>();
+    // Allotments: those with an owner, as the map marks them; the player's own allotment, for the "My allotment" button;
+    // and the allotment the character is on or next to, for the allotment panel.
+    // Each is a new value only when what it shows has changed.
+    IReadOnlyList<MapAllotmentOwner> _allotmentOwners = Array.Empty<MapAllotmentOwner>();
+    AllotmentId? _myAllotment;
+    HudAllotment? _allotmentInReach;
+    (IReadOnlyList<HudGroundItem>? Items, IntVector2? Tile, IntVector2? Standing) _mapItemsFrom;
+
+    // Farming: the crops as the map draws them; the player's own ripe crop in reach, to harvest, or else a growing one, to say how
+    // long it has left; and the tile where a seed would be planted from here, or a hint for when there is none.
+    IReadOnlyList<MapCrop> _mapCrops = Array.Empty<MapCrop>();
+    HudCrop? _harvestable;
+    HudCrop? _growingNearby;
+    IntVector2? _plantTile;
+    string? _plantHint;
+
+    /// <summary>
+    /// The tile of the crop that the player asked to harvest, while the harvest's result hasn't arrived yet.
+    /// The harvest pill says that the crop is being harvested until the crop leaves its tile or a refusal arrives.
+    /// </summary>
+    IntVector2? _pendingHarvest;
+
+    /// <summary>
+    /// The plantings sent to the world whose result hasn't arrived yet, oldest first.
+    /// Their seeds stay in the inventory in custody until the world runs the planting, and show as planting meanwhile.
+    /// Their tiles count as taken when the tile for the next planting is chosen.
+    /// </summary>
+    readonly List<(ItemTypeId Seed, IntVector2 Tile)> _pendingPlants = new List<(ItemTypeId, IntVector2)>();
+
+    /// <summary>The tiles of <see cref="_pendingPlants"/>, collected again on each refresh into the same list.</summary>
+    readonly List<IntVector2> _plantsOnTheirWay = new List<IntVector2>();
+
+    /// <summary>How many of each seed are being planted, counted again on each refresh into the same dictionary.</summary>
+    readonly Dictionary<ItemTypeId, int> _planting = new Dictionary<ItemTypeId, int>();
+
+    /// <summary>
+    /// The allotment purchase or sale sent to the world whose result hasn't arrived yet.
+    /// Meanwhile, the allotment shows as buying or selling.
+    /// </summary>
+    (AllotmentId Allotment, bool IsSale)? _pendingAllotment;
+
+    /// <summary>
+    /// The world's model update count and the player's tile when <see cref="UpdateCrops"/> last went through the crops.
+    /// </summary>
+    (int ModelUpdates, IntVector2? Tile) _cropsFrom = (-1, null);
+
+    /// <summary>The drawing time at which the next crop reaches its next growth stage, or null if no crop is growing.</summary>
+    MetaTime? _cropsChangeAt;
+
+    /// <summary>The crops on the allotment in reach, as <see cref="UpdateCrops"/> last counted them.</summary>
+    (AllotmentId? Allotment, int NumCrops, int NumRipe, MetaTime? NextRipeAt) _cropsInReach;
+
+    /// <summary>Whether a sheet is open over the map. An open sheet hides the harvest pill, as it hides the pick-up pill.</summary>
+    bool IsSheetOpen => (_hud?.IsSheetOpen ?? false) || (_allotmentPanel?.IsOpen ?? false) || (_chat?.IsOpen ?? false) || (_merchant?.IsOpen ?? false) || (_wardrobe?.IsOpen ?? false);
+
+    /// <summary>The merchant's pill and sheet. The merchant panel follows the models by itself.</summary>
+    MerchantPanel? _merchant;
+
+    /// <summary>
+    /// The unread mail in the player's inbox, which the "Leave clearing" button shows as a badge.
+    /// Mail can arrive while the player is in the world, but it is shown only at home.
+    /// </summary>
+    readonly UnreadMail _unreadMail = new UnreadMail();
+
+    /// <summary>The "Leave clearing" button's accessible name, which also says how many unread mails wait at home.</summary>
+    string LeaveLabel => _unreadMail.Count switch
+    {
+        0 => "Leave clearing",
+        1 => "Leave clearing, 1 unread mail at home",
+        _ => $"Leave clearing, {_unreadMail.Count} unread mails at home",
+    };
+
+    // Buried treasure: the hint while a treasure is buried here, and the Dig button's state and cooldown, which come from the
+    // player's belongings in custody and the character's tile.
+    string? _treasureHint;
+    DigButtonState _digState = DigButtonState.NoShovel;
+    int _digSecondsLeft;
+
+    /// <summary>
+    /// The item types in the order the inventory lists them, for the config in <see cref="_itemOrderFrom"/>: the coin type first,
+    /// pinned to the first slot, then the rest in the config's order (<see cref="InventoryOrder"/>).
+    /// </summary>
+    ItemInfo[] _itemOrder = Array.Empty<ItemInfo>();
+    SharedGameConfig? _itemOrderFrom;
+
+    /// <summary>How many items of each type are being dropped, counted again on each refresh into the same dictionary.</summary>
+    readonly Dictionary<ItemTypeId, int> _dropping = new Dictionary<ItemTypeId, int>();
+
+    /// <summary>
+    /// The model's id of each stack in <see cref="_groundItems"/>, in the same order, and the HUD's entries by that id.
+    /// When the list is rebuilt, the stacks that haven't changed keep their entries.
+    /// </summary>
+    List<int> _groundItemKeys = new List<int>();
+    Dictionary<int, HudGroundItem> _groundItemsByKey = new Dictionary<int, HudGroundItem>();
+
+    /// <summary>The world's model update count when the ground items were last worked out.</summary>
+    int _groundItemsFrom = -1;
+
+    /// <summary>
+    /// The drawing time at which the next of the world's stacks expires, or null if none will.
+    /// The stacks are worked out again at that time.
+    /// </summary>
+    MetaTime? _groundItemsChangeAt;
+
+    /// <summary>
+    /// What <see cref="Refresh"/> last drew from: the model update count, the drawing time and the notes' version.
+    /// A notification with nothing new then draws nothing.
+    /// Before the first frame, and when the view is told to draw again, it is -1 updates at the epoch with notes version -1, which no
+    /// frame draws from.
+    /// </summary>
+    (int ModelUpdates, MetaTime At, int Notes) _drawnFrom = NotDrawn;
+
+    static readonly (int ModelUpdates, MetaTime At, int Notes) NotDrawn = (-1, MetaTime.Epoch, -1);
+
+    // The view has no parameters, so it doesn't re-render when its parent does.
+    // Instead, it follows the service, which tells it of every frame of the SDK's frame pump while connected, and of every
+    // model update.
+    protected override void OnInitialized()
+    {
+        MetaplayService.OnStateChanged += OnStateChanged;
+        MetaplayService.WorldClient.MoveRefused += OnMoveRefused;
+        MetaplayService.WorldClient.PickUpRefused += OnPickUpRefused;
+        MetaplayService.WorldClient.AllotmentBought += OnAllotmentBought;
+        MetaplayService.WorldClient.BuyRefused += OnBuyRefused;
+        MetaplayService.WorldClient.AllotmentSold += OnAllotmentSold;
+        MetaplayService.WorldClient.SaleRefused += OnSaleRefused;
+        MetaplayService.WorldClient.Planted += OnPlanted;
+        MetaplayService.WorldClient.PlantRefused += OnPlantRefused;
+        MetaplayService.WorldClient.Harvested += OnHarvested;
+        MetaplayService.WorldClient.HarvestRefused += OnHarvestRefused;
+        MetaplayService.WorldClient.Dug += OnDug;
+        MetaplayService.WorldClient.DigRefused += OnDigRefused;
+        MetaplayService.WorldClient.Dropped += OnDropped;
+        MetaplayService.WorldClient.DropRefused += OnDropRefused;
+        Refresh();
+    }
+
+    private void OnStateChanged() => InvokeAsync(() =>
+    {
+        if (Refresh())
+            StateHasChanged();
+    });
+
+    /// <summary>
+    /// Brings the view up to date with the world: the characters where they are at the drawing time
+    /// (<see cref="WorldClient.DrawingTime"/>), the destination marker, the notes and the items.
+    /// Returns false if nothing is new since the last time: no model update, no change of the drawing time, no note shown or
+    /// taken down, no change to the player's items, and no change to the unread mail.
+    /// </summary>
+    bool Refresh()
+    {
+        WorldModel? world = World;
+        if (world == null)
+            return true;
+
+        WorldClient worldClient = MetaplayService.WorldClient;
+
+        // The inventory in custody and the pending drops and plantings change with the world's actions, so the items are compared on
+        // every refresh. That allocates nothing unless they changed.
+        bool itemsChanged = UpdateInventory(world, MetaplayService.PlayerId ?? EntityId.None);
+
+        // A note is taken down at the first frame after its time is up.
+        _notes.RemoveExpired();
+
+        // The inbox is part of the player's model, not the world's, so it is compared on every refresh too.
+        // That allocates nothing unless a mail has arrived, been read or been deleted.
+        bool mailChanged = MetaplayService.PlayerModel is PlayerModel player && _unreadMail.Update(player.MailInbox);
+
+        MetaTime at = worldClient.DrawingTime;
+        (int, MetaTime, int) drawnFrom = (worldClient.ModelUpdateCount, at, _notes.Version);
+        if (drawnFrom == _drawnFrom && !itemsChanged && !mailChanged)
+            return false;
+        _drawnFrom = drawnFrom;
+
+        EntityId   localId = MetaplayService.PlayerId ?? EntityId.None;
+        WalkTiming timing  = world.GetWalkTiming();
+
+        // A new list each time, because the map compares it with the last one it drew.
+        List<MapCharacter> characters = new List<MapCharacter>(world.Characters.Count);
+        IntVector2? localTile    = null;
+        IntVector2? standingTile = null;
+        foreach (WorldCharacter character in world.Characters.Values)
+        {
+            CharacterPose pose = CharacterMotion.PoseAt(character, timing, at);
+            if (character.PlayerId == localId)
+            {
+                _destinationMarker.OnCharacterAt(pose);
+                localTile = pose.Tile;
+                if (!pose.IsMoving)
+                    standingTile = pose.Tile;
+            }
+            characters.Add(ToMapCharacter(WorldPresentation.CharacterAt(character, pose, localId), _outfits.For(character, world.SharedConfig, world.LogicVersion)));
+        }
+        _outfits.ForgetAbsent(world);
+        _characters = characters;
+        _chatBubbles = _bubbles.Update(world, at);
+        _localTile    = localTile;
+        _standingTile = standingTile;
+
+        if (_groundItemsFrom != worldClient.ModelUpdateCount)
+        {
+            _groundItemsFrom = worldClient.ModelUpdateCount;
+            UpdateGroundItems(world, localId, at);
+            UpdateAllotmentOwners(world, localId);
+        }
+        else if (_groundItemsChangeAt is MetaTime expiry && at >= expiry)
+            UpdateGroundItems(world, localId, at);
+        UpdateMapItems();
+        UpdateCrops(world, localId, localTile, at);
+        UpdateAllotmentInReach(world, localId, localTile, at);
+        UpdateFarming(world, localId, localTile, at);
+        UpdateTreasure(world, localId, localTile, at);
+        return true;
+    }
+
+    /// <summary>
+    /// Brings the crops that the map draws, and the crop counts of the allotment in reach, up to date with the world at the
+    /// drawing time <paramref name="at"/>.
+    /// The map's list is a new one only when what it shows has changed.
+    /// </summary>
+    void UpdateCrops(WorldModel world, EntityId localId, IntVector2? localTile, MetaTime at)
+    {
+        // This goes through every crop, so it doesn't run on every frame, only when the world's model has changed, the player's
+        // tile has changed, or the drawing time has passed the moment when the next crop reaches its next stage (_cropsChangeAt).
+        (int, IntVector2?) from = (MetaplayService.WorldClient.ModelUpdateCount, localTile);
+        if (from == _cropsFrom && !(_cropsChangeAt is MetaTime changeAt && at >= changeAt))
+            return;
+        _cropsFrom = from;
+
+        MapLayoutInfo  layout   = world.Layout;
+        AllotmentId?   inReach  = localTile is IntVector2 tile ? layout.TryGetAllotmentInReach(tile) : null;
+        int            numCrops = 0;
+        int            numRipe  = 0;
+        MetaTime?      ripeAt   = null;
+        MetaTime?      nextAt   = null;
+        List<MapCrop>? rebuilt  = world.Crops.Count == _mapCrops.Count ? null : new List<MapCrop>(world.Crops.Count);
+        int            index    = 0;
+        foreach (Crop crop in world.Crops.Values)
+        {
+            AllotmentId? allotment = layout.TryGetAllotmentAt(crop.Tile);
+            int          stage     = crop.StageAt(world.SharedConfig, at);
+            bool         ripe      = stage == world.SharedConfig.Global.CropGrowingStages;
+            bool         mine      = world.TryGetOwnerOfAllotmentAt(crop.Tile) == localId;
+            bool         highlighted = mine && ripe && localTile is IntVector2 local && PositionRules.AreTilesAdjacent(local, crop.Tile);
+            string       icon      = IconOf(world.SharedConfig.Items.GetValueOrDefault(crop.Produce)).Emoji;
+            string       art       = world.SharedConfig.Crops.GetValueOrDefault(crop.Seed)?.Art ?? "";
+
+            if (rebuilt == null)
+            {
+                MapCrop drawn = _mapCrops[index];
+                if (drawn.X != crop.Tile.X || drawn.Y != crop.Tile.Y || drawn.Stage != stage || drawn.IsRipe != ripe || drawn.IsMine != mine
+                    || drawn.IsHighlighted != highlighted || drawn.Icon != icon || drawn.Art != art)
+                {
+                    rebuilt = new List<MapCrop>(world.Crops.Count);
+                    for (int ndx = 0; ndx < index; ndx++)
+                        rebuilt.Add(_mapCrops[ndx]);
+                }
+            }
+            rebuilt?.Add(new MapCrop(crop.Tile.X, crop.Tile.Y, icon, art, stage, ripe, mine, highlighted));
+            index++;
+
+            if (inReach != null && allotment == inReach)
+            {
+                numCrops++;
+                if (ripe)
+                    numRipe++;
+                else if (ripeAt == null || crop.RipeAt < ripeAt.Value)
+                    ripeAt = crop.RipeAt;
+            }
+            if (crop.NextStageAt(world.SharedConfig, at) is MetaTime next && (nextAt == null || next < nextAt.Value))
+                nextAt = next;
+        }
+        if (rebuilt != null)
+            _mapCrops = rebuilt;
+        _cropsChangeAt = nextAt;
+        _cropsInReach  = (inReach, numCrops, numRipe, ripeAt);
+    }
+
+    /// <summary>
+    /// Brings what the player can do with crops from where they stand up to date, at the drawing time <paramref name="at"/>: the
+    /// player's own ripe crop in reach to harvest, or else a growing one and how long it has left, and the tile where a seed would
+    /// be planted.
+    /// These look only at the tiles around the player, so they are worked out on every refresh.
+    /// </summary>
+    void UpdateFarming(WorldModel world, EntityId localId, IntVector2? localTile, MetaTime at)
+    {
+        _plantsOnTheirWay.Clear();
+        foreach ((ItemTypeId _, IntVector2 tile) in _pendingPlants)
+            _plantsOnTheirWay.Add(tile);
+
+        HudCrop?    harvestable = null;
+        HudCrop?    growing     = null;
+        IntVector2? plantTile   = null;
+        if (localTile is IntVector2 from)
+        {
+            Crop? ripe = CropRules.TryFindOwnCropInReach(world, localId, from, at, ripe: true);
+            if (ripe != null)
+                harvestable = ToHudCrop(world, ripe, at);
+            else if (CropRules.TryFindOwnCropInReach(world, localId, from, at, ripe: false) is Crop growingCrop)
+                growing = ToHudCrop(world, growingCrop, at);
+            if (CropRules.TryFindPlantTile(world, localId, from, _plantsOnTheirWay, out IntVector2 tile))
+                plantTile = tile;
+        }
+        _harvestable   = harvestable;
+        _growingNearby = growing;
+        _plantTile = plantTile;
+        _plantHint = plantTile != null           ? null
+            : !world.OwnsAllotment(localId)      ? "Seeds grow on an allotment of your own."
+            : "Stand on or next to an empty tile of your allotment to plant.";
+
+        // A harvest is pending until its crop has gone from its tile.
+        if (_pendingHarvest is IntVector2 pending && !world.Crops.ContainsKey(pending))
+            _pendingHarvest = null;
+    }
+
+    /// <summary>
+    /// Brings the treasure's hint and the Dig button up to date.
+    /// The Dig button's state comes from the player's belongings in custody at the drawing time <paramref name="at"/>: whether the player
+    /// holds a shovel, and how much of the cooldown since their last dig is left.
+    /// It also depends on whether the character's tile at that time, <paramref name="localTile"/>, can be dug.
+    /// </summary>
+    void UpdateTreasure(WorldModel world, EntityId localId, IntVector2? localTile, MetaTime at)
+    {
+        _treasureHint = TreasureText.TryGetHint(world);
+        (_digState, _digSecondsLeft) = DigButtonStates.For(world, world.Custody.ByPlayer[localId].Belongings, localTile, at);
+    }
+
+    /// <summary>
+    /// Digs the tile the player stands on.
+    /// If the player's own copy of the world refuses the dig (for example, there is no shovel in the inventory, or the last dig was too
+    /// recent), a note says why at once.
+    /// Otherwise the world's result arrives through <see cref="OnDug"/>, or a refusal through <see cref="OnDigRefused"/>.
+    /// </summary>
+    Task OnDig()
+    {
+        WorldModel? world = World;
+        if (world == null)
+            return Task.CompletedTask;
+        MetaActionResult result = TreasureRules.CheckDigger(world, MetaplayService.PlayerId ?? EntityId.None, MetaplayService.WorldClient.DrawingTime, out IntVector2 _);
+        if (result.IsSuccess)
+            MetaplayService.EnqueueWorldAction(new WorldDig());
+        else
+            _notes.Show(MapNoteSource.Items, TreasureText.RefusedNote(result));
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Shows what the player's dig turned up.
+    /// On a find, the note lists what the treasure held, which is in the player's inventory now.
+    /// </summary>
+    void OnDug(IntVector2 tile, DigResult result, ItemBundle? contents) => InvokeAsync(() =>
+    {
+        if (result == DigResult.Found && contents != null && World is WorldModel world)
+        {
+            IEnumerable<string> items = contents.Items.Select(entry => $"{world.SharedConfig.Items.GetValueOrDefault(entry.Key)?.DisplayName ?? entry.Key.Value} ×{entry.Value}");
+            _notes.Show(MapNoteSource.Items, $"Found in the treasure: {string.Join(", ", items)}", isGood: true);
+        }
+        else
+            _notes.Show(MapNoteSource.Items, TreasureText.DugNote(result), isGood: result == DigResult.Found);
+    });
+
+    void OnDigRefused(MetaActionResult result) => InvokeAsync(() => _notes.Show(MapNoteSource.Items, TreasureText.RefusedNote(result)));
+
+    static HudCrop ToHudCrop(WorldModel world, Crop crop, MetaTime at)
+    {
+        ItemInfo? produce = world.SharedConfig.Items.GetValueOrDefault(crop.Produce);
+        return new HudCrop(
+            Tile:   crop.Tile,
+            Name:   produce?.DisplayName ?? crop.Produce.Value,
+            Icon:   IconOf(produce),
+            Count:  crop.ProduceCount,
+            RipeIn: crop.IsRipe(at) ? null : CropTimes.Until(crop.TimeToRipe(at)));
+    }
+
+    /// <summary>
+    /// Plants one of the seed that the inventory asked for, on the tile chosen from where the player stands.
+    /// The seed shows as planting, and the tile as taken, until the world runs the planting (<see cref="OnPlanted"/>) or refuses it
+    /// (<see cref="OnPlantRefused"/>).
+    /// If the inventory as shown can't cover the planting, a note says why at once.
+    /// </summary>
+    Task OnPlant(string seedId)
+    {
+        WorldModel? world = World;
+        if (world == null)
+            return Task.CompletedTask;
+        if (_plantTile is not IntVector2 tile)
+        {
+            _notes.Show(MapNoteSource.Items, _plantHint ?? "You can't plant here");
+            return Task.CompletedTask;
+        }
+        ItemTypeId seed = ItemTypeId.FromString(seedId);
+        if (!(_inventory.FirstOrDefault(item => item.ItemId == seedId)?.Count > 0))
+        {
+            _notes.Show(MapNoteSource.Items, PlantRefusedNote(ActionResults.NotEnoughItems));
+            return Task.CompletedTask;
+        }
+        // The tile counts as taken at once, so that a second tap before the world has run the first planting
+        // plants on the next tile.
+        _pendingPlants.Add((seed, tile));
+        _plantsOnTheirWay.Add(tile);
+        EntityId localId = MetaplayService.PlayerId ?? EntityId.None;
+        _plantTile = _localTile is IntVector2 from && CropRules.TryFindPlantTile(world, localId, from, _plantsOnTheirWay, out IntVector2 next) ? next : null;
+        MetaplayService.EnqueueWorldAction(new WorldPlantSeed(seed, tile));
+        Refresh();
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Returns the note for a planting refused by the inventory as shown or by the world.
+    /// The seed stays in the inventory.
+    /// </summary>
+    static string PlantRefusedNote(MetaActionResult result) =>
+        result == ActionResults.NotEnoughItems        ? "You have none of those seeds"
+        : result == ActionResults.TileNotEmpty        ? "Something's already growing there"
+        : result == ActionResults.NotYourAllotment    ? "That isn't your allotment"
+        : result == ActionResults.NotOnAllotment      ? "Seeds only grow on your allotment"
+        : result == ActionResults.CropOutOfReach      ? "You moved away before it was planted"
+        : "You can't plant that";
+
+    /// <summary>
+    /// Called when one of the player's plantings has run: the seed is out of the inventory, so it no longer shows as planting.
+    /// </summary>
+    void OnPlanted(Crop crop) => ForgetPendingPlant(crop.Seed, crop.Tile);
+
+    /// <summary>
+    /// Called when the world refused one of the player's plantings: the seed stays in the inventory, and a note says why.
+    /// </summary>
+    void OnPlantRefused(ItemTypeId seed, IntVector2 tile, MetaActionResult result)
+    {
+        ForgetPendingPlant(seed, tile);
+        InvokeAsync(() => _notes.Show(MapNoteSource.Items, PlantRefusedNote(result)));
+    }
+
+    /// <summary>
+    /// Forgets the pending planting of <paramref name="seed"/> on <paramref name="tile"/>, or if there is none, the oldest pending
+    /// planting of that seed, as <see cref="ForgetPendingDrop"/> does for drops.
+    /// </summary>
+    void ForgetPendingPlant(ItemTypeId seed, IntVector2 tile)
+    {
+        int index = _pendingPlants.FindIndex(plant => plant.Seed == seed && plant.Tile == tile);
+        if (index < 0)
+            index = _pendingPlants.FindIndex(plant => plant.Seed == seed);
+        if (index >= 0)
+            _pendingPlants.RemoveAt(index);
+    }
+
+    void Harvest(HudCrop crop)
+    {
+        IntVector2 tile = crop.Tile;
+        if (_pendingHarvest == tile)
+            return;
+        _pendingHarvest = tile;
+        MetaplayService.EnqueueWorldAction(new WorldHarvestCrop(tile));
+    }
+
+    void OnHarvestRefused(IntVector2 tile, MetaActionResult result) => InvokeAsync(() =>
+    {
+        if (_pendingHarvest == tile)
+            _pendingHarvest = null;
+        _notes.Show(MapNoteSource.Items,
+            result == ActionResults.CropNotRipe         ? "It isn't ripe yet"
+            : result == ActionResults.NotYourAllotment  ? "That isn't yours to harvest"
+            : result == ActionResults.CropOutOfReach    ? "That's out of reach"
+            : result == ActionResults.NoCropThere       ? "There's nothing to harvest there"
+            : result == ActionResults.InventoryFull     ? "Your inventory can't hold that many"
+            : "You couldn't harvest that");
+        StateHasChanged();
+    });
+
+    /// <summary>Called when one of the player's harvests has run: its produce is in the inventory.</summary>
+    void OnHarvested(Crop crop) => InvokeAsync(() =>
+    {
+        if (_pendingHarvest == crop.Tile)
+            _pendingHarvest = null;
+        string name = World?.SharedConfig.Items.GetValueOrDefault(crop.Produce)?.DisplayName ?? crop.Produce.Value;
+        _notes.Show(MapNoteSource.Items, $"Harvested {name} ×{crop.ProduceCount}", isGood: true);
+    });
+
+    /// <summary>
+    /// Brings the owned allotments that the map marks, and the player's own allotment, up to date with the world.
+    /// The list is a new one only when what it shows has changed.
+    /// </summary>
+    void UpdateAllotmentOwners(WorldModel world, EntityId localId)
+    {
+        List<MapAllotmentOwner> owners = new List<MapAllotmentOwner>();
+        AllotmentId? mine = null;
+        foreach ((AllotmentId allotmentId, AllotmentOwnership ownership) in world.AllotmentOwners)
+        {
+            bool isMine = ownership.Owner == localId;
+            owners.Add(new MapAllotmentOwner(allotmentId, ownership.OwnerName ?? "", isMine));
+            if (isMine && mine == null)
+                mine = allotmentId;
+        }
+        if (!owners.SequenceEqual(_allotmentOwners))
+            _allotmentOwners = owners;
+        _myAllotment = mine;
+    }
+
+    /// <summary>
+    /// Brings the allotment that the player's character is on or next to up to date, as the allotment panel shows it, including
+    /// whether the player can buy it.
+    /// It is the same allotment that the world would let the player buy from where they stand
+    /// (<see cref="MapLayoutInfo.TryGetAllotmentInReach"/>).
+    /// </summary>
+    void UpdateAllotmentInReach(WorldModel world, EntityId localId, IntVector2? localTile, MetaTime at)
+    {
+        HudAllotment? next = null;
+        AllotmentId? allotmentId = localTile is IntVector2 tile ? world.Layout.TryGetAllotmentInReach(tile) : null;
+        if (allotmentId != null)
+        {
+            SharedGameConfig    config    = world.SharedConfig;
+            AllotmentOwnership? ownership = world.AllotmentOwners.GetValueOrDefault(allotmentId);
+            bool                pending   = _pendingAllotment?.Allotment == allotmentId;
+            AllotmentStanding   standing;
+            if (ownership != null && ownership.Owner == localId)
+                standing = pending && _pendingAllotment?.IsSale == true ? AllotmentStanding.Selling : AllotmentStanding.Mine;
+            else if (ownership != null)
+                standing = AllotmentStanding.Others;
+            else
+                standing = pending && _pendingAllotment?.IsSale == false ? AllotmentStanding.Buying : AllotmentStanding.Vacant;
+
+            string? cannotBuy = standing == AllotmentStanding.Vacant ? CannotBuyReason(AllotmentRules.WhyNotBuy(world, localId, allotmentId, at), config) : null;
+            // The crops on it, as UpdateCrops last counted them, and how long until the next growing one ripens.
+            (int numCrops, int numRipe, MetaTime? ripeAt) = _cropsInReach.Allotment == allotmentId
+                ? (_cropsInReach.NumCrops, _cropsInReach.NumRipe, _cropsInReach.NextRipeAt)
+                : (0, 0, null);
+
+            next = new HudAllotment(
+                Label:           allotmentId.Value,
+                NumTiles:        world.Layout.CountAllotmentTiles(allotmentId),
+                Standing:        standing,
+                OwnerName:       ownership?.OwnerName,
+                Price:           config.Global.AllotmentPrice,
+                SalePrice:       config.Global.AllotmentSalePrice,
+                CannotBuyReason: cannotBuy,
+                NumCrops:        numCrops,
+                NumRipe:         numRipe,
+                NextRipeIn:      ripeAt is MetaTime nextRipe && nextRipe > at ? CropTimes.Until(nextRipe - at) : null);
+        }
+        _allotmentInReach = next;
+    }
+
+    /// <summary>
+    /// Returns why the player can't buy an allotment, from the result of the buying action's own checks
+    /// (<see cref="AllotmentRules.WhyNotBuy"/>), or null if they can.
+    /// </summary>
+    static string? CannotBuyReason(MetaActionResult result, SharedGameConfig config) =>
+        result.IsSuccess                                     ? null
+        : result == ActionResults.NotEnoughCoins             ? $"You need {ItemCounts.CoinsLabel(config.Global.AllotmentPrice)} to buy it."
+        : result == ActionResults.AlreadyOwnsAllotmentHere   ? "You already have an allotment in this clearing."
+        : result == ActionResults.TooManyAllotments          ? $"You already have {config.Global.MaxAllotmentsPerPlayer} allotments, as many as anyone can own."
+        : result == ActionResults.AllotmentOutOfReach        ? "Stand on it or next to it to buy it."
+        : result == ActionResults.AllotmentTaken             ? "Someone else owns it."
+        : "You can't buy this allotment.";
+
+    /// <summary>
+    /// Brings the inventory sheet and the coins up to date with the player's inventory in custody
+    /// (<see cref="WorldCustody.ByPlayer"/>).
+    /// Returns whether anything shown has changed.
+    /// <list type="bullet">
+    /// <item>The inventory sheet shows what is in the inventory in custody, less the items being dropped (<see cref="_pendingDrops"/>),
+    /// which show as dropping, and less the seeds being planted (<see cref="_pendingPlants"/>), which show as planting.
+    /// The list is rebuilt only when it would differ from the one shown.</item>
+    /// <item>The coins are the inventory's count of the coin type, less any being dropped. The top bar shows them too.</item>
+    /// </list>
+    /// Item types and names come from the world's config, because the world has the inventory in custody under that config.
+    /// </summary>
+    bool UpdateInventory(WorldModel world, EntityId localId)
+    {
+        // The player's character is in the world while this view shows, so the client's copy of the world has the player's
+        // belongings in custody.
+        BelongingsInCustody inCustody = world.Custody.ByPlayer.GetValueOrDefault(localId);
+        bool                changed   = false;
+        SharedGameConfig    config    = world.SharedConfig;
+        if (!ReferenceEquals(config, _itemOrderFrom))
+        {
+            _itemOrderFrom = config;
+            _itemOrder     = InventoryOrder.Of(config);
+            _coinIcon      = ItemIconRef.Of(config.CoinType);
+            changed        = true;
+        }
+
+        _dropping.Clear();
+        foreach ((ItemTypeId type, int count) in _pendingDrops)
+            _dropping[type] = _dropping.GetValueOrDefault(type) + count;
+        _planting.Clear();
+        foreach ((ItemTypeId seed, IntVector2 _) in _pendingPlants)
+            _planting[seed] = _planting.GetValueOrDefault(seed) + 1;
+
+        Inventory inventoryInCustody = inCustody.Belongings.Inventory;
+        long      coins              = Math.Max(inventoryInCustody.Items.GetValueOrDefault(config.CoinType.Id) - _dropping.GetValueOrDefault(config.CoinType.Id), 0);
+        changed |= coins != _coins;
+        _coins = coins;
+
+        if (InventoryIsShown(inventoryInCustody))
+            return changed;
+
+        List<InventoryItem> inventory = new List<InventoryItem>();
+        foreach (ItemInfo info in _itemOrder)
+        {
+            (int count, int dropping, int planting) = Shown(inventoryInCustody, info.Id);
+            if (count > 0 || dropping > 0 || planting > 0)
+                inventory.Add(new InventoryItem(info.Id.Value, info.DisplayName, ItemIconRef.Of(info), info.Category.GetItem(config).DisplayName,
+                    IsCoin: info.Id == config.CoinType.Id, HasCrop: config.Crops.ContainsKey(info.Id), count, Dropping: dropping, Planting: planting));
+        }
+        _inventory = inventory;
+        return true;
+    }
+
+    /// <summary>
+    /// Returns how many items of <paramref name="type"/> show as held, how many as dropping, and how many as planting.
+    /// The held count is the inventory's count, less the items being dropped or planted.
+    /// </summary>
+    (int Count, int Dropping, int Planting) Shown(Inventory inventory, ItemTypeId type)
+    {
+        int inInventory = inventory.Items.GetValueOrDefault(type);
+        int dropping    = Math.Min(_dropping.GetValueOrDefault(type), inInventory);
+        int planting    = Math.Min(_planting.GetValueOrDefault(type), inInventory - dropping);
+        return (inInventory - dropping - planting, dropping, planting);
+    }
+
+    /// <summary>
+    /// Returns whether <see cref="_inventory"/> already shows <paramref name="inventory"/>, <see cref="_dropping"/> and
+    /// <see cref="_planting"/>: the same item types, in the config's order, with the same counts.
+    /// </summary>
+    bool InventoryIsShown(Inventory inventory)
+    {
+        int shown = 0;
+        foreach (ItemInfo info in _itemOrder)
+        {
+            (int count, int dropping, int planting) = Shown(inventory, info.Id);
+            if (count == 0 && dropping == 0 && planting == 0)
+                continue;
+            if (shown >= _inventory.Count)
+                return false;
+            InventoryItem item = _inventory[shown++];
+            if (item.ItemId != info.Id.Value || item.Count != count || item.Dropping != dropping || item.Planting != planting)
+                return false;
+        }
+        return shown == _inventory.Count;
+    }
+
+    /// <summary>
+    /// Brings the ground stacks up to date with the world, as they are at the drawing time <paramref name="at"/>.
+    /// An expired stack counts as gone even before the server removes it.
+    /// So the stacks are worked out again when the next one expires (<see cref="_groundItemsChangeAt"/>), as well as on each model
+    /// update.
+    /// Whether the player may pick up each stack follows the world's rule for them.
+    /// The list is rebuilt only when it would differ from the one shown, and the stacks that haven't changed keep their entries.
+    /// </summary>
+    void UpdateGroundItems(WorldModel world, EntityId localId, MetaTime at)
+    {
+        _groundItemsChangeAt = null;
+        foreach (GroundItem stack in world.GroundItems.Values)
+        {
+            if (GroundItemRules.ExpiresAt(world, stack) is MetaTime expiresAt && expiresAt > at && (_groundItemsChangeAt == null || expiresAt < _groundItemsChangeAt.Value))
+                _groundItemsChangeAt = expiresAt;
+        }
+        if (GroundItemsAreShown(world, localId, at))
+            return;
+
+        List<HudGroundItem>            items = new List<HudGroundItem>(world.GroundItems.Count);
+        List<int>                      keys  = new List<int>(world.GroundItems.Count);
+        Dictionary<int, HudGroundItem> byKey = new Dictionary<int, HudGroundItem>(world.GroundItems.Count);
+        foreach (GroundItem stack in world.GroundItems.Values)
+        {
+            if (GroundItemRules.HasExpired(world, stack, at))
+                continue;
+            bool isAllowedToPickUp = GroundItemRules.IsAllowedToPickUp(world, localId, stack);
+            if (!_groundItemsByKey.TryGetValue(stack.Id, out HudGroundItem? item) || !Shows(item, stack, isAllowedToPickUp, world))
+            {
+                ItemInfo? info = world.SharedConfig.Items.GetValueOrDefault(stack.Type);
+                item = new HudGroundItem(
+                    Id:                 stack.Id.ToString(CultureInfo.InvariantCulture),
+                    Tile:               stack.Tile,
+                    Name:               NameOf(info, stack),
+                    Icon:               IconOf(info),
+                    Count:              stack.Count,
+                    IsAllowedToPickUp:  isAllowedToPickUp,
+                    CannotPickUpReason: isAllowedToPickUp ? null : CannotPickUpReason(world, stack));
+            }
+            items.Add(item);
+            keys.Add(stack.Id);
+            byKey[stack.Id] = item;
+        }
+        _groundItems      = items;
+        _groundItemKeys   = keys;
+        _groundItemsByKey = byKey;
+    }
+
+    /// <summary>
+    /// Returns whether <see cref="_groundItems"/> already shows the world's stacks that haven't expired at <paramref name="at"/>.
+    /// </summary>
+    bool GroundItemsAreShown(WorldModel world, EntityId localId, MetaTime at)
+    {
+        int shown = 0;
+        foreach (GroundItem stack in world.GroundItems.Values)
+        {
+            if (GroundItemRules.HasExpired(world, stack, at))
+                continue;
+            if (shown >= _groundItems.Count || _groundItemKeys[shown] != stack.Id
+                || !Shows(_groundItems[shown], stack, GroundItemRules.IsAllowedToPickUp(world, localId, stack), world))
+                return false;
+            shown++;
+        }
+        return shown == _groundItems.Count;
+    }
+
+    /// <summary>
+    /// Returns whether <paramref name="item"/> shows <paramref name="stack"/> as it is: its tile, its count, its item type's
+    /// name and icon in the world's config, whether the player may pick it up, and if not, why not.
+    /// </summary>
+    static bool Shows(HudGroundItem item, GroundItem stack, bool isAllowedToPickUp, WorldModel world)
+    {
+        if (item.Tile != stack.Tile || item.Count != stack.Count || item.IsAllowedToPickUp != isAllowedToPickUp)
+            return false;
+        ItemInfo? info = world.SharedConfig.Items.GetValueOrDefault(stack.Type);
+        return item.Name == NameOf(info, stack)
+            && item.Icon == IconOf(info)
+            && item.CannotPickUpReason == (isAllowedToPickUp ? null : CannotPickUpReason(world, stack));
+    }
+
+    static string NameOf(ItemInfo? info, GroundItem stack) => info?.DisplayName ?? stack.Type.Value;
+
+    static ItemIconRef IconOf(ItemInfo? info) => ItemIconRef.Of(info);
+
+    /// <summary>
+    /// Returns why the player may not pick up <paramref name="stack"/>: it lies on an allotment that someone else owns, and
+    /// the player didn't drop it (<see cref="GroundItemRules.IsAllowedToPickUp"/>).
+    /// </summary>
+    static string CannotPickUpReason(WorldModel world, GroundItem stack)
+    {
+        AllotmentId? allotment = world.Layout.TryGetAllotmentAt(stack.Tile);
+        string?      owner     = allotment != null ? world.AllotmentOwners.GetValueOrDefault(allotment)?.OwnerName : null;
+        return string.IsNullOrEmpty(owner) ? "This is on someone else's allotment" : $"This is on {owner}'s allotment";
+    }
+
+    /// <summary>
+    /// Brings the ground items that the map draws up to date.
+    /// They are worked out again only when the ground items, the player's tile, or the tile the character stands still on change.
+    /// </summary>
+    void UpdateMapItems()
+    {
+        if (ReferenceEquals(_mapItemsFrom.Items, _groundItems) && _mapItemsFrom.Tile == _localTile && _mapItemsFrom.Standing == _standingTile)
+            return;
+        _mapItemsFrom = (_groundItems, _localTile, _standingTile);
+        _mapItems     = GroundItemReach.ToMap(_groundItems, _localTile, _standingTile);
+    }
+
+    /// <summary>A tap on a ground item picks it up if it is in reach, and otherwise counts as a tap on its tile.</summary>
+    async Task OnGroundItemTapped(MapGroundItemTap tap)
+    {
+        if (_hud == null || !await _hud.HandleGroundItemTapAsync(tap.Id))
+            OnTileTapped(tap.Tile);
+    }
+
+    /// <summary>
+    /// Drops what the HUD asked for, from the inventory in custody, in this world.
+    /// Its items show as dropping until the world runs the drop (<see cref="OnDropped"/>) or refuses it
+    /// (<see cref="OnDropRefused"/>).
+    /// If the inventory as shown can't cover the drop, a note says why at once.
+    /// </summary>
+    Task OnDrop(ItemDrop drop)
+    {
+        WorldModel? world = World;
+        if (world == null)
+            return Task.CompletedTask;
+        ItemTypeId type = ItemTypeId.FromString(drop.ItemId);
+        if (drop.Count < 1 || _inventory.FirstOrDefault(item => item.ItemId == drop.ItemId)?.Count < drop.Count)
+            _notes.Show(MapNoteSource.Items, DropRefusedNote(ActionResults.NotEnoughItems));
+        else
+        {
+            _pendingDrops.Add((type, drop.Count));
+            MetaplayService.EnqueueWorldAction(new WorldDropItems(type, drop.Count));
+            Refresh();
+        }
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Called when one of the player's drops has run: its items are out of the inventory now, so they no longer show as dropping.
+    /// </summary>
+    void OnDropped(GroundItem stack) => ForgetPendingDrop(stack.Type, stack.Count);
+
+    /// <summary>Called when the world refused one of the player's drops: its items stay in the inventory, and a note says why.</summary>
+    void OnDropRefused(ItemTypeId type, int count, MetaActionResult result)
+    {
+        ForgetPendingDrop(type, count);
+        InvokeAsync(() => _notes.Show(MapNoteSource.Items, DropRefusedNote(result)));
+    }
+
+    /// <summary>
+    /// Forgets the oldest pending drop of <paramref name="count"/> items of <paramref name="type"/>, or if there is none, the
+    /// oldest pending drop of that type.
+    /// The world runs a client's actions in the order they were sent, so the oldest pending drop is the one that was answered.
+    /// This runs while the action runs, on the browser client's only thread, so the inventory and the pending drops change together.
+    /// </summary>
+    void ForgetPendingDrop(ItemTypeId type, int count)
+    {
+        int index = _pendingDrops.FindIndex(drop => drop.Type == type && drop.Count == count);
+        if (index < 0)
+            index = _pendingDrops.FindIndex(drop => drop.Type == type);
+        if (index >= 0)
+            _pendingDrops.RemoveAt(index);
+    }
+
+    Task OnPickUp(string groundItemId)
+    {
+        if (int.TryParse(groundItemId, NumberStyles.None, CultureInfo.InvariantCulture, out int id))
+            MetaplayService.EnqueueWorldAction(new WorldPickUpItem(id));
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Returns the note for a drop refused by the inventory as shown or by the world. Nothing has left the inventory.</summary>
+    static string DropRefusedNote(MetaActionResult result) =>
+        result == ActionResults.NotEnoughItems      ? "You don't have that many"
+        : result == ActionResults.NoRoomOnGround    ? "There's no room on the ground, so it stays in your inventory"
+        : "The drop didn't go through, so it stays in your inventory";
+
+    /// <summary>Returns the note for a pick-up of the stack <paramref name="groundItemId"/> that the world refused.</summary>
+    string PickUpRefusedNote(int groundItemId, MetaActionResult result)
+    {
+        if (result == ActionResults.GroundItemNotFound)
+            return "Someone else picked that up first";
+        if (result == ActionResults.GroundItemOutOfReach)
+            return "That's out of reach";
+        if (result == ActionResults.GroundItemNotYours)
+            return _groundItemsByKey.TryGetValue(groundItemId, out HudGroundItem? item) && item.CannotPickUpReason != null
+                ? item.CannotPickUpReason
+                : "You can't pick that up";
+        if (result == ActionResults.InventoryFull)
+            return "Your inventory can't hold that many";
+        return "You couldn't pick that up";
+    }
+
+    void OnPickUpRefused(int groundItemId, MetaActionResult result) => InvokeAsync(() =>
+    {
+        _hud?.PickUpRefused(groundItemId.ToString(CultureInfo.InvariantCulture), PickUpRefusedNote(groundItemId, result));
+    });
+
+    /// <summary>
+    /// Buys the allotment in front of the player.
+    /// The allotment shows as buying until the world runs the purchase (<see cref="OnAllotmentBought"/>) or refuses it
+    /// (<see cref="OnBuyRefused"/>).
+    /// If the player's own copy of the world refuses the purchase, a note says why at once.
+    /// </summary>
+    Task OnBuyAllotment(string label)
+    {
+        WorldModel? world = World;
+        if (world == null)
+            return Task.CompletedTask;
+        AllotmentId allotment = AllotmentId.FromString(label);
+        string?     reason    = CannotBuyReason(AllotmentRules.WhyNotBuy(world, MetaplayService.PlayerId ?? EntityId.None, allotment, MetaplayService.WorldClient.DrawingTime), world.SharedConfig);
+        if (reason != null)
+            _notes.Show(MapNoteSource.Items, reason);
+        else
+        {
+            _pendingAllotment = (allotment, false);
+            MetaplayService.EnqueueWorldAction(new WorldBuyAllotment(allotment));
+        }
+        return Task.CompletedTask;
+    }
+
+    void OnAllotmentBought(AllotmentId allotment) => InvokeAsync(() =>
+    {
+        if (_pendingAllotment?.Allotment == allotment)
+            _pendingAllotment = null;
+        _notes.Show(MapNoteSource.Items, $"Allotment {allotment} is yours!", isGood: true);
+    });
+
+    void OnBuyRefused(AllotmentId allotment, MetaActionResult result) => InvokeAsync(() =>
+    {
+        if (_pendingAllotment?.Allotment == allotment)
+            _pendingAllotment = null;
+        _notes.Show(MapNoteSource.Items,
+            result == ActionResults.AllotmentTaken        ? "Someone else bought it first."
+            : result == ActionResults.AllotmentOutOfReach ? "You moved away before the purchase went through."
+            : World is WorldModel world                   ? CannotBuyReason(result, world.SharedConfig) ?? "The purchase didn't go through."
+            : "The purchase didn't go through.");
+    });
+
+    /// <summary>
+    /// Called when a trade's prompt or sheet appears. The other sheets over the map close, so that the trade is in view.
+    /// </summary>
+    void OnTradeOpened()
+    {
+        _hud?.CloseInventory();
+        _allotmentPanel?.Close();
+        _chat?.Close();
+        _merchant?.Close();
+        _wardrobe?.Close();
+    }
+
+    /// <summary>
+    /// Sells the player's allotment in front of them.
+    /// The allotment shows as selling until the world runs the sale or refuses it.
+    /// </summary>
+    Task OnSellAllotment(string label)
+    {
+        AllotmentId allotment = AllotmentId.FromString(label);
+        _pendingAllotment = (allotment, true);
+        MetaplayService.EnqueueWorldAction(new WorldSellAllotment(allotment));
+        return Task.CompletedTask;
+    }
+
+    void OnAllotmentSold(AllotmentId allotment, int coins) => InvokeAsync(() =>
+    {
+        if (_pendingAllotment?.Allotment == allotment)
+            _pendingAllotment = null;
+        _notes.Show(MapNoteSource.Items, $"You sold Allotment {allotment} for {ItemCounts.CoinsLabel(coins)}", isGood: true);
+    });
+
+    void OnSaleRefused(AllotmentId allotment, MetaActionResult result) => InvokeAsync(() =>
+    {
+        if (_pendingAllotment?.Allotment == allotment)
+            _pendingAllotment = null;
+        _notes.Show(MapNoteSource.Items,
+            result == ActionResults.NotYourAllotment    ? "That allotment isn't yours to sell"
+            : "You couldn't sell that allotment");
+    });
+
+    MapCharacter ToMapCharacter(CharacterOnMap c, MapOutfit? outfit)
+    {
+        if (!_idStrings.TryGetValue(c.PlayerId, out string? id))
+        {
+            id = c.PlayerId.ToString();
+            _idStrings[c.PlayerId] = id;
+        }
+        return new MapCharacter(
+            Id:       id,
+            Name:     c.Name,
+            X:        c.X,
+            Y:        c.Y,
+            Facing:   c.Facing switch
+            {
+                Facing.West  => MapFacing.West,
+                Facing.East  => MapFacing.East,
+                Facing.North => MapFacing.North,
+                _            => MapFacing.South,
+            },
+            IsLocal:  c.IsLocal,
+            IsAway:   c.IsAway,
+            IsMoving: c.IsMoving,
+            Outfit:   outfit);
+    }
+
+    /// <summary>
+    /// Walks the player's character to <paramref name="tile"/>, and puts the destination marker there.
+    /// A tap on the merchant walks to the tile beside it that is nearest the tapped tile
+    /// (<see cref="MapLayoutInfo.TryGetTileBesideMerchant"/>), from where the player can deal with the merchant.
+    /// </summary>
+    void OnTileTapped(IntVector2 tile)
+    {
+        // With no walkable tile beside the merchant, the move goes to the tapped tile, which the server refuses.
+        MapLayoutInfo layout = World.Layout;
+        if (layout.IsMerchantTile(tile) && layout.TryGetTileBesideMerchant(tile) is IntVector2 beside)
+            tile = beside;
+
+        _destinationMarker.Tap(tile);
+        MetaplayService.EnqueueWorldAction(new WorldMoveCharacter(tile));
+        // A new tap takes down the note about the last refused move.
+        _notes.TakeDown(MapNoteSource.Move);
+        _drawnFrom = NotDrawn;
+        Refresh();
+    }
+
+    void OnMoveRefused(IntVector2 destination, MetaActionResult result) => InvokeAsync(() =>
+    {
+        if (_destinationMarker.OnMoveRefused(destination))
+        {
+            _notes.Show(MapNoteSource.Move, "Can't go there");
+            _drawnFrom = NotDrawn;
+            StateHasChanged();
+        }
+    });
+
+    public void Dispose()
+    {
+        MetaplayService.OnStateChanged -= OnStateChanged;
+        MetaplayService.WorldClient.MoveRefused -= OnMoveRefused;
+        MetaplayService.WorldClient.PickUpRefused -= OnPickUpRefused;
+        MetaplayService.WorldClient.AllotmentBought -= OnAllotmentBought;
+        MetaplayService.WorldClient.BuyRefused -= OnBuyRefused;
+        MetaplayService.WorldClient.AllotmentSold -= OnAllotmentSold;
+        MetaplayService.WorldClient.SaleRefused -= OnSaleRefused;
+        MetaplayService.WorldClient.Planted -= OnPlanted;
+        MetaplayService.WorldClient.PlantRefused -= OnPlantRefused;
+        MetaplayService.WorldClient.Harvested -= OnHarvested;
+        MetaplayService.WorldClient.HarvestRefused -= OnHarvestRefused;
+        MetaplayService.WorldClient.Dug -= OnDug;
+        MetaplayService.WorldClient.DigRefused -= OnDigRefused;
+        MetaplayService.WorldClient.Dropped -= OnDropped;
+        MetaplayService.WorldClient.DropRefused -= OnDropRefused;
+    }
+}

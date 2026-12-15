@@ -971,7 +971,7 @@ else if (Match == null)
     /// </summary>
     private MetaDuration ReadDurationFromQuery(string key, MetaDuration shipped)
     {
-        int? milliseconds = TestQuerySettings.TryGetInt(TestQuerySettings.StartQuery, key);
+        int? milliseconds = StartPage.Query.GetNonNegativeInt(key);
         return milliseconds.HasValue ? MetaDuration.FromMilliseconds(milliseconds.Value) : shipped;
     }
 

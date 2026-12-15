@@ -3,18 +3,18 @@
 
 <head>
     <meta charset="utf-8" />
-    <!-- Full-screen, app-like behavior: lock zoom and cover notches/safe areas. -->
+    <!-- No zoom, and the page extends under a phone's notch and home indicator (viewport-fit=cover). -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#02060a" />
-    <!-- Minimal browser chrome when launched from the home screen. -->
+    <!-- No browser chrome when the game is launched from a phone's home screen. -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Megaton" />
+    <meta name="theme-color" content="#02060a" />
     <!-- PWA manifest: makes the client installable as a standalone (chrome-free) app. -->
     <link rel="manifest" href="/manifest.webmanifest" />
-    <!-- Home-screen icon on iOS. Absolute paths, so they resolve to the site root from any route. -->
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <!-- The iOS home-screen icon. An absolute path, because a relative one resolves against the current route. -->
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <base href="/" />
     <!-- Starts the fetch of the endpoints file, which the SDK waits for before .NET starts. The empty one in wwwroot/
          connects a local page to the local game server, and 'metaplay deploy webclient' replaces it. -->
@@ -37,10 +37,13 @@
     <title>Megaton</title>
 </head>
 
-<body style="background: var(--bg-primary, #02060a);">
+<body>
+    <!-- The startup screen, with StartupSplash's parts, so the screen does not change when the client takes over. -->
     <div id="app">
-        <div style="position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--text-secondary, #a1a1aa); font-family: system-ui, sans-serif;">
-            Loading…
+        <div class="mp-startup mp-startup--delayed" role="status">
+            <div class="mp-spinner" aria-hidden="true"></div>
+            <p class="mp-startup__text">Loading…</p>
+            <div class="mp-startup__bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"></div>
         </div>
     </div>
 
@@ -58,7 +61,10 @@
     <!-- Suppress the browser's context menu, from a right-click or a long-press (CSS can't block this). -->
     <script>
         window.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+        // Safari ignores user-scalable=no, so its pinch zoom is turned off here.
+        document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
     </script>
+    <script src="_content/WebClientBase/js/startup-progress.js"></script>
     <script src="_framework/blazor.webassembly.js"></script>
 </body>
 

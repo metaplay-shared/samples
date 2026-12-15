@@ -1,219 +1,245 @@
-using NUnit.Framework;
 using System.Diagnostics;
-using System.Globalization;
-using System.IO;
-using System.Net.Http;
+using System.Net;
 using System.Net.Sockets;
-using System.Threading;
 
 namespace WebClient.Tests;
 
 /// <summary>
-/// A game server the test suite owns, so a test can restart it or pace it differently.
-/// <para>
-/// <see cref="MatchAbandonTests"/> kills a match by restarting the server it is on: that is the real event
-/// rather than an approximation of it — a rolling deploy — and it is why the harness is kept rather than
-/// replaced by a dev-only "terminate match" endpoint that would be product surface existing for one test. The
-/// other suites that own one need an option nobody else may have — a timing, or no session linger — which is
-/// what <see cref="StartAsync"/>'s option overrides are for.
-/// </para>
-/// <para>
-/// The web client dev server stays up throughout: restarting it would cost a cold WebAssembly boot and would
-/// invalidate <c>AGENTS.md</c>'s "restart the web client after rebuilding it" gotcha in the other direction.
-/// </para>
-/// <para>
-/// A fixture that owns the process cannot share the ports with another game server, so it runs after the harness
-/// (<c>run_e2e.py</c>) has stopped the shared one. It binds the same ports the shared server had, which
-/// the harness passes in <c>E2E_SERVER_PORT_ARGS</c>, so the web client the harness keeps running reaches
-/// it. Run by hand without the harness, it binds the stock ports.
-/// </para>
+/// A game server that one test fixture starts and controls, for a test that restarts or stops the server, or that
+/// needs runtime options no other fixture may have. It listens on free ports, so it runs next to the shared server.
+/// While it runs, it is <see cref="Current"/>, and <see cref="E2EStack"/> points pages at it, so the fixture that starts
+/// it must be <c>[NonParallelizable]</c>. Under the harness, it gets the shared server's arguments and environment
+/// (<c>E2E_SERVER_ARGS</c>, <c>E2E_SERVER_ENV</c>). Its database starts empty and survives restarts.
 /// </summary>
 public sealed class GameServerProcess : IAsyncDisposable
 {
-    /// <summary>
-    /// The listener arguments, one per line: from the harness, or the stock ports' readiness endpoint. The SDK's
-    /// readiness endpoint answers 503 until the node is ready. It lives on the <em>system</em> HTTP server rather
-    /// than the admin API, and that server is off outside cloud environments, so it is turned on explicitly.
-    /// </summary>
-    static readonly string[] PortArgs =
-        (Environment.GetEnvironmentVariable("E2E_SERVER_PORT_ARGS") is { Length: > 0 } harnessArgs
-            ? harnessArgs
-            : "--Environment:EnableSystemHttpServer=true\n--Environment:SystemHttpPort=8899")
-        .Split('\n', StringSplitOptions.RemoveEmptyEntries);
+    /// <summary>The server that a running fixture started, or null when none runs.</summary>
+    public static GameServerProcess? Current { get; private set; }
+
+    /// <summary>The arguments the harness started the shared server with.</summary>
+    static readonly string[] ServerArgs = SettingLines("E2E_SERVER_ARGS");
+
+    /// <summary>The environment variables the harness started the shared server with, as <c>NAME=value</c> lines.</summary>
+    static readonly string[] ServerEnvironment = SettingLines("E2E_SERVER_ENV");
+
+    static readonly string OutputDir = E2EStack.Setting("E2E_OUTPUT_DIR") ?? Path.Combine(Path.GetTempPath(), "e2e-owned-server");
+
+    static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+
+    /// <summary>The port the web client connects to.</summary>
+    public string WebSocketPort { get; }
+
+    /// <summary>The port of the server's asset CDN, which serves the game config.</summary>
+    public string CdnPort { get; }
+
+    /// <summary>The port of the server's TCP listener for clients, which engine clients connect to.</summary>
+    public string ClientTcpPort { get; }
+
+    /// <summary>The query that points a client at this server.</summary>
+    public string EndpointQuery => $"wsPort={WebSocketPort}&cdnPort={CdnPort}";
+
+    /// <summary>The file that the server's output goes to. A failed start's exception names it.</summary>
+    readonly string _logPath;
+
+    /// <summary>The system HTTP server, for <c>/isReady</c> and <c>/gracefulShutdown</c>.</summary>
+    readonly string _systemUrl;
 
     /// <summary>
-    /// The SDK's console shortcuts, off. A local server polls its standard input for a key between two turns
-    /// of its main loop, and the poll blocks when that input is redirected, as a test runner's is. A blocked
-    /// loop never sees the stop a SIGTERM requests, so a graceful restart would wait out the whole drain.
+    /// Every argument after <c>dotnet run --</c>: the listeners, the database, the harness's arguments and the options
+    /// that <see cref="StartAsync"/> took, in that order, so the options win.
     /// </summary>
-    const string KeyboardInputOff = "--Environment:EnableKeyboardInput=false";
+    readonly string[] _args;
 
-    /// <summary> The system HTTP server, whose <c>/isReady</c> is polled. </summary>
-    static readonly string SystemUrl =
-        Environment.GetEnvironmentVariable("E2E_SERVER_SYSTEM_URL") is { Length: > 0 } url ? url.TrimEnd('/') : "http://127.0.0.1:8899";
-
-    /// <summary>
-    /// Every options file this server reads, in order, ending with the suites' pacing profile — beats and bot
-    /// think delays at zero. <c>METAPLAY_OPTIONS</c> replaces the SDK's built-in list rather than appending to
-    /// it, which is why the two built-in files are restated here; <c>AGENTS.md</c> says why that trade is the
-    /// right way round. Paths are relative to the server's working directory, which
-    /// <c>dotnet run --project</c> sets to the project directory.
-    /// <para>
-    /// Set here as well as in <c>e2e.toml</c> because this suite owns its own server process and is run on
-    /// its own as often as it is run through the script. The readiness endpoint stays on the command line
-    /// above: it is this suite's alone, and a file that turned it on for every server would collide with the
-    /// one the script starts.
-    /// </para>
-    /// </summary>
-    const string OptionsPaths = "Config/Options.base.yaml;Config/Options.local.yaml;Config/Options.e2e.yaml";
-
-    /// <summary>
-    /// A listener of the server's whose port closing is how "the old one is gone" is known: the WebSocket listener
-    /// the web client connects to, or the stock TCP client port without the harness.
-    /// </summary>
-    static readonly int GameClientPort =
-        int.TryParse(Environment.GetEnvironmentVariable("E2E_WS_PORT"), out int webSocketPort) ? webSocketPort : 9339;
-
-    static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
-
-    /// <summary>
-    /// Where the server's own output goes, so a failed start says why: the harness's output directory, or the
-    /// temporary directory without the harness.
-    /// </summary>
-    public static string LogPath => Path.Combine(
-        Environment.GetEnvironmentVariable("E2E_OUTPUT_DIR") is { Length: > 0 } outputDir ? outputDir : Path.GetTempPath(),
-        "stickypaws-owned-server.log");
+    /// <summary>The writer for the log file, shared by every start of this server.</summary>
+    readonly StreamWriter _log;
 
     Process? _process;
 
-    /// <summary> This server's own option overrides, so a restart comes back on the same pacing. </summary>
-    readonly string[] _overrides;
-
-    GameServerProcess(Process process, string[] overrides)
+    GameServerProcess(string[] options)
     {
-        _process   = process;
-        _overrides = overrides;
+        // Each listener gets a different port, as the harness's allocate_ports gives them: the system can hand out a
+        // port again once its probe socket is closed.
+        HashSet<int> taken = new HashSet<int>();
+        int FreePort(ProtocolType protocol = ProtocolType.Tcp)
+        {
+            int port;
+            do port = FindFreePort(protocol); while (!taken.Add(port));
+            return port;
+        }
+
+        int webSocketPort = FreePort();
+        int cdnPort       = FreePort();
+        int clientTcpPort = FreePort();
+        int systemPort    = FreePort();
+        WebSocketPort = webSocketPort.ToString();
+        CdnPort       = cdnPort.ToString();
+        ClientTcpPort = clientTcpPort.ToString();
+        _systemUrl    = $"http://127.0.0.1:{systemPort}";
+
+        string name        = $"owned-server-{webSocketPort}";
+        string databaseDir = Path.Combine(OutputDir, name + "-db");
+        _logPath           = Path.Combine(OutputDir, name + ".log");
+
+        if (Directory.Exists(databaseDir))
+            Directory.Delete(databaseDir, recursive: true);
+        Directory.CreateDirectory(databaseDir);
+
+        // The same listeners as the harness's shared server (run_e2e.py, server_port_args).
+        string[] listeners =
+        {
+            $"--WebSockets:ListenPorts:0={webSocketPort}",
+            $"--System:ClientPorts:0={clientTcpPort}",
+            $"--CdnEmulator:ListenPort={cdnPort}",
+            $"--AdminApi:ListenPort={FreePort()}",
+            $"--PublicWebApi:ListenPort={FreePort()}",
+            $"--Clustering:RemotingPort={FreePort()}",
+            $"--Environment:MetricPort={FreePort()}",
+            $"--DirectTransport:PublicUdpPort={FreePort(ProtocolType.Udp)}",
+            "--Environment:EnableSystemHttpServer=true",
+            $"--Environment:SystemHttpPort={systemPort}",
+            // A local server polls standard input for console shortcuts, and with redirected input the poll can block,
+            // after which the server never handles a shutdown request.
+            "--Environment:EnableKeyboardInput=false",
+        };
+        _args = listeners
+            .Append($"--Database:SqliteDirectory={databaseDir}")
+            .Concat(ServerArgs)
+            .Concat(options.Select(option => $"--{option}"))
+            .ToArray();
+
+        // The output is read into a file because a full, unread pipe would block the server's console writes.
+        _log = new StreamWriter(_logPath, append: false) { AutoFlush = true };
     }
+
+    bool IsRunning => _process != null && !_process.HasExited;
 
     /// <summary>
-    /// Start a server, on the suites' pacing profile and with the readiness endpoint on.
+    /// Start a server with an empty database, wait until it is ready, and make it <see cref="Current"/>.
     /// <para>
-    /// <paramref name="optionOverrides"/> are runtime-option assignments in the reader's own long form —
-    /// <c>Match:TurnDeadline=00:00:05</c>, without the leading dashes — appended after the port set and
-    /// therefore winning over every options file. They are here rather than in <c>Options.e2e.yaml</c>
-    /// because that file is read by every suite and two fixtures assert against its numbers: the turn
-    /// deadline there is five minutes <em>on purpose</em>, so a suite that needs a short one has to bring its
-    /// own server rather than shorten everybody's. A restart keeps the same overrides.
+    /// <paramref name="options"/> are runtime options for this server only, such as
+    /// <c>Session:SessionLingerDuration=00:00:00</c>, without the leading dashes. They come last on the command line,
+    /// so they win over the harness's arguments and over every options file. Every later start keeps them.
     /// </para>
     /// </summary>
-    public static async Task<GameServerProcess> StartAsync(params string[] optionOverrides)
+    public static async Task<GameServerProcess> StartAsync(params string[] options)
     {
-        string[] overrides = optionOverrides.Select(option => $"--{option}").ToArray();
+        if (Current != null)
+            throw new InvalidOperationException("A fixture's own game server is already running. A fixture that starts one must be [NonParallelizable].");
 
-        await WaitUntilPortClosedAsync(TimeSpan.FromSeconds(30));
-
-        Process process = Start(overrides);
-        await WaitUntilReadyAsync(TimeSpan.FromMinutes(2));
-
-        return new GameServerProcess(process, overrides);
+        // Another process can take a port between the probe and the server's bind, so a failed start is retried on fresh
+        // ports, as the harness retries its own bring-up.
+        for (int attempt = 1; ; attempt++)
+        {
+            GameServerProcess server = new GameServerProcess(options);
+            Current = server;
+            try
+            {
+                await server.StartAgainAsync();
+                return server;
+            }
+            catch (InvalidOperationException) when (attempt < 3)
+            {
+                await server.DisposeAsync();
+            }
+            catch
+            {
+                // The fixture gets no handle to dispose if the start fails.
+                await server.DisposeAsync();
+                throw;
+            }
+        }
     }
 
-    static Process Start(string[] overrides)
+    /// <summary>Stop the server gracefully and start it again on the same database, as a deploy does.</summary>
+    public async Task RestartAsync()
     {
-        // --no-build, with the build done by the suite's own build step, so a restart is seconds rather than a
-        // rebuild. The overrides come after the port set, so they win over it and over every options file.
+        await StopAsync();
+        await StartAgainAsync();
+    }
+
+    /// <summary>Start the stopped server again on the same ports and database, and wait until it is ready.</summary>
+    public async Task StartAgainAsync()
+    {
+        if (IsRunning)
+            return;
+
+        // --no-build, because the harness or the developer built the server. --no-launch-profile, so that a profile in
+        // launchSettings.json cannot override the ports. The working directory is the test assembly's output
+        // directory, WebClient.Tests/bin/Debug/net10.0, four levels below the sample's root.
         ProcessStartInfo info = new ProcessStartInfo("dotnet")
         {
             UseShellExecute        = false,
+            RedirectStandardInput  = true,
             RedirectStandardOutput = true,
             RedirectStandardError  = true,
         };
-        foreach (string arg in new[] { "run", "--no-build", "--project", "../../../../Backend/Server", "--" }.Concat(PortArgs).Append(KeyboardInputOff).Concat(overrides))
+        foreach (string arg in new[] { "run", "--no-build", "--no-launch-profile", "--project", "../../../../Backend/Server", "--" }.Concat(_args))
             info.ArgumentList.Add(arg);
 
-        info.Environment["METAPLAY_OPTIONS"] = OptionsPaths;
+        foreach (string line in ServerEnvironment)
+        {
+            int equals = line.IndexOf('=');
+            if (equals > 0)
+                info.Environment[line.Substring(0, equals)] = line.Substring(equals + 1);
+        }
 
-        Process process = Process.Start(info) ?? throw new InvalidOperationException("Could not start the game server");
+        _process?.Dispose();
+        _process = Process.Start(info) ?? throw new InvalidOperationException("Could not start the game server");
+        _process.OutputDataReceived += (_, line) => { if (line.Data != null) lock (_log) _log.WriteLine(line.Data); };
+        _process.ErrorDataReceived  += (_, line) => { if (line.Data != null) lock (_log) _log.WriteLine(line.Data); };
+        _process.BeginOutputReadLine();
+        _process.BeginErrorReadLine();
 
-        // Written to a file rather than dropped: a full pipe buffer would block the server's own console
-        // writes, and a server that failed to start is otherwise a timeout with no reason attached.
-        StreamWriter log = new StreamWriter(LogPath, append: true) { AutoFlush = true };
-        process.OutputDataReceived += (_, args) => { if (args.Data != null) log.WriteLine(args.Data); };
-        process.ErrorDataReceived  += (_, args) => { if (args.Data != null) log.WriteLine(args.Data); };
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
-
-        return process;
-    }
-
-    /// <summary>
-    /// Stop gracefully and start again — a rolling deploy. The server is asked to shut down and given time to
-    /// drain rather than being killed, because that is the shape of the event the abandon path is about: the
-    /// tables on this node end, and the accounts pointing at them find out on their next session.
-    /// </summary>
-    public async Task RestartAsync()
-    {
-        await StopGracefullyAsync();
-        _process = Start(_overrides);
         await WaitUntilReadyAsync(TimeSpan.FromMinutes(2));
     }
 
     /// <summary>
-    /// A real SIGTERM.
-    /// <para>
-    /// .NET's <c>Process.Kill</c> sends <b>SIGKILL</b> on Unix in both of its overloads — there is no SIGTERM
-    /// anywhere in that API, whatever <c>entireProcessTree: false</c> suggests. Posting the signal with
-    /// <c>kill</c> is what actually asks, and asking is the difference between a drain and a node loss.
-    /// </para>
+    /// Stop the server gracefully, as a deploy does, so that it saves its state. The request goes to
+    /// <c>/gracefulShutdown</c> on the system HTTP server, which works on every platform. A server that has not exited
+    /// within 60 s is killed.
     /// </summary>
-    async Task StopGracefullyAsync()
+    public async Task StopAsync()
     {
-        if (_process == null || _process.HasExited)
+        if (!IsRunning)
             return;
 
-        using (Process signal = Process.Start(new ProcessStartInfo("/bin/kill", $"-TERM {_process.Id}") { UseShellExecute = false })!)
-            await signal.WaitForExitAsync();
+        // A failed or timed-out request is only logged, because the wait below kills a server that does not exit.
+        try
+        {
+            using HttpResponseMessage response = await Http.PostAsync($"{_systemUrl}/gracefulShutdown", content: null);
+            response.EnsureSuccessStatusCode();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            TestContext.Out.WriteLine($"The shutdown request failed ({ex.Message}). Waiting for the game server to exit before killing it.");
+        }
 
-        // Long enough for the shutdown to drain, and then SIGKILL rather than hanging the suite: a server that
-        // will not drain is a finding, but it must not be a fixture that never finishes.
-        using (CancellationTokenSource drain = new CancellationTokenSource(TimeSpan.FromSeconds(45)))
+        using (CancellationTokenSource drain = new CancellationTokenSource(TimeSpan.FromSeconds(60)))
         {
             try
             {
-                await _process.WaitForExitAsync(drain.Token);
+                await _process!.WaitForExitAsync(drain.Token);
             }
             catch (OperationCanceledException)
             {
-                TestContext.Out.WriteLine("the server did not exit on SIGTERM within 45 s; killing it");
-                _process.Kill(entireProcessTree: true);
+                TestContext.Out.WriteLine("The game server did not exit within 60 s of a graceful shutdown. Killing it.");
+                _process!.Kill(entireProcessTree: true);
                 await _process.WaitForExitAsync();
             }
         }
-
-        await WaitUntilPortClosedAsync(TimeSpan.FromSeconds(60));
     }
 
-    /// <summary> SIGKILL. Nothing runs on the way out, which is the point. </summary>
-    async Task KillAsync()
-    {
-        if (_process == null || _process.HasExited)
-            return;
-
-        _process.Kill(entireProcessTree: true);
-        await _process.WaitForExitAsync();
-
-        await WaitUntilPortClosedAsync(TimeSpan.FromSeconds(60));
-    }
-
-    /// <summary> Readiness is polled, never slept. </summary>
-    static async Task WaitUntilReadyAsync(TimeSpan timeout)
+    async Task WaitUntilReadyAsync(TimeSpan timeout)
     {
         DateTime deadline = DateTime.UtcNow + timeout;
         while (DateTime.UtcNow < deadline)
         {
+            if (!IsRunning)
+                throw new InvalidOperationException($"The game server exited while starting. Its output is in {_logPath}");
+
             try
             {
-                HttpResponseMessage response = await Http.GetAsync($"{SystemUrl}/isReady");
+                using HttpResponseMessage response = await Http.GetAsync($"{_systemUrl}/isReady");
                 if (response.IsSuccessStatusCode)
                     return;
             }
@@ -222,46 +248,42 @@ public sealed class GameServerProcess : IAsyncDisposable
                 // Not listening yet.
             }
 
-            await Task.Delay(500);
+            await Task.Delay(100);
         }
 
-        throw new TimeoutException($"The game server did not report ready within {timeout}. Its output is in {LogPath}");
+        throw new TimeoutException($"The game server did not report ready within {timeout}. Its output is in {_logPath}");
     }
 
-    static async Task WaitUntilPortClosedAsync(TimeSpan timeout)
+    /// <summary>
+    /// A port that is free on every interface, as the harness picks them: the CDN emulator listens on all interfaces,
+    /// so a port that is free only on the loopback interface is not usable.
+    /// </summary>
+    static int FindFreePort(ProtocolType protocol)
     {
-        DateTime deadline = DateTime.UtcNow + timeout;
-        while (DateTime.UtcNow < deadline)
-        {
-            if (!await IsPortOpenAsync(GameClientPort))
-                return;
-
-            await Task.Delay(250);
-        }
-
-        throw new TimeoutException($"Port {GameClientPort} was still open after {timeout}; another game server is running");
+        SocketType socketType = protocol == ProtocolType.Udp ? SocketType.Dgram : SocketType.Stream;
+        using Socket socket = new Socket(AddressFamily.InterNetwork, socketType, protocol);
+        socket.Bind(new IPEndPoint(IPAddress.Any, 0));
+        return ((IPEndPoint)socket.LocalEndPoint!).Port;
     }
 
-    static async Task<bool> IsPortOpenAsync(int port)
-    {
-        try
-        {
-            using TcpClient client = new TcpClient();
-            await client.ConnectAsync("127.0.0.1", port).WaitAsync(TimeSpan.FromSeconds(1));
-            return true;
-        }
-        catch (Exception)
-        {
-            return false;
-        }
-    }
+    /// <summary>The lines of a harness setting that holds one value per line, or none when it is unset.</summary>
+    static string[] SettingLines(string name) =>
+        E2EStack.Setting(name)?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
 
+    /// <summary>Kill the server without a graceful stop, because the test is over and nothing reads its state.</summary>
     public async ValueTask DisposeAsync()
     {
-        // A kill, not a drain: the test is over, nothing is going to read what a graceful shutdown would
-        // persist, and waiting out a drain here would add it to every fixture's cost.
-        await KillAsync();
+        if (IsRunning)
+        {
+            _process!.Kill(entireProcessTree: true);
+            await _process.WaitForExitAsync();
+        }
+
         _process?.Dispose();
         _process = null;
+        lock (_log)
+            _log.Dispose();
+        if (Current == this)
+            Current = null;
     }
 }

@@ -1,0 +1,169 @@
+/* ---------------------------------------------------------------------------
+   The merchant (Components/Merchant/MerchantPanel.razor): the "Talk to the merchant" pill in the lane over the
+   bottom bar, and the merchant's sheet with its four tabs: Sell, Buy and Second-hand, which list items, and Handout, with the
+   handout and the marker on its tab while it can be claimed. The panel itself has no box: its pill takes its place in the
+   world's bottom slot as the other pills do, and an empty panel takes none.
+   --------------------------------------------------------------------------- */
+.world-bottom > .merchant-panel {
+    display: contents;
+}
+
+.merchant-panel > * {
+    pointer-events: auto;
+}
+
+/* Where the order's button will be, until a row is picked. */
+.merchant-pick {
+    text-align: center;
+}
+
+.merchant-action {
+    border-color: var(--accent-amber);
+}
+
+.merchant-action-icon {
+    font-size: 1.25rem;
+    line-height: 1;
+}
+
+/* The four tabs share one row: each takes an equal share of it, or as much as its name needs if that is more, and a name stays
+   on one line ("Second-hand" doesn't break at its hyphen). They fit across a 360 px phone. */
+.merchant-tabs {
+    display: flex;
+    gap: 0.2rem;
+    padding: 0.25rem;
+    border-radius: 0.85rem;
+    background: var(--bg-secondary);
+}
+
+.merchant-tab {
+    flex: 1 1 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    min-height: 2.5rem;
+    padding: 0 0.35rem;
+    border-radius: 0.65rem;
+    font-size: 0.9rem;
+    font-weight: 700;
+    white-space: nowrap;
+    color: var(--text-secondary);
+}
+
+/* The Handout tab's marker, after its name, while the handout can be claimed: the claim button's colour. The tab keeps the
+   marker's room while it is hidden, and as much again before its name, so that the name stays centred and no tab moves as the
+   marker comes and goes. */
+.merchant-tab.has-marker::before {
+    content: "";
+    flex: none;
+    width: 0.5rem;
+}
+
+.merchant-tab-marker {
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--accent-amber);
+}
+
+.merchant-tab-marker.is-hidden {
+    visibility: hidden;
+}
+
+.merchant-tab.is-selected {
+    background: var(--bg-card);
+    color: var(--text-primary);
+    box-shadow: 0 1px 3px rgba(40, 50, 20, 0.2);
+}
+
+.merchant-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+/* The group headings of the tabs that list items: one for each item category, with the category's name. */
+.merchant-group {
+    margin: 0.2rem 0 -0.25rem;
+    font-size: 1rem;
+    color: var(--text-secondary);
+}
+
+.merchant-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.merchant-row {
+    width: 100%;
+    display: grid;
+    grid-template-columns: auto 1fr auto auto;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 2.9rem;
+    padding: 0.35rem 0.75rem;
+    border-radius: 0.8rem;
+    border: 2px solid var(--border-color);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    text-align: left;
+}
+
+.merchant-row.is-selected {
+    border-color: var(--accent-green);
+    background: color-mix(in srgb, var(--accent-green) 10%, var(--bg-card));
+}
+
+.merchant-row-icon {
+    font-size: 1.5rem;
+}
+
+.merchant-row-name {
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.merchant-row-price {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.merchant-row-held {
+    min-width: 2rem;
+    text-align: right;
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--text-secondary);
+}
+
+.inventory-drop.merchant-confirm {
+    background: var(--accent-green);
+}
+
+/* The Handout tab's body: what the handout offers, or why it isn't offered. Its claim button is in the sheet's footer. */
+.merchant-handout {
+    padding: 0.65rem 0.75rem;
+    border-radius: 0.9rem;
+    border: 1px dashed var(--border-color);
+    color: var(--text-secondary);
+    font-size: 0.95rem;
+}
+
+.merchant-handout.is-offered {
+    border: 1.5px solid color-mix(in srgb, var(--accent-amber) 60%, transparent);
+    background: color-mix(in srgb, var(--accent-amber) 12%, var(--bg-card));
+    color: var(--text-primary);
+}
+
+.inventory-drop.merchant-claim {
+    background: var(--accent-amber);
+}

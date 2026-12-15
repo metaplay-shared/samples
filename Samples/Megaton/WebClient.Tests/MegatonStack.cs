@@ -24,10 +24,11 @@ internal static class MegatonStack
     }
 
     /// <summary>
-    /// The game server's port for clients that connect over TCP, as the engine clients do: the harness's, from the
-    /// server's listener arguments, or the default.
+    /// The game server's port for clients that connect over TCP, as the engine clients do: the fixture's own server's
+    /// (<see cref="GameServerProcess.Current"/>), the harness's shared server's, or the default.
     /// </summary>
-    public static string ClientTcpPort => FindServerArgument("E2E_SERVER_PORT_ARGS", "System:ClientPorts:0") ?? "9339";
+    public static string ClientTcpPort =>
+        GameServerProcess.Current?.ClientTcpPort ?? E2EStack.Setting("E2E_CLIENT_TCP_PORT") ?? "9339";
 
     /// <summary>
     /// The value of <c>--<paramref name="key"/>=</c> in the newline-separated server arguments that the harness passes

@@ -70,7 +70,6 @@
 :root {
     --layer-meta-chrome: var(--layer-chrome);
     --layer-meta-toast:  var(--layer-toast);
-    --layer-meta-reward: var(--layer-reward);
     --layer-meta-fx:     var(--layer-fx);
 }
 
@@ -1137,12 +1136,7 @@ button.m-tab:active:not(:disabled),
    (--scrim, as in .pnl), and the edges darken to --scrim-deep so the screen behind stays visible but does not
    compete with the reward. */
 .m-reveal {
-    position: fixed;
-    inset: 0;
-    z-index: var(--layer-meta-reward);
-    display: grid;
     align-content: center;
-    justify-items: center;
     gap: 1.2rem;
     padding: 0 var(--m-pad);
     background: radial-gradient(ellipse 85% 75% at 50% 45%, var(--scrim) 0%, rgba(2, 8, 6, 0.8) 55%, var(--scrim-deep) 100%);
@@ -3422,8 +3416,8 @@ button.m-tab:active:not(:disabled),
    chip. The sprites animate only transform and opacity, because there can be many of them at once.
    =========================================================================== */
 
-/* The layer the animation is drawn on: a fixed layer covering the frame, above everything except WebClientBase's
-   connection dialog, so the sprites fly over whatever screen is shown. */
+/* The layer the animation is drawn on: a fixed layer covering the frame, above the page, so the sprites fly over
+   whatever screen is shown. */
 .m-fx {
     position: fixed;
     inset: 0;
@@ -3629,9 +3623,8 @@ button.m-tab:active:not(:disabled),
     }
 }
 
-/* The reveal exit. Pressing the claim button closes the reveal while the sprites fly: the items row, where
-   the sprites start, shrinks, the text rises away and the scrim fades, so the animation plays over the
-   screen instead of over the reveal. */
+/* The reveal exit, before the sprites fly from the items row: the row shrinks, the text rises away and the
+   scrim fades. */
 .m-reveal--exiting { animation: m-reveal-scrim-out var(--m-reveal-exit) var(--m-ease) forwards; }
 
 .m-reveal--exiting :is(.m-reveal__source, .m-reveal__word, .m-reveal__refusal, .m-reveal__holding,

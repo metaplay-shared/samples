@@ -1,0 +1,103 @@
+/* ---------------------------------------------------------------------------
+   The world's chat (Components/Chat/ChatHud.razor): the chat sheet over the lower half of the map, with the messages
+   scrolling above a field to write in. The sheet is a bottom sheet like the inventory's (app.css), with a fixed height so
+   that the list, not the sheet, scrolls. The Chat button's unread count is a bar button's badge (.hud-bar-badge, app.css).
+   --------------------------------------------------------------------------- */
+.chat-sheet {
+    height: 50%;
+    max-height: none;
+    overflow: hidden;
+    gap: 0.5rem;
+}
+
+.chat-messages {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    margin: 0;
+    padding: 0.25rem 0.1rem;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.chat-message {
+    font-size: 0.95rem;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+
+.chat-sender {
+    font-weight: 700;
+    margin-right: 0.4rem;
+}
+
+.chat-message.is-mine .chat-text {
+    color: var(--text-secondary);
+}
+
+/* A line the world says itself, such as who found a treasure. */
+.chat-message.is-system .chat-text {
+    color: var(--text-secondary);
+    font-style: italic;
+    font-weight: 600;
+}
+
+.chat-empty {
+    color: var(--text-secondary);
+    text-align: center;
+    padding: 1rem 0;
+}
+
+.chat-compose {
+    flex: none;
+    display: flex;
+    gap: 0.5rem;
+}
+
+.chat-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.8rem;
+    border-radius: 999px;
+    border: 1.5px solid var(--border-color);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    font-size: 1rem;
+}
+
+.chat-send {
+    flex: none;
+    min-height: 2.75rem;
+    padding: 0 1.1rem;
+    border-radius: 999px;
+    background: var(--accent-green);
+    color: #fff;
+    font-weight: 700;
+}
+
+.chat-send:disabled {
+    opacity: 0.45;
+}
+
+/* The line under the field, kept in the layout when empty so that the field doesn't jump as it comes and goes. */
+.chat-note {
+    flex: none;
+    min-height: 1.1rem;
+    margin: -0.2rem 0 0;
+    font-size: 0.8rem;
+    color: var(--accent-red);
+}
+
+/* Sender colours, picked by name (ChatStyle.NameColorIndex): dark enough to read on the sheet. */
+.chat-name-0 { color: #a8412a; }
+.chat-name-1 { color: #2f6f3e; }
+.chat-name-2 { color: #2d5d8f; }
+.chat-name-3 { color: #8a5a00; }
+.chat-name-4 { color: #7a3d8c; }
+.chat-name-5 { color: #0f7470; }
+.chat-name-6 { color: #9c2f5a; }
+.chat-name-7 { color: #5b6a12; }

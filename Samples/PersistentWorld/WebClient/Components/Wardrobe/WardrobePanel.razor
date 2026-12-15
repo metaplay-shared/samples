@@ -1,0 +1,206 @@
+@using Game.Logic
+@using Metaplay.Core.Model
+@inject MetaplayClientService MetaplayService
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+@* The wardrobe, where the player changes clothes. It shows:
+   - the character as it is dressed, composed from the art pack by js/wardrobe-preview.js;
+   - the config's clothing slots, with what is worn in each. An empty slot shows the slot's text from the config, such as the gown
+     or shoes that the base character always has;
+   - the clothes in the inventory;
+   - a note when a change of clothes is refused.
+   Tapping a garment wears it, swapping out what was in its slot; tapping a worn one takes it off, back into the inventory.
+
+   Two places show it, each with a changer of its own (ClothesChanger), which says whose belongings the wardrobe shows and sends
+   the changes:
+   - in a world, the wardrobe sheet (WardrobeHud), on the belongings that the world has in custody;
+   - at home, the "Your things" card on the home screen (HomeBelongingsView), on the belongings in the player's model.
+   The slot of a change that hasn't been answered yet shows as changing (data-pending, aria-busy), which only happens in a world,
+   where the answer comes a round trip after the tap.
+   The component follows the client service's notification on every frame, and renders only when what it shows has changed.
+   The data-testids, data-slot and data-item-id are stable hooks for the E2E tests, and the picture publishes what it drew as
+   data-drawn. *@
+<div class="wardrobe-dressing">
+    <canvas data-testid="wardrobe-preview" class="wardrobe-preview" role="img" aria-label="@PreviewLabel" @ref="_preview"></canvas>
+    <ul class="wardrobe-slots" aria-label="What you're wearing">
+        @foreach (WardrobeSlot slot in _contents.Slots)
+        {
+            string pending = slot.Slot.Id == Changer.PendingSlot ? "true" : "false";
+            <li>
+                @if (slot.Garment is ItemInfo garment)
+                {
+                    <button type="button" data-testid="wardrobe-slot" data-slot="@slot.Slot.Id.Value" data-item-id="@garment.Id.Value"
+                            data-pending="@pending" aria-busy="@pending"
+                            class="wardrobe-slot is-worn" aria-label="@($"Take off {garment.DisplayName}")" @onclick="() => TakeOff(slot.Slot.Id)">
+                        <span class="wardrobe-slot-label" aria-hidden="true">@slot.Slot.DisplayName</span>
+                        <ItemIcon Icon="ItemIconRef.Of(garment)" />
+                        <span class="wardrobe-slot-name" aria-hidden="true">@garment.DisplayName</span>
+                    </button>
+                }
+                else
+                {
+                    <div data-testid="wardrobe-slot" data-slot="@slot.Slot.Id.Value" data-item-id="" class="wardrobe-slot is-empty"
+                         data-pending="@pending" aria-busy="@pending"
+                         aria-label="@($"{slot.Slot.DisplayName}: {slot.Slot.EmptyText}")" role="note">
+                        <span class="wardrobe-slot-label" aria-hidden="true">@slot.Slot.DisplayName</span>
+                        <span class="wardrobe-slot-name" aria-hidden="true">@slot.Slot.EmptyText</span>
+                    </div>
+                }
+            </li>
+        }
+    </ul>
+</div>
+
+<h3 class="wardrobe-subtitle font-display">Your clothes</h3>
+@if (_contents.Garments.Count == 0)
+{
+    <p data-testid="wardrobe-empty" class="inventory-empty">You have no other clothes. Clothes you find or trade for show up here.</p>
+}
+else
+{
+    <ul class="wardrobe-garments" aria-label="Clothes to wear">
+        @foreach (WardrobeGarment held in _contents.Garments)
+        {
+            ItemInfo garment = held.Garment;
+            <li>
+                <button type="button" data-testid="wardrobe-garment" data-item-id="@garment.Id.Value" class="inventory-slot"
+                        aria-label="@($"Wear {garment.DisplayName}")" @onclick="() => Wear(held)">
+                    <span class="inventory-slot-icon">
+                        <ItemIcon Icon="ItemIconRef.Of(garment)" />
+                        @if (held.Count > 1)
+                        {
+                            <span class="item-count" aria-hidden="true">@ItemCounts.Compact(held.Count)</span>
+                        }
+                    </span>
+                    <span class="inventory-slot-name" aria-hidden="true">@garment.DisplayName</span>
+                    <span class="wardrobe-garment-slot" aria-hidden="true">@held.Slot.DisplayName</span>
+                </button>
+            </li>
+        }
+    </ul>
+}
+
+@* The note's element is always present, so that screen readers announce the note when it appears. *@
+<p data-testid="wardrobe-note" role="status" aria-live="polite" class="wardrobe-note @(_note.Text != null ? "is-shown" : "")">@_note.Text</p>
+
+@code {
+    /// <summary>How long the note stays up after a change of clothes was refused.</summary>
+    static readonly TimeSpan NoteDuration = TimeSpan.FromSeconds(3);
+
+    public WardrobePanel()
+    {
+        _note = new TimedNote(NoteDuration, InvokeAsync, StateHasChanged);
+    }
+
+    /// <summary>Whose belongings the wardrobe shows, and how it sends a change of clothes to them.</summary>
+    [Parameter, EditorRequired] public ClothesChanger Changer { get; set; } = null!;
+
+    /// <summary>The slots, the clothes held and the art, which are built again only when the belongings or the config change.</summary>
+    readonly WardrobeContents _contents = new WardrobeContents();
+
+    readonly TimedNote _note;
+
+    /// <summary>The pending slot that was last rendered (<see cref="ClothesChanger.PendingSlot"/>).</summary>
+    ClothingSlotId? _shownPending;
+
+    ElementReference _preview;
+    IJSObjectReference? _previewModule;
+
+    /// <summary>The art that the picture of the character was last asked to draw (<see cref="WardrobeContents.Art"/>), or null before the first.</summary>
+    string? _previewDrawn;
+
+    bool _disposed;
+
+    string PreviewLabel => OutfitTexts.PreviewLabel(_contents.Slots.Where(slot => slot.Garment != null).Select(slot => slot.Garment!.DisplayName).ToList());
+
+    protected override void OnInitialized()
+    {
+        MetaplayService.OnStateChanged += OnStateChanged;
+        Changer.Answered += OnAnswered;
+        Update();
+    }
+
+    void OnStateChanged() => InvokeAsync(() =>
+    {
+        if (Update())
+            StateHasChanged();
+    });
+
+    /// <summary>
+    /// Brings what is shown up to date with the changer's belongings and its pending change.
+    /// Returns whether anything shown has changed.
+    /// </summary>
+    bool Update()
+    {
+        bool pendingChanged = _shownPending != Changer.PendingSlot;
+        _shownPending = Changer.PendingSlot;
+
+        Belongings?       belongings = Changer.Belongings;
+        SharedGameConfig? config     = Changer.Config;
+        bool contentsChanged = belongings != null && config != null && _contents.Update(belongings, config);
+        return pendingChanged || contentsChanged;
+    }
+
+    void Wear(WardrobeGarment held)
+    {
+        Changer.Wear(held.Slot.Id, held.Garment.Id);
+        Update();
+    }
+
+    void TakeOff(ClothingSlotId slot)
+    {
+        Changer.TakeOff(slot);
+        Update();
+    }
+
+    /// <summary>
+    /// Called when the player's change of clothes has run, and the belongings have it now, or was refused, in which case a note says
+    /// why.
+    /// </summary>
+    void OnAnswered(ClothingSlotId slot, MetaActionResult result) => InvokeAsync(() =>
+    {
+        if (!result.IsSuccess)
+            _note.Show(OutfitTexts.RefusedNote(result));
+        Update();
+        StateHasChanged();
+    });
+
+    /// <summary>Draws the picture of the character again whenever the art of the outfit has changed.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        string art = _contents.Art;
+        if (art == _previewDrawn)
+            return;
+        _previewDrawn = art;
+        try
+        {
+            _previewModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/wardrobe-preview.js");
+
+            // The wardrobe may have gone while the script loaded, such as a sheet closed at once, and its canvas with it.
+            if (!_disposed)
+                await _previewModule.InvokeVoidAsync("drawPreview", _preview, art);
+        }
+        catch (JSDisconnectedException)
+        {
+            // The page is going away.
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        MetaplayService.OnStateChanged -= OnStateChanged;
+        Changer.Answered -= OnAnswered;
+        _note.Dispose();
+        try
+        {
+            if (_previewModule != null)
+                await _previewModule.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // The page is going away.
+        }
+    }
+}

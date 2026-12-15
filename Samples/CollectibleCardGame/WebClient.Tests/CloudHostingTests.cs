@@ -21,11 +21,14 @@ public class CloudHostingTests : GamePageTest
 
     private IBrowser? _browser;
 
-    // Playwright sets BrowserType up for each test, so the browser is launched for each test too.
+    // Playwright sets BrowserType up for each test, so the browser is launched for each test too, with the fixture's
+    // launch options.
     [SetUp]
     public async Task LaunchBrowserResolvingTheEnvironmentLocally()
     {
-        _browser = await BrowserType.LaunchAsync(new() { Args = [$"--host-resolver-rules=MAP *.{Domain} 127.0.0.1"] });
+        BrowserTypeLaunchOptions options = new BrowserTypeLaunchOptions((await LaunchOptionsAsync())!);
+        options.Args = [.. options.Args ?? [], $"--host-resolver-rules=MAP *.{Domain} 127.0.0.1"];
+        _browser = await BrowserType.LaunchAsync(options);
     }
 
     // Null when the launch failed, which then is the test's error to report.

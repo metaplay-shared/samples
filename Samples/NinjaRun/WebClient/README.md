@@ -100,7 +100,7 @@ that cannot make a noise still plays the run.
 ## Installing as a home-screen app
 
 The client installs as a standalone portrait app ([installing as an app](https://github.com/metaplay-shared/blazor-starter-project/blob/main/docs/publishing.md#installing-as-an-app)).
-On iOS, the `apple-mobile-web-app-capable` meta tag and the `apple-touch-icon` links give a full-screen launch
+On iOS, the `apple-mobile-web-app-capable` meta tag and the `apple-touch-icon` link give a full-screen launch
 from the home screen: open the site in Safari, then **Share → Add to Home Screen**, and launch from the icon. Adding
 it works over plain HTTP from a LAN address, so no HTTPS is needed for testing.
 

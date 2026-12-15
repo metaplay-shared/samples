@@ -75,7 +75,7 @@ scenario saves it as the frames of a 60 fps video that is in step with the other
 
 ```bash
 # From the sample's root: <dir>/video/unity.mp4, from seat 2's side (Unity's).
-E2E_VIDEO_CAPTURE=1 E2E_UNITY_CLIENT=UnityClient/Builds/Win64/Megaton.exe python3 run_e2e.py --output-dir <dir> --filter "Name~Video&Name~unity"
+E2E_VIDEO_CAPTURE=1 E2E_UNITY_CLIENT=UnityClient/Builds/Win64/Megaton.exe python3 run_e2e.py --test-timeout 0 --output-dir <dir> --filter "Name~Video&Name~unity"
 ```
 
 The player's own switches for a recording, which also work without the scenario:

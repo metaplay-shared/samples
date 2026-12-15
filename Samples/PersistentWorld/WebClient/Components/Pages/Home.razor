@@ -1,0 +1,58 @@
+@page "/"
+@inherits GamePageBase
+@using Game.Logic
+@using WebClient.Components.Mail
+@using WebClientBase.Configuration
+@inject WebClientConfig Config
+
+<PageTitle>@Config.AppTitle</PageTitle>
+
+@* The startup splash shows until the first session has a player to draw. After that, the page stays on screen.
+   Connection trouble is for the connection overlay to show (WebClientBase's App), so this page doesn't check the connection.
+   Between sessions, the page keeps showing what it showed, including the world the player was in. *@
+<StartupSplash IsReady="Player != null">
+    @* The game's screen (MetaplayService.Screen), which is one of:
+       - the world the player is in;
+       - the home view, which shows only once the player's belongings are all home: the world list, under it the player's mail
+         (HomeMailView), and then the player's things at home, what they wear and what they hold (HomeBelongingsView);
+       - between the two, the leaving view (LeavingView), a loading screen: the player on their way out of a world, with their
+         belongings on their way home; the player on their way into a world they chose on the home view; or a new session taking the
+         player back into the world their last session ended in.
+       data-screen says which screen shows, for the E2E tests, which read the client's other counts through its test state
+       (Services/PageHooks.cs). *@
+    <div data-testid="game-screen" data-screen="@Screen" class="game-screen @(IsLoadingScreen ? "is-loading" : "")">
+
+        @* The header with the player's name shows on the world list and in a world. The screens between them (LeavingView) are
+           plain loading screens, without it. The name can be changed on the world list only. *@
+        @if (!IsLoadingScreen)
+        {
+            <PlayerNameHeader Editable="Screen == GameScreen.Home" PlayerName="@Player?.PlayerName" />
+        }
+
+        @switch (Screen)
+        {
+            case GameScreen.World:
+                <WorldView />
+                break;
+            case GameScreen.Home:
+                <WorldListView />
+                <HomeMailView />
+                <HomeBelongingsView />
+                break;
+            default:
+                <LeavingView Screen="Screen" WorldName="@MetaplayService.CustodianWorldName"
+                             RejoinWorldName="@MetaplayService.Rejoining?.WorldName"
+                             EnteringWorldName="@MetaplayService.EnteringWorldName" />
+                break;
+        }
+    </div>
+</StartupSplash>
+
+@code {
+    private PlayerModel? Player => MetaplayService.PlayerModel;
+
+    private GameScreen Screen => MetaplayService.Screen;
+
+    /// <summary>Whether the screen is one that the leaving view shows (<see cref="LeavingView"/>), which are plain loading screens.</summary>
+    private bool IsLoadingScreen => Screen is not (GameScreen.Home or GameScreen.World);
+}

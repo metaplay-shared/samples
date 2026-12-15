@@ -35,13 +35,11 @@ internal sealed class WebClientLauncher : ClientLauncher
             IPage page = context.Watch(await browser.NewPageAsync());
             if (isVideo)
             {
-                // The recording plays offline, with no game server. The development controls that float over the
-                // game are not part of it.
+                // The recording plays offline, with no game server.
                 string query = $"offline&megaton-replay=replays/showcase.bin&megaton-replay-seat={ShowcaseSeat}";
                 if (context.ReplayCamera != null)
                     query += $"&megaton-camera={context.ReplayCamera}";
                 await page.GotoAsync(MegatonStack.ClientUrl(query: query));
-                await page.AddStyleTagAsync(new() { Content = ".mp-debugbar { display: none !important; }" });
             }
             else
                 await page.GotoAsync(MegatonStack.ClientUrl());

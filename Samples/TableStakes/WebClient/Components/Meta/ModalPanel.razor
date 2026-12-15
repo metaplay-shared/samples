@@ -1,27 +1,20 @@
 @* The modal surface used by every dialog and sheet in the client, on the table and in the meta layer: a scrim,
    a panel, and an optional eyebrow, title and actions row.
 
-   wwwroot/modal-focus.js relies on the role="dialog", aria-modal="true" and tabindex="-1" set here to manage
-   focus. A caller that renders its own heading in ChildContent uses the pnl__title class and sets AriaLabel.
+   A caller that renders its own heading in ChildContent uses the pnl__title class and sets AriaLabel.
 
    Open a panel only in response to a player action, never on app start (docs/meta-shell.md). *@
 
 @if (Open)
 {
-    <div class="@RootClass"
-         data-testid="@TestId"
-         role="dialog"
-         aria-modal="true"
-         aria-label="@AriaLabel"
-         aria-labelledby="@LabelledBy"
-         tabindex="-1"
-         @onclick="DismissFromScrim">
-        <div class="@PanelClass" data-drag-scroll @onclick:stopPropagation="true">
+    <GameDialog Class="@RootClass" data-testid="@TestId" aria-label="@AriaLabel" aria-labelledby="@LabelledBy"
+                OnClose="@(DismissOnScrim ? OnDismiss : default)">
+        <div class="@PanelClass" data-drag-scroll>
 
             @if (ShowClose)
             {
                 <MetaButton Variant="MetaButtonVariant.Ghost" IconOnly AriaLabel="Close" TestId="sheet-close"
-                            Class="pnl__close" OnClick="Dismiss">
+                            Class="pnl__close" OnClick="OnDismiss">
                     <MetaIcon Name="close" Size="20" />
                 </MetaButton>
             }
@@ -43,7 +36,8 @@
                 <div class="pnl__actions">@Actions</div>
             }
         </div>
-    </div>
+        @Overlay
+    </GameDialog>
 }
 
 @code {
@@ -73,7 +67,7 @@
     /// <summary>Whether to draw a close button (accessible name "Close", test id "sheet-close").</summary>
     [Parameter] public bool ShowClose { get; set; }
 
-    /// <summary>Whether tapping the scrim raises OnDismiss.</summary>
+    /// <summary>Whether tapping the scrim or pressing Escape raises OnDismiss.</summary>
     [Parameter] public bool DismissOnScrim { get; set; }
 
     [Parameter] public EventCallback OnDismiss { get; set; }
@@ -82,6 +76,9 @@
 
     /// <summary>Optional action buttons, rendered in one row under the content.</summary>
     [Parameter] public RenderFragment? Actions { get; set; }
+
+    /// <summary>Optional content drawn over the panel, inside the dialog, such as the results confetti.</summary>
+    [Parameter] public RenderFragment? Overlay { get; set; }
 
     /// <summary>Extra CSS classes added to the inner panel element, for example pnl--prose.</summary>
     [Parameter] public string? Class { get; set; }
@@ -119,15 +116,4 @@
     /// Null when <see cref="AriaLabel"/> is set or there is no Title.
     /// </summary>
     private string? LabelledBy => Title != null && AriaLabel == null ? $"{TestId}-title" : null;
-
-    private async Task DismissFromScrim()
-    {
-        if (DismissOnScrim)
-            await Dismiss();
-    }
-
-    private async Task Dismiss()
-    {
-        await OnDismiss.InvokeAsync();
-    }
 }

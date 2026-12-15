@@ -17,7 +17,7 @@ The layout, not the screen, decides whether chrome shows.
 - [`MetaLayout`](../WebClient/Components/Shell/MetaLayout.razor) draws the wallet HUD, one scroll surface, the navigation, and the layout-level matchmaking dialog, reward animation layer, connection shell and session marker. It also starts the connection, reports screen arrivals for analytics ([`analytics.md`](analytics.md)), sends a player seated at an unfinished match to `/table` (in offline mode, only from Home), and settles running wallet animations on navigation.
 - [`GameLayout`](../WebClient/Components/Shell/GameLayout.razor) draws only the page and the connection shell.
 
-The desktop phone frame belongs to `#app` in `app.css`, so it covers every route. Behavior that needs the DOM, such as modal focus trapping and mouse drag scrolling, lives in small scripts that `index.html` loads before Blazor. Each attaches to the document once and finds its targets by attribute, so re-renders do not affect it.
+The desktop phone frame belongs to `#app` in `app.css`, so it covers every route. Behavior that needs the DOM, such as mouse drag scrolling, lives in small scripts that `index.html` loads before Blazor. Each attaches to the document once and finds its targets by attribute, so re-renders do not affect it.
 
 ## How screens get state
 
@@ -72,4 +72,4 @@ The client uses no CSS framework. `index.html` loads the web fonts and three sty
 - [`app.css`](../WebClient/wwwroot/app.css): the product's one token set, the phone frame and the table's styles.
 - [`meta-shell.css`](../WebClient/wwwroot/meta-shell.css): the shell's styles, loaded last so they win over the game's own. Its `--m-*` properties are aliases of `app.css` tokens.
 
-Change a color in `app.css`, where every other place refers to it. `WebClientBase` writes its theme variables (`ThemeColors`) into the page head, and its reset reads them for the page background and the default text color. [`GameTheme.cs`](../WebClient/GameTheme.cs) binds the background and border variables to the same tokens. The rest keep `ThemeColors`' defaults, which restate token values in C#. The boot screen's inline styles in `index.html` read the tokens with literal fallbacks, because they apply before the stylesheets load. `ColorContrastTests` reads the tokens to check contrast.
+Change a color in `app.css`, where every other place refers to it. `app.css` also binds the theme variables that `WebClientBase` reads (`--bg-primary`, `--accent-blue`, ...) to the tokens. `ColorContrastTests` reads the tokens to check contrast.

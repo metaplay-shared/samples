@@ -3,7 +3,6 @@
 @using Metaplay.Core.Serialization
 @using System.Net.Http
 @using System.Numerics
-@using System.Web
 @using Game.ClientCore
 @using Game.Logic
 @using WebClient.Globe
@@ -11,7 +10,6 @@
 @inject IJSRuntime JS
 @inject HttpClient Http
 @inject ILogger<GlobeView> Logger
-@inject NavigationManager Navigation
 @inject MetaplayClientService MetaplayService
 
 @* globe.js creates the canvas inside this host and owns it, so the page's next globe can reuse the canvas. The host
@@ -129,7 +127,7 @@
     /// </summary>
     private float[]? ComputeCameraDirection()
     {
-        string? cameraSwitch = HttpUtility.ParseQueryString(Navigation.ToAbsoluteUri(Navigation.Uri).Query)["megaton-camera"];
+        string? cameraSwitch = StartPage.Query.Get("megaton-camera");
         Vector3? direction = ReplayOptions.ComputeCameraDirection(cameraSwitch, MetaplayService.Playback, out string? warning);
         if (warning != null)
             Logger.LogWarning("{Warning}", warning);

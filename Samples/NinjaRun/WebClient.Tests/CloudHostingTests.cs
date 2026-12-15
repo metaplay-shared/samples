@@ -21,11 +21,14 @@ public class CloudHostingTests : GamePageTest
 
     private IBrowser? _browser;
 
-    // Playwright sets BrowserType up for each test, so the browser is launched for each test too.
+    // Playwright sets BrowserType up for each test, so the browser is launched for each test too, with the fixture's
+    // launch options.
     [SetUp]
     public async Task LaunchBrowserResolvingTheEnvironmentLocally()
     {
-        _browser = await BrowserType.LaunchAsync(new() { Args = [$"--host-resolver-rules=MAP *.{Domain} 127.0.0.1"] });
+        BrowserTypeLaunchOptions options = new BrowserTypeLaunchOptions((await LaunchOptionsAsync())!);
+        options.Args = [.. options.Args ?? [], $"--host-resolver-rules=MAP *.{Domain} 127.0.0.1"];
+        _browser = await BrowserType.LaunchAsync(options);
     }
 
     // Null when the launch failed, which then is the test's error to report.
@@ -43,8 +46,8 @@ public class CloudHostingTests : GamePageTest
 
         await page.GotoAsync(PageUrlOnHost($"{Environment}-assets.{Domain}"));
 
-        // Exact match so it doesn't also match the hidden Blazor "Browser Disconnected" reconnect banner.
-        await Expect(page.GetByText("Connected", new() { Exact = true })).ToBeVisibleAsync(new() { Timeout = 20000 });
+        // The run button is enabled once the session has a player.
+        await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Start run" })).ToBeEnabledAsync(new() { Timeout = 20000 });
     }
 
     // A CDN answers 404 for a missing file. A deploy to an environment that reports no game server leaves the empty

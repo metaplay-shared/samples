@@ -1,0 +1,547 @@
+@using Game.Logic
+@using Metaplay.Core
+@using Metaplay.Core.Math
+@using Metaplay.Core.Model
+@inject MetaplayClientService MetaplayService
+@implements IDisposable
+
+@* Trading with another player, in the map's bottom slot. In the lane above the bottom bar, the panel shows one of:
+   - a pill to propose a trade to the player next to the character;
+   - the player's proposal, waiting for its answer;
+   - the prompt when someone proposes a trade to the player.
+   Once a trade is accepted, the trade sheet shows both sides' goods, lets the player add and take out items (coins among them),
+   shows each side's confirmation, and says when a confirmation has to be made again.
+   The sheet comes up from the bottom of the screen over the bottom bar, as every sheet does, at the same size in every state,
+   and the map keeps the character and the other player in view above it.
+   The panel's notes, which say how a trade ended or why a step was refused, go into the notes over the map (MapNotes). The page
+   owns those notes, and shows them under the map's top bar, together with the notes of the page and the other panels.
+
+   The panel follows the world's model itself (TradeRules): the trade the player is in, from the world's shared state; who is
+   within trading reach; and what the player can put in, from their inventory in the world's custody (their own private state).
+   The confirmation that makes both sides confirmed resolves the trade in the world, in one action, and the goods change hands
+   at once.
+   Everything the panel asks for goes to the world as an action, and nothing changes here until the model says so.
+   A confirmation shows as "confirming" until the world has run it, and when the other side has confirmed too, the trade shows
+   as "trading" meanwhile. *@
+<div class="trade-panel" data-testid="trade-panel">
+    @switch (_view)
+    {
+        case CandidateView candidate:
+            <button type="button" data-testid="trade-propose" data-player-id="@candidate.PlayerId" class="context-action trade-action animate-pop-in"
+                    @onclick="() => Propose(candidate)">
+                <span class="trade-action-icon" aria-hidden="true">🤝</span>
+                <span>Trade with @candidate.Name</span>
+            </button>
+            break;
+
+        case WaitingView waiting:
+            <div data-testid="trade-waiting" class="trade-prompt animate-pop-in" role="group" aria-label="Your trade proposal">
+                <p role="status">Waiting for @waiting.OtherName to answer…</p>
+                <div class="trade-prompt-actions">
+                    <button type="button" class="allotment-secondary" @onclick="() => Cancel(waiting.TradeId)">Cancel</button>
+                </div>
+            </div>
+            break;
+
+        case IncomingView incoming:
+            <div data-testid="trade-prompt" class="trade-prompt animate-pop-in" role="group" aria-label="Trade request">
+                <p><strong>@incoming.OtherName</strong> wants to trade</p>
+                <div class="trade-prompt-actions">
+                    <button type="button" class="allotment-secondary" @onclick="() => Respond(incoming.TradeId, accept: false)">Decline</button>
+                    <button type="button" class="inventory-drop" @onclick="() => Respond(incoming.TradeId, accept: true)">Accept</button>
+                </div>
+            </div>
+            break;
+
+        case SheetView sheet:
+            bool resolving = sheet.IsConfirming && sheet.TheyConfirmed;
+            <section data-testid="trade-sheet" data-trade-id="@sheet.TradeId" data-revision="@sheet.Revision" class="bottom-sheet has-frame trade-sheet animate-slide-up"
+                     role="dialog" aria-labelledby="trade-title">
+                <header class="bottom-sheet-header trade-sheet-header">
+                    <h2 id="trade-title" class="font-display">Trading with @sheet.OtherName</h2>
+                </header>
+
+                <div class="bottom-sheet-body">
+                    <div class="trade-columns">
+                        <div class="trade-column" data-testid="trade-my-goods" role="group" aria-label="You give">
+                            <h3>You give</h3>
+                            <TradeGoodsList Items="sheet.Mine" CanRemove="sheet.Phase == TradePhase.Negotiating" OnRemove="RemoveFromGoods" />
+                            <p data-testid="trade-my-status" class="trade-status @(sheet.IConfirmed ? "is-confirmed" : "")">@StatusText(sheet.IConfirmed, sheet.IsConfirming)</p>
+                        </div>
+                        <div class="trade-column" data-testid="trade-their-goods" role="group" aria-label="@($"{sheet.OtherName} gives")">
+                            <h3>@sheet.OtherName gives</h3>
+                            <TradeGoodsList Items="sheet.Theirs" CanRemove="false" />
+                            <p data-testid="trade-their-status" class="trade-status @(sheet.TheyConfirmed ? "is-confirmed" : "")">@StatusText(sheet.TheyConfirmed, false)</p>
+                        </div>
+                    </div>
+
+                    @if (_pickerOpen && !resolving)
+                    {
+                        <div data-testid="trade-picker" class="trade-picker" role="group" aria-label="Add from your inventory">
+                            @if (_inventory.Count == 0)
+                            {
+                                <p class="allotment-text">Your inventory is empty.</p>
+                            }
+                            else
+                            {
+                                <ul class="trade-picker-grid" aria-label="Your items">
+                                    @foreach (TradeInventoryItem item in _inventory)
+                                    {
+                                        bool selected = item.ItemId == _pickItem;
+                                        <li>
+                                            <button type="button" data-testid="trade-inventory-slot" data-item-id="@item.ItemId"
+                                                    class="inventory-slot @(selected ? "is-selected" : "")" aria-pressed="@(selected ? "true" : "false")"
+                                                    aria-label="@($"{item.Name}, {item.Held}")" @onclick="() => Pick(item)">
+                                                <span class="inventory-slot-icon">
+                                                    <ItemIcon Icon="item.Icon" />
+                                                    @if (item.Held > 1)
+                                                    {
+                                                        <span class="item-count" aria-hidden="true">@ItemCounts.Compact(item.Held)</span>
+                                                    }
+                                                </span>
+                                            </button>
+                                        </li>
+                                    }
+                                </ul>
+                                @if (PickedItem is TradeInventoryItem picked)
+                                {
+                                    <div class="inventory-actions">
+                                        @if (picked.Held > 1)
+                                        {
+                                            <div class="quantity-picker" role="group" aria-label="How many to add">
+                                                <button type="button" aria-label="One fewer" disabled="@(PickQuantity <= 1)" @onclick="() => PickQuantity--">−</button>
+                                                <input type="number" data-testid="trade-quantity" aria-label="How many to add" inputmode="numeric"
+                                                       min="1" max="@picked.Held" @bind="PickQuantity" />
+                                                <button type="button" aria-label="One more" disabled="@(PickQuantity >= picked.Held)" @onclick="() => PickQuantity++">+</button>
+                                            </div>
+                                        }
+                                        <button type="button" data-testid="trade-add-item" class="inventory-drop" @onclick="() => AddPicked(picked)">
+                                            Add @PickQuantity @picked.Name
+                                        </button>
+                                    </div>
+                                }
+                            }
+                        </div>
+                    }
+                </div>
+
+                <div class="bottom-sheet-footer">
+                    @if (sheet.Note != null)
+                    {
+                        <p data-testid="trade-sheet-note" class="trade-sheet-note" role="status">@sheet.Note</p>
+                    }
+                    else if (sheet.ConfirmHint != null)
+                    {
+                        <p id="trade-confirm-hint" data-testid="trade-confirm-hint" class="trade-sheet-note">@sheet.ConfirmHint</p>
+                    }
+
+                    @if (resolving)
+                    {
+                        <p data-testid="trade-resolving" class="trade-resolving" role="status">Trading…</p>
+                    }
+                    else
+                    {
+                        <div class="trade-actions">
+                            <button type="button" data-testid="trade-cancel" class="allotment-secondary" @onclick="() => Cancel(sheet.TradeId)">Cancel trade</button>
+                            <button type="button" data-testid="trade-add" class="allotment-secondary" aria-expanded="@(_pickerOpen ? "true" : "false")"
+                                    @onclick="TogglePicker">@(_pickerOpen ? "Done adding" : "Add items")</button>
+                            <button type="button" data-testid="trade-confirm" class="inventory-drop" disabled="@(!sheet.CanConfirm)"
+                                    aria-describedby="@(sheet.Note == null && sheet.ConfirmHint != null ? "trade-confirm-hint" : null)"
+                                    @onclick="() => Confirm(sheet.TradeId, sheet.Revision)">@(sheet.IConfirmed ? "Confirmed ✓" : sheet.IsConfirming ? "Confirming…" : "Confirm")</button>
+                        </div>
+                    }
+                </div>
+            </section>
+            break;
+    }
+</div>
+
+@code {
+    /// <summary>
+    /// The world that the player is in. The world view passes it on each render, and shows the panel only while there is a world,
+    /// so the panel never runs without one.
+    /// </summary>
+    [Parameter, EditorRequired] public WorldModel World { get; set; } = null!;
+
+    /// <summary>The notes over the map, which the page owns and shows. The panel adds its notes about the trade to them.</summary>
+    [Parameter, EditorRequired] public MapNotes Notes { get; set; } = null!;
+
+    /// <summary>
+    /// Called when the trade sheet or prompt appears, so that the page can close whatever else is open over the map.
+    /// </summary>
+    [Parameter] public EventCallback OnOpened { get; set; }
+
+    // What the panel shows: nothing, a pill to propose a trade, the player's proposal waiting for an answer, someone's proposal
+    // to answer, or the sheet.
+    abstract record PanelView;
+    sealed record CandidateView(string PlayerId, EntityId Id, string Name) : PanelView;
+    sealed record WaitingView(int TradeId, string OtherName) : PanelView;
+    sealed record IncomingView(int TradeId, string OtherName) : PanelView;
+    sealed record SheetView(
+        int TradeId, string OtherName, TradePhase Phase, int Revision,
+        IReadOnlyList<TradeGoodsItem> Mine, IReadOnlyList<TradeGoodsItem> Theirs,
+        bool IConfirmed, bool TheyConfirmed, bool IsConfirming,
+        string? Note, bool CanConfirm, string? ConfirmHint) : PanelView;
+
+    /// <summary>An item type that the player holds, as the picker offers it.</summary>
+    sealed record TradeInventoryItem(string ItemId, string Name, ItemIconRef Icon, int Held);
+
+    PanelView? _view;
+
+    /// <summary>
+    /// What the view was last built from, so that a render with nothing new builds nothing: the world's model update count
+    /// (the inventory in custody and a refusal come with model updates), whether Confirm was held off, and whether a confirmation was
+    /// pending.
+    /// </summary>
+    (int ModelUpdates, bool CoolingDown, bool Confirming) _builtFrom = (-1, false, false);
+
+    /// <summary>
+    /// A confirmation that the world refused because the trade had changed, by the trade and the revision it was refused at.
+    /// While the trade is still at that revision, the sheet asks the player to check the trade and confirm again.
+    /// </summary>
+    (int TradeId, int Revision)? _confirmRefusedAt;
+
+    /// <summary>
+    /// The player's confirmation that was sent and whose result hasn't arrived yet, by the trade and revision it confirms.
+    /// The sheet says "confirming" meanwhile.
+    /// </summary>
+    (int TradeId, int Revision)? _confirming;
+
+    /// <summary>The trade that the sheet or prompt was last opened for, so that the page is told only once per trade.</summary>
+    int? _openedFor;
+
+    bool _pickerOpen;
+    string? _pickItem;
+    int _pickQuantity = 1;
+    List<TradeInventoryItem> _inventory = new List<TradeInventoryItem>();
+
+    TradeInventoryItem? PickedItem => _pickItem == null ? null : _inventory.FirstOrDefault(item => item.ItemId == _pickItem);
+
+    int PickQuantity
+    {
+        get => _pickQuantity;
+        set => _pickQuantity = Math.Clamp(value, 1, Math.Max(1, PickedItem?.Held ?? 1));
+    }
+
+    protected override void OnInitialized()
+    {
+        MetaplayService.WorldClient.TradeEnded += OnTradeEnded;
+        MetaplayService.WorldClient.TradeActionRefused += OnTradeActionRefused;
+    }
+
+    // The world view renders the panel again on each change of the world or of its drawing time, so the panel brings what it shows
+    // up to date then.
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Refresh())
+            await NotifyOpenedAsync();
+    }
+
+    /// <summary>
+    /// Brings what the panel shows up to date with the world's model.
+    /// Returns false if nothing is new: either there was no model update, no change in whether Confirm is held off, and no
+    /// confirmation sent or answered; or the view and the inventory built anew are the same as those shown.
+    /// </summary>
+    bool Refresh()
+    {
+        WorldClient worldClient = MetaplayService.WorldClient;
+        MetaTime    at          = worldClient.DrawingTime;
+        EntityId    localId     = MetaplayService.PlayerId ?? EntityId.None;
+        Trade?      trade       = World.Trades.TryGetTradeOf(localId);
+        bool        coolingDown = trade != null && trade.Phase == TradePhase.Negotiating && at < trade.ConfirmableFrom(World.SharedConfig);
+        Inventory   inCustody   = World.Custody.ByPlayer[localId].Belongings.Inventory;
+
+        // A confirmation is pending until the trade shows it, moves past its revision or ends, or a refusal arrives.
+        if (_confirming is (int confirmingId, int confirmingRevision)
+            && (trade == null || trade.Id != confirmingId || trade.Revision != confirmingRevision || trade.HasConfirmed(trade.TryGetSideOf(localId)!)))
+            _confirming = null;
+
+        (int, bool, bool) builtFrom = (worldClient.ModelUpdateCount, coolingDown, _confirming != null);
+        if (builtFrom == _builtFrom)
+            return false;
+        _builtFrom = builtFrom;
+
+        PanelView?               view      = trade == null ? TryFindCandidate(World, localId, at) : BuildView(World, inCustody, trade, localId, coolingDown);
+        List<TradeInventoryItem> inventory = BuildInventory(inCustody, World);
+        // The model updates every tick, so a view built anew is compared with the one shown as well.
+        if (SameView(view, _view) && inventory.SequenceEqual(_inventory))
+            return false;
+        _view      = view;
+        _inventory = inventory;
+        if (_view is not SheetView)
+        {
+            _pickerOpen = false;
+            _pickItem   = null;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Returns whether two views show the same thing.
+    /// The records compare by value, and a sheet's goods are compared item by item.
+    /// </summary>
+    static bool SameView(PanelView? a, PanelView? b)
+    {
+        if (a is SheetView sheetA && b is SheetView sheetB)
+        {
+            return sheetA.Mine.SequenceEqual(sheetB.Mine) && sheetA.Theirs.SequenceEqual(sheetB.Theirs)
+                && sheetA with { Mine = sheetB.Mine, Theirs = sheetB.Theirs } == sheetB;
+        }
+        return Equals(a, b);
+    }
+
+    /// <summary>
+    /// Tells the page when a trade's sheet or prompt first shows, so that the page closes the other panels over the map.
+    /// </summary>
+    async Task NotifyOpenedAsync()
+    {
+        int? tradeId = _view switch
+        {
+            SheetView sheet       => sheet.TradeId,
+            IncomingView incoming => incoming.TradeId,
+            _                     => null,
+        };
+        if (tradeId != null && tradeId != _openedFor)
+        {
+            _openedFor = tradeId;
+            await OnOpened.InvokeAsync();
+        }
+        else if (tradeId == null)
+            _openedFor = null;
+    }
+
+    /// <summary>
+    /// Returns the player to offer a trade to: another player next to the character, within trading reach, not away, and in no
+    /// trade.
+    /// A player on the same tile comes first; otherwise it is the first in the world's order.
+    /// </summary>
+    static CandidateView? TryFindCandidate(WorldModel world, EntityId localId, MetaTime at)
+    {
+        WorldCharacter? me = world.Characters.GetValueOrDefault(localId);
+        if (me == null || me.IsAway)
+            return null;
+        IntVector2      myTile = PositionRules.TileOf(world, me, at);
+        WorldCharacter? best   = null;
+        foreach (WorldCharacter other in world.Characters.Values)
+        {
+            if (other.PlayerId == localId || other.IsAway || !PositionRules.IsWithinTradingReach(world, me, other, at) || world.Trades.TryGetTradeOf(other.PlayerId) != null)
+                continue;
+            if (best == null || (PositionRules.TileOf(world, other, at) == myTile && PositionRules.TileOf(world, best, at) != myTile))
+                best = other;
+        }
+        return best == null ? null : new CandidateView(best.PlayerId.ToString(), best.PlayerId, best.DisplayName);
+    }
+
+    PanelView BuildView(WorldModel world, Inventory inCustody, Trade trade, EntityId localId, bool coolingDown)
+    {
+        TradeSide mine   = trade.TryGetSideOf(localId)!;
+        TradeSide theirs = trade.TryGetOtherSideOf(localId)!;
+        if (trade.Phase == TradePhase.Proposed)
+            return trade.Proposer.PlayerId == localId ? new WaitingView(trade.Id, theirs.Name) : new IncomingView(trade.Id, theirs.Name);
+
+        bool iConfirmed    = trade.HasConfirmed(mine);
+        bool theyConfirmed = trade.HasConfirmed(theirs);
+        bool bothEmpty     = mine.Goods.Items.Count == 0 && theirs.Goods.Items.Count == 0;
+        bool missing       = !inCustody.HasAll(mine.Goods);
+        bool confirming    = _confirming == (trade.Id, trade.Revision);
+
+        // The revision rule, as the player sees it: a confirmation made before the last change no longer counts.
+        string? note = null;
+        if (trade.Phase == TradePhase.Negotiating)
+        {
+            if (_confirmRefusedAt == (trade.Id, trade.Revision))
+                note = "The trade changed as you confirmed. Check it and confirm again.";
+            else if (mine.ConfirmedRevision != 0 && !iConfirmed && trade.ChangedBy == theirs.PlayerId)
+                note = $"{theirs.Name} changed their goods. Check them and confirm again.";
+            else if (theirs.ConfirmedRevision != 0 && !theyConfirmed && trade.ChangedBy == localId)
+                note = $"Your goods changed — {theirs.Name} needs to confirm again.";
+        }
+
+        // The hint says why Confirm is off, where the player can do something about it.
+        // After a change, Confirm is also held off for a moment, but with no hint, which would only come and go.
+        string? hint = trade.Phase != TradePhase.Negotiating || iConfirmed ? null
+            : bothEmpty ? "Add something to the trade to confirm it."
+            : missing   ? "You don't have all of your goods."
+            : null;
+        bool canConfirm = trade.Phase == TradePhase.Negotiating && !iConfirmed && !confirming && !bothEmpty && !missing && !coolingDown;
+
+        return new SheetView(trade.Id, theirs.Name, trade.Phase, trade.Revision,
+            ToItems(world, mine.Goods), ToItems(world, theirs.Goods),
+            iConfirmed, theyConfirmed, confirming, note, canConfirm, hint);
+    }
+
+    /// <summary>Returns one side's goods as the sheet lists them: the coins first, then the rest in the config's order.</summary>
+    static IReadOnlyList<TradeGoodsItem> ToItems(WorldModel world, ItemBundle goods)
+    {
+        List<TradeGoodsItem> items = new List<TradeGoodsItem>(goods.Items.Count);
+        foreach (ItemInfo info in InventoryOrder.Of(world.SharedConfig))
+        {
+            if (goods.Items.TryGetValue(info.Id, out int count))
+                items.Add(new TradeGoodsItem(info.Id.Value, info.DisplayName, ItemIconRef.Of(info), count));
+        }
+        return items;
+    }
+
+    /// <summary>
+    /// Returns what is in the player's inventory in custody, for the picker: the coins first, then the rest in the config's order.
+    /// Worn garments aren't in the inventory (they are in Belongings.Outfit), so they aren't offered.
+    /// </summary>
+    static List<TradeInventoryItem> BuildInventory(Inventory inventoryInCustody, WorldModel world)
+    {
+        List<TradeInventoryItem> inventory = new List<TradeInventoryItem>();
+        foreach (ItemInfo info in InventoryOrder.Of(world.SharedConfig))
+        {
+            int held = inventoryInCustody.Items.GetValueOrDefault(info.Id);
+            if (held > 0)
+                inventory.Add(new TradeInventoryItem(info.Id.Value, info.DisplayName, ItemIconRef.Of(info), held));
+        }
+        return inventory;
+    }
+
+    void Propose(CandidateView candidate) => MetaplayService.EnqueueWorldAction(new WorldProposeTrade(candidate.Id));
+
+    void Respond(int tradeId, bool accept) => MetaplayService.EnqueueWorldAction(new WorldRespondToTrade(tradeId, accept));
+
+    void Cancel(int tradeId) => MetaplayService.EnqueueWorldAction(new WorldCancelTrade(tradeId));
+
+    void Confirm(int tradeId, int revision)
+    {
+        _confirming = (tradeId, revision);
+        MetaplayService.EnqueueWorldAction(new WorldConfirmTrade(tradeId, revision));
+        Refresh();
+    }
+
+    void TogglePicker()
+    {
+        _pickerOpen = !_pickerOpen;
+        if (_pickerOpen && _pickItem == null && _inventory.Count > 0)
+            Pick(_inventory.FirstOrDefault(item => item.ItemId != World.SharedConfig.CoinType.Id.Value) ?? _inventory[0]);
+    }
+
+    void Pick(TradeInventoryItem item)
+    {
+        _pickItem     = item.ItemId;
+        _pickQuantity = 1;
+    }
+
+    /// <summary>
+    /// Puts <see cref="PickQuantity"/> of the picked item into the player's goods, replacing any of that item already there.
+    /// </summary>
+    void AddPicked(TradeInventoryItem picked)
+    {
+        if (CurrentGoods() is not (int tradeId, ItemBundle goods))
+            return;
+        MetaDictionary<ItemTypeId, int> items = new MetaDictionary<ItemTypeId, int>(goods.Items);
+        items[ItemTypeId.FromString(picked.ItemId)] = PickQuantity;
+        SendGoods(tradeId, items);
+    }
+
+    /// <summary>Takes the item type out of the player's goods.</summary>
+    void RemoveFromGoods(string itemId)
+    {
+        if (CurrentGoods() is not (int tradeId, ItemBundle goods))
+            return;
+        MetaDictionary<ItemTypeId, int> items = new MetaDictionary<ItemTypeId, int>(goods.Items);
+        items.Remove(ItemTypeId.FromString(itemId));
+        SendGoods(tradeId, items);
+    }
+
+    /// <summary>
+    /// The goods last sent, with the trade and the revision they were sent at, until the world's trade moves past that revision or the
+    /// world refuses them.
+    /// A change made meanwhile builds on these goods, rather than on the goods that the world has yet to replace.
+    /// </summary>
+    (int TradeId, int Revision, ItemBundle Goods)? _sentGoods;
+
+    /// <summary>
+    /// Returns the player's trade and their goods in it: the goods last sent if the world hasn't taken them up yet, or else the
+    /// world's.
+    /// </summary>
+    (int, ItemBundle)? CurrentGoods()
+    {
+        EntityId localId = MetaplayService.PlayerId ?? EntityId.None;
+        Trade?   trade   = World.Trades.TryGetTradeOf(localId);
+        if (trade?.TryGetSideOf(localId) is not TradeSide side)
+            return null;
+        if (_sentGoods is (int tradeId, int revision, ItemBundle sent) && tradeId == trade.Id && revision == trade.Revision)
+            return (trade.Id, sent);
+        return (trade.Id, side.Goods);
+    }
+
+    void SendGoods(int tradeId, MetaDictionary<ItemTypeId, int> items)
+    {
+        int        revision = World.Trades.ById.GetValueOrDefault(tradeId)?.Revision ?? 0;
+        ItemBundle goods    = new ItemBundle(items);
+        _sentGoods = (tradeId, revision, goods);
+        MetaplayService.EnqueueWorldAction(new WorldSetTradeGoods(tradeId, goods));
+    }
+
+    static string StatusText(bool confirmed, bool confirming) =>
+        confirmed    ? "Confirmed ✓"
+        : confirming ? "Confirming…"
+        : "Not ready";
+
+    void OnTradeActionRefused(WorldTradeAction action, MetaActionResult result) => InvokeAsync(() =>
+    {
+        if (action is WorldSetTradeGoods)
+            _sentGoods = null;
+        if (action is WorldConfirmTrade)
+            _confirming = null;
+        if (action is WorldConfirmTrade confirm && result == TradeResults.TradeChanged)
+        {
+            _confirmRefusedAt = (confirm.TradeId, World.Trades.ById.GetValueOrDefault(confirm.TradeId)?.Revision ?? -1);
+        }
+        else if (RefusalNote(action, result) is string note)
+            ShowNote(note, isGood: false);
+        Refresh();
+        StateHasChanged();
+    });
+
+    static string? RefusalNote(WorldTradeAction action, MetaActionResult result) =>
+        result == TradeResults.OutOfReach           ? "You're too far apart to trade"
+        : result == TradeResults.PartnerBusy        ? "They're already trading with someone"
+        : result == TradeResults.PartnerAway        ? "They're away right now"
+        : result == TradeResults.PartnerNotHere     ? "They've left the clearing"
+        : result == TradeResults.ProposalTooSoon    ? "Give them a moment before asking again"
+        : result == TradeResults.YouAreAway         ? "You're away right now"
+        : result == ActionResults.NotEnoughItems    ? "You don't have that many"
+        : result == TradeResults.GoodsUnchanged     ? null
+        : result == TradeResults.AlreadyConfirmed   ? null
+        : result == TradeResults.NoSuchTrade        ? null
+        : action is WorldProposeTrade               ? "You can't trade right now"
+        : "That didn't work";
+
+    void OnTradeEnded(Trade trade, TradeEndReason reason, EntityId causedBy) => InvokeAsync(() =>
+    {
+        _confirming = null;
+        EntityId localId = MetaplayService.PlayerId ?? EntityId.None;
+        string   other   = trade.TryGetOtherSideOf(localId)?.Name ?? "The other player";
+        bool     byMe    = causedBy == localId;
+        (string? text, bool good) = reason switch
+        {
+            TradeEndReason.Completed    => ("Trade complete! Your new items are in your inventory.", true),
+            TradeEndReason.Declined     => (byMe ? null : $"{other} declined the trade.", false),
+            TradeEndReason.Cancelled    => (byMe ? "Trade cancelled." : $"Trade cancelled — {other} cancelled it.", false),
+            TradeEndReason.WalkedAway   => (byMe ? "Trade cancelled — you walked away."
+                                            : causedBy == EntityId.None ? "Trade cancelled — you're too far apart."
+                                            : $"Trade cancelled — {other} walked away.", false),
+            TradeEndReason.Left         => ($"Trade cancelled — {other} left the clearing.", false),
+            TradeEndReason.Disconnected => (byMe ? "Trade cancelled — you lost your connection." : $"Trade cancelled — {other} lost their connection.", false),
+            TradeEndReason.Failed       => (byMe ? "The trade didn't go through: you no longer had all of your goods, or no room for theirs. Nothing was exchanged."
+                                            : causedBy == EntityId.None ? "The trade didn't go through. Nothing was exchanged."
+                                            : $"The trade didn't go through: {other} no longer had all of their goods. Nothing was exchanged.", false),
+            _                           => (null, false),
+        };
+        if (text != null)
+            ShowNote(text, good);
+        StateHasChanged();
+    });
+
+    void ShowNote(string note, bool isGood) => Notes.Show(MapNoteSource.Trade, note, isGood);
+
+    public void Dispose()
+    {
+        MetaplayService.WorldClient.TradeEnded -= OnTradeEnded;
+        MetaplayService.WorldClient.TradeActionRefused -= OnTradeActionRefused;
+    }
+}

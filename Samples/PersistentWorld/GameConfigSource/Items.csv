@@ -1,0 +1,25 @@
+Id #key,DisplayName,Category,Icon,ClothingSlot,ClothingArt,IconArt
+coin,Coin,money,🪙,,,
+carrot-seeds,Carrot seeds,seeds,🌱,,,carrot-seeds
+tomato-seeds,Tomato seeds,seeds,🌿,,,tomato-seeds
+pumpkin-seeds,Pumpkin seeds,seeds,🌰,,,pumpkin-seeds
+pink-flower-seeds,Pink flower seeds,seeds,🪴,,,pink-flower-seeds
+carrot,Carrot,produce,🥕,,,carrot
+tomato,Tomato,produce,🍅,,,tomato
+pumpkin,Pumpkin,produce,🎃,,,pumpkin
+pink-flower,Pink flower,produce,🌸,,,pink-flower
+straw-hat,Straw hat,clothing,👒,head,straw-hat,straw-hat
+blue-cap,Blue cap,clothing,🧢,head,blue-cap,blue-cap
+coral-tunic,Coral tunic,clothing,👚,top,coral-tunic,coral-tunic
+blue-overalls,Blue overalls,clothing,👖,bottom,blue-overalls,blue-overalls
+rain-boots,Rain boots,clothing,👢,feet,rain-boots,rain-boots
+wool-beanie,Wool beanie,clothing,🧶,head,wool-beanie,wool-beanie
+red-cap,Red cap,clothing,🧢,head,red-cap,red-cap
+plaid-shirt,Plaid shirt,clothing,👕,top,plaid-shirt,plaid-shirt
+sage-tunic,Sage tunic,clothing,👚,top,sage-tunic,sage-tunic
+sky-tunic,Sky tunic,clothing,👕,top,sky-tunic,sky-tunic
+work-trousers,Work trousers,clothing,👖,bottom,work-trousers,work-trousers
+brown-overalls,Brown overalls,clothing,👖,bottom,brown-overalls,brown-overalls
+leather-boots,Leather boots,clothing,🥾,feet,leather-boots,leather-boots
+mustard-boots,Mustard boots,clothing,👢,feet,mustard-boots,mustard-boots
+shovel,Shovel,tools,🪏,,,

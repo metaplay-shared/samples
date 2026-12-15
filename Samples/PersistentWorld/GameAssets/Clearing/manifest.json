@@ -1,0 +1,1345 @@
+{
+  "tileSize": 64,
+  "characterFrame": [
+    128,
+    176
+  ],
+  "characterAnchor": [
+    64,
+    152
+  ],
+  "directions": [
+    "south",
+    "west",
+    "east",
+    "north"
+  ],
+  "layerOrder": [
+    "base",
+    "top",
+    "bottom",
+    "feet",
+    "hands",
+    "head"
+  ],
+  "assets": {
+    "terrain.grass": {
+      "file": "terrain/grass.webp",
+      "width": 128,
+      "height": 128,
+      "tileSize": [
+        64,
+        64
+      ],
+      "repeat": true,
+      "blocked": false
+    },
+    "terrain.dirt": {
+      "file": "terrain/dirt.webp",
+      "width": 128,
+      "height": 128,
+      "tileSize": [
+        64,
+        64
+      ],
+      "repeat": true,
+      "blocked": false
+    },
+    "terrain.soil": {
+      "file": "terrain/soil.webp",
+      "width": 128,
+      "height": 128,
+      "tileSize": [
+        64,
+        64
+      ],
+      "repeat": true,
+      "blocked": false
+    },
+    "terrain.water": {
+      "file": "terrain/water.webp",
+      "width": 128,
+      "height": 128,
+      "tileSize": [
+        64,
+        64
+      ],
+      "repeat": true,
+      "blocked": true
+    },
+    "prop.deciduous-tree": {
+      "file": "props/deciduous-tree.webp",
+      "width": 116,
+      "height": 128,
+      "anchor": [
+        58,
+        125
+      ],
+      "blocked": true,
+      "footprint": [
+        1,
+        1
+      ]
+    },
+    "prop.pine-tree": {
+      "file": "props/pine-tree.webp",
+      "width": 104,
+      "height": 141,
+      "anchor": [
+        52,
+        138
+      ],
+      "blocked": true,
+      "footprint": [
+        1,
+        1
+      ]
+    },
+    "prop.boulder": {
+      "file": "props/boulder.webp",
+      "width": 88,
+      "height": 63,
+      "anchor": [
+        44,
+        60
+      ],
+      "blocked": true,
+      "footprint": [
+        1,
+        1
+      ]
+    },
+    "prop.cliff": {
+      "file": "props/cliff.webp",
+      "width": 132,
+      "height": 125,
+      "anchor": [
+        66,
+        122
+      ],
+      "blocked": true,
+      "footprint": [
+        2,
+        1
+      ]
+    },
+    "prop.wildflowers": {
+      "file": "props/wildflowers.webp",
+      "width": 34,
+      "height": 31,
+      "anchor": [
+        17,
+        28
+      ],
+      "blocked": false,
+      "footprint": [
+        1,
+        1
+      ]
+    },
+    "prop.grass-tuft": {
+      "file": "props/grass-tuft.webp",
+      "width": 28,
+      "height": 21,
+      "anchor": [
+        14,
+        18
+      ],
+      "blocked": false,
+      "footprint": [
+        1,
+        1
+      ]
+    },
+    "prop.ownership-sign": {
+      "file": "props/ownership-sign.webp",
+      "width": 50,
+      "height": 56,
+      "anchor": [
+        25,
+        53
+      ],
+      "blocked": false,
+      "footprint": [
+        1,
+        1
+      ]
+    },
+    "prop.merchant": {
+      "file": "props/merchant.webp",
+      "width": 132,
+      "height": 207,
+      "anchor": [
+        66,
+        204
+      ],
+      "blocked": true,
+      "footprint": [
+        2,
+        2
+      ]
+    },
+    "base.south": {
+      "file": "characters/base-south.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "direction": "south",
+      "animation": "idle"
+    },
+    "hands.south": {
+      "file": "characters/hands-south.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "direction": "south",
+      "layer": "hands"
+    },
+    "base.west": {
+      "file": "characters/base-west.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "direction": "west",
+      "animation": "idle"
+    },
+    "hands.west": {
+      "file": "characters/hands-west.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "direction": "west",
+      "layer": "hands"
+    },
+    "base.east": {
+      "file": "characters/base-east.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "direction": "east",
+      "animation": "idle"
+    },
+    "hands.east": {
+      "file": "characters/hands-east.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "direction": "east",
+      "layer": "hands"
+    },
+    "base.north": {
+      "file": "characters/base-north.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "direction": "north",
+      "animation": "idle"
+    },
+    "hands.north": {
+      "file": "characters/hands-north.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "direction": "north",
+      "layer": "hands"
+    },
+    "straw-hat.south": {
+      "file": "clothing/straw-hat-south.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "head",
+      "direction": "south"
+    },
+    "straw-hat.west": {
+      "file": "clothing/straw-hat-west.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "head",
+      "direction": "west"
+    },
+    "straw-hat.east": {
+      "file": "clothing/straw-hat-east.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "head",
+      "direction": "east"
+    },
+    "straw-hat.north": {
+      "file": "clothing/straw-hat-north.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "head",
+      "direction": "north"
+    },
+    "blue-cap.south": {
+      "file": "clothing/blue-cap-south.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "head",
+      "direction": "south"
+    },
+    "blue-cap.west": {
+      "file": "clothing/blue-cap-west.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "head",
+      "direction": "west"
+    },
+    "blue-cap.east": {
+      "file": "clothing/blue-cap-east.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "head",
+      "direction": "east"
+    },
+    "blue-cap.north": {
+      "file": "clothing/blue-cap-north.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "head",
+      "direction": "north"
+    },
+    "coral-tunic.south": {
+      "file": "clothing/coral-tunic-south.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "top",
+      "direction": "south"
+    },
+    "coral-tunic.west": {
+      "file": "clothing/coral-tunic-west.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "top",
+      "direction": "west"
+    },
+    "coral-tunic.east": {
+      "file": "clothing/coral-tunic-east.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "top",
+      "direction": "east"
+    },
+    "coral-tunic.north": {
+      "file": "clothing/coral-tunic-north.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "top",
+      "direction": "north"
+    },
+    "blue-overalls.south": {
+      "file": "clothing/blue-overalls-south.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "bottom",
+      "direction": "south",
+      "eraseUnder": [
+        [
+          28,
+          121,
+          72,
+          14
+        ]
+      ]
+    },
+    "blue-overalls.west": {
+      "file": "clothing/blue-overalls-west.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "bottom",
+      "direction": "west",
+      "eraseUnder": [
+        [
+          30,
+          124,
+          68,
+          11
+        ]
+      ]
+    },
+    "blue-overalls.east": {
+      "file": "clothing/blue-overalls-east.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "bottom",
+      "direction": "east",
+      "eraseUnder": [
+        [
+          30,
+          124,
+          68,
+          11
+        ]
+      ]
+    },
+    "blue-overalls.north": {
+      "file": "clothing/blue-overalls-north.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "bottom",
+      "direction": "north",
+      "eraseUnder": [
+        [
+          28,
+          121,
+          72,
+          14
+        ]
+      ]
+    },
+    "rain-boots.south": {
+      "file": "clothing/rain-boots-south.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "feet",
+      "direction": "south",
+      "eraseUnder": [
+        [
+          42,
+          137,
+          45,
+          39
+        ]
+      ]
+    },
+    "rain-boots.west": {
+      "file": "clothing/rain-boots-west.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "feet",
+      "direction": "west",
+      "eraseUnder": [
+        [
+          46,
+          137,
+          32,
+          39
+        ]
+      ]
+    },
+    "rain-boots.east": {
+      "file": "clothing/rain-boots-east.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "feet",
+      "direction": "east",
+      "eraseUnder": [
+        [
+          50,
+          137,
+          33,
+          39
+        ]
+      ]
+    },
+    "rain-boots.north": {
+      "file": "clothing/rain-boots-north.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "feet",
+      "direction": "north",
+      "eraseUnder": [
+        [
+          41,
+          137,
+          45,
+          39
+        ]
+      ]
+    },
+    "wool-beanie.south": {
+      "file": "clothing/wool-beanie-south.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "head",
+      "direction": "south"
+    },
+    "wool-beanie.west": {
+      "file": "clothing/wool-beanie-west.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "head",
+      "direction": "west"
+    },
+    "wool-beanie.east": {
+      "file": "clothing/wool-beanie-east.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "head",
+      "direction": "east"
+    },
+    "wool-beanie.north": {
+      "file": "clothing/wool-beanie-north.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "head",
+      "direction": "north"
+    },
+    "plaid-shirt.south": {
+      "file": "clothing/plaid-shirt-south.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "top",
+      "direction": "south"
+    },
+    "plaid-shirt.west": {
+      "file": "clothing/plaid-shirt-west.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "top",
+      "direction": "west"
+    },
+    "plaid-shirt.east": {
+      "file": "clothing/plaid-shirt-east.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "top",
+      "direction": "east"
+    },
+    "plaid-shirt.north": {
+      "file": "clothing/plaid-shirt-north.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "top",
+      "direction": "north"
+    },
+    "work-trousers.south": {
+      "file": "clothing/work-trousers-south.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "bottom",
+      "direction": "south"
+    },
+    "work-trousers.west": {
+      "file": "clothing/work-trousers-west.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "bottom",
+      "direction": "west"
+    },
+    "work-trousers.east": {
+      "file": "clothing/work-trousers-east.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "bottom",
+      "direction": "east"
+    },
+    "work-trousers.north": {
+      "file": "clothing/work-trousers-north.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "bottom",
+      "direction": "north"
+    },
+    "leather-boots.south": {
+      "file": "clothing/leather-boots-south.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "feet",
+      "direction": "south",
+      "eraseUnder": [
+        [
+          42,
+          137,
+          45,
+          39
+        ]
+      ]
+    },
+    "leather-boots.west": {
+      "file": "clothing/leather-boots-west.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "feet",
+      "direction": "west",
+      "eraseUnder": [
+        [
+          46,
+          137,
+          32,
+          39
+        ]
+      ]
+    },
+    "leather-boots.east": {
+      "file": "clothing/leather-boots-east.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "feet",
+      "direction": "east",
+      "eraseUnder": [
+        [
+          50,
+          137,
+          33,
+          39
+        ]
+      ]
+    },
+    "leather-boots.north": {
+      "file": "clothing/leather-boots-north.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "feet",
+      "direction": "north",
+      "eraseUnder": [
+        [
+          41,
+          137,
+          45,
+          39
+        ]
+      ]
+    },
+    "red-cap.south": {
+      "file": "clothing/red-cap-south.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "head",
+      "direction": "south"
+    },
+    "red-cap.west": {
+      "file": "clothing/red-cap-west.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "head",
+      "direction": "west"
+    },
+    "red-cap.east": {
+      "file": "clothing/red-cap-east.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "head",
+      "direction": "east"
+    },
+    "red-cap.north": {
+      "file": "clothing/red-cap-north.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "head",
+      "direction": "north"
+    },
+    "sage-tunic.south": {
+      "file": "clothing/sage-tunic-south.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "top",
+      "direction": "south"
+    },
+    "sage-tunic.west": {
+      "file": "clothing/sage-tunic-west.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "top",
+      "direction": "west"
+    },
+    "sage-tunic.east": {
+      "file": "clothing/sage-tunic-east.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "top",
+      "direction": "east"
+    },
+    "sage-tunic.north": {
+      "file": "clothing/sage-tunic-north.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "top",
+      "direction": "north"
+    },
+    "sky-tunic.south": {
+      "file": "clothing/sky-tunic-south.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "top",
+      "direction": "south"
+    },
+    "sky-tunic.west": {
+      "file": "clothing/sky-tunic-west.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "top",
+      "direction": "west"
+    },
+    "sky-tunic.east": {
+      "file": "clothing/sky-tunic-east.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "top",
+      "direction": "east"
+    },
+    "sky-tunic.north": {
+      "file": "clothing/sky-tunic-north.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "top",
+      "direction": "north"
+    },
+    "brown-overalls.south": {
+      "file": "clothing/brown-overalls-south.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "bottom",
+      "direction": "south",
+      "eraseUnder": [
+        [
+          28,
+          121,
+          72,
+          14
+        ]
+      ]
+    },
+    "brown-overalls.west": {
+      "file": "clothing/brown-overalls-west.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "bottom",
+      "direction": "west",
+      "eraseUnder": [
+        [
+          30,
+          124,
+          68,
+          11
+        ]
+      ]
+    },
+    "brown-overalls.east": {
+      "file": "clothing/brown-overalls-east.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "bottom",
+      "direction": "east",
+      "eraseUnder": [
+        [
+          30,
+          124,
+          68,
+          11
+        ]
+      ]
+    },
+    "brown-overalls.north": {
+      "file": "clothing/brown-overalls-north.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "bottom",
+      "direction": "north",
+      "eraseUnder": [
+        [
+          28,
+          121,
+          72,
+          14
+        ]
+      ]
+    },
+    "mustard-boots.south": {
+      "file": "clothing/mustard-boots-south.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "feet",
+      "direction": "south",
+      "eraseUnder": [
+        [
+          42,
+          137,
+          45,
+          39
+        ]
+      ]
+    },
+    "mustard-boots.west": {
+      "file": "clothing/mustard-boots-west.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "feet",
+      "direction": "west",
+      "eraseUnder": [
+        [
+          46,
+          137,
+          32,
+          39
+        ]
+      ]
+    },
+    "mustard-boots.east": {
+      "file": "clothing/mustard-boots-east.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "feet",
+      "direction": "east",
+      "eraseUnder": [
+        [
+          50,
+          137,
+          33,
+          39
+        ]
+      ]
+    },
+    "mustard-boots.north": {
+      "file": "clothing/mustard-boots-north.webp",
+      "width": 128,
+      "height": 176,
+      "anchor": [
+        64,
+        152
+      ],
+      "slot": "feet",
+      "direction": "north",
+      "eraseUnder": [
+        [
+          41,
+          137,
+          45,
+          39
+        ]
+      ]
+    },
+    "icon.straw-hat": {
+      "file": "icons/straw-hat.webp",
+      "width": 96,
+      "height": 96,
+      "group": "icons"
+    },
+    "icon.blue-cap": {
+      "file": "icons/blue-cap.webp",
+      "width": 96,
+      "height": 96,
+      "group": "icons"
+    },
+    "icon.coral-tunic": {
+      "file": "icons/coral-tunic.webp",
+      "width": 96,
+      "height": 96,
+      "group": "icons"
+    },
+    "icon.blue-overalls": {
+      "file": "icons/blue-overalls.webp",
+      "width": 96,
+      "height": 96,
+      "group": "icons"
+    },
+    "icon.rain-boots": {
+      "file": "icons/rain-boots.webp",
+      "width": 96,
+      "height": 96,
+      "group": "icons"
+    },
+    "icon.wool-beanie": {
+      "file": "icons/wool-beanie.webp",
+      "width": 96,
+      "height": 96,
+      "group": "icons"
+    },
+    "icon.plaid-shirt": {
+      "file": "icons/plaid-shirt.webp",
+      "width": 96,
+      "height": 96,
+      "group": "icons"
+    },
+    "icon.work-trousers": {
+      "file": "icons/work-trousers.webp",
+      "width": 96,
+      "height": 96,
+      "group": "icons"
+    },
+    "icon.leather-boots": {
+      "file": "icons/leather-boots.webp",
+      "width": 96,
+      "height": 96,
+      "group": "icons"
+    },
+    "icon.red-cap": {
+      "file": "icons/red-cap.webp",
+      "width": 96,
+      "height": 96,
+      "group": "icons"
+    },
+    "icon.sage-tunic": {
+      "file": "icons/sage-tunic.webp",
+      "width": 96,
+      "height": 96,
+      "group": "icons"
+    },
+    "icon.sky-tunic": {
+      "file": "icons/sky-tunic.webp",
+      "width": 96,
+      "height": 96,
+      "group": "icons"
+    },
+    "icon.brown-overalls": {
+      "file": "icons/brown-overalls.webp",
+      "width": 96,
+      "height": 96,
+      "group": "icons"
+    },
+    "icon.mustard-boots": {
+      "file": "icons/mustard-boots.webp",
+      "width": 96,
+      "height": 96,
+      "group": "icons"
+    },
+    "icon.carrot": {
+      "file": "icons/carrot.webp",
+      "width": 96,
+      "height": 96,
+      "group": "icons"
+    },
+    "icon.tomato": {
+      "file": "icons/tomato.webp",
+      "width": 96,
+      "height": 96,
+      "group": "icons"
+    },
+    "icon.pumpkin": {
+      "file": "icons/pumpkin.webp",
+      "width": 96,
+      "height": 96,
+      "group": "icons"
+    },
+    "icon.pink-flower": {
+      "file": "icons/pink-flower.webp",
+      "width": 96,
+      "height": 96,
+      "group": "icons"
+    },
+    "icon.carrot-seeds": {
+      "file": "icons/carrot-seeds.webp",
+      "width": 96,
+      "height": 96,
+      "group": "icons"
+    },
+    "icon.tomato-seeds": {
+      "file": "icons/tomato-seeds.webp",
+      "width": 96,
+      "height": 96,
+      "group": "icons"
+    },
+    "icon.pumpkin-seeds": {
+      "file": "icons/pumpkin-seeds.webp",
+      "width": 96,
+      "height": 96,
+      "group": "icons"
+    },
+    "icon.pink-flower-seeds": {
+      "file": "icons/pink-flower-seeds.webp",
+      "width": 96,
+      "height": 96,
+      "group": "icons"
+    },
+    "crop.carrot-ripe": {
+      "file": "props/crop-carrot-ripe.webp",
+      "width": 68,
+      "height": 58,
+      "group": "crops",
+      "crop": "carrot",
+      "stage": "ripe",
+      "anchor": [
+        34,
+        55
+      ],
+      "blocked": false,
+      "footprint": [
+        1,
+        1
+      ]
+    },
+    "crop.tomato-ripe": {
+      "file": "props/crop-tomato-ripe.webp",
+      "width": 68,
+      "height": 94,
+      "group": "crops",
+      "crop": "tomato",
+      "stage": "ripe",
+      "anchor": [
+        34,
+        91
+      ],
+      "blocked": false,
+      "footprint": [
+        1,
+        1
+      ]
+    },
+    "crop.pumpkin-ripe": {
+      "file": "props/crop-pumpkin-ripe.webp",
+      "width": 68,
+      "height": 64,
+      "group": "crops",
+      "crop": "pumpkin",
+      "stage": "ripe",
+      "anchor": [
+        34,
+        61
+      ],
+      "blocked": false,
+      "footprint": [
+        1,
+        1
+      ]
+    },
+    "crop.pink-flower-ripe": {
+      "file": "props/crop-pink-flower-ripe.webp",
+      "width": 68,
+      "height": 84,
+      "group": "crops",
+      "crop": "pink-flower",
+      "stage": "ripe",
+      "anchor": [
+        34,
+        81
+      ],
+      "blocked": false,
+      "footprint": [
+        1,
+        1
+      ]
+    },
+    "crop.sprout": {
+      "file": "props/crop-sprout.webp",
+      "width": 40,
+      "height": 27,
+      "group": "crops",
+      "stage": "sprout",
+      "anchor": [
+        20,
+        24
+      ],
+      "blocked": false,
+      "footprint": [
+        1,
+        1
+      ]
+    },
+    "crop.carrot-growing": {
+      "file": "props/crop-carrot-growing.webp",
+      "width": 52,
+      "height": 56,
+      "group": "crops",
+      "crop": "carrot",
+      "stage": "growing",
+      "anchor": [
+        26,
+        53
+      ],
+      "blocked": false,
+      "footprint": [
+        1,
+        1
+      ]
+    },
+    "crop.tomato-growing": {
+      "file": "props/crop-tomato-growing.webp",
+      "width": 60,
+      "height": 72,
+      "group": "crops",
+      "crop": "tomato",
+      "stage": "growing",
+      "anchor": [
+        30,
+        69
+      ],
+      "blocked": false,
+      "footprint": [
+        1,
+        1
+      ]
+    },
+    "crop.pumpkin-growing": {
+      "file": "props/crop-pumpkin-growing.webp",
+      "width": 60,
+      "height": 51,
+      "group": "crops",
+      "crop": "pumpkin",
+      "stage": "growing",
+      "anchor": [
+        30,
+        48
+      ],
+      "blocked": false,
+      "footprint": [
+        1,
+        1
+      ]
+    },
+    "crop.pink-flower-growing": {
+      "file": "props/crop-pink-flower-growing.webp",
+      "width": 60,
+      "height": 69,
+      "group": "crops",
+      "crop": "pink-flower",
+      "stage": "growing",
+      "anchor": [
+        30,
+        66
+      ],
+      "blocked": false,
+      "footprint": [
+        1,
+        1
+      ]
+    },
+    "prop.big-tree": {
+      "file": "props/big-tree.webp",
+      "width": 204,
+      "height": 201,
+      "anchor": [
+        102,
+        198
+      ],
+      "blocked": true,
+      "footprint": [
+        2,
+        2
+      ]
+    }
+  }
+}

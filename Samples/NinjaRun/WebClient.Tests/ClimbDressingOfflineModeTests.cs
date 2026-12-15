@@ -13,7 +13,7 @@ namespace WebClient.Tests;
 [TestFixture]
 public class ClimbDressingOfflineModeTests : OfflinePageTest
 {
-    private static readonly string OfflineUrl = ClientUrl(query: "offline");
+    private static string OfflineUrl => ClientUrl(query: "offline");
 
     [Test]
     public async Task ReachingTheBottomTorii_SweepsTheShadowAcrossTheSlope()

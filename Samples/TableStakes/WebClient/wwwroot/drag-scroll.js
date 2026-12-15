@@ -11,10 +11,6 @@
     // Selector for the elements that drag scrolling applies to.
     var SURFACE = '[data-drag-scroll]';
 
-    // Selector for an open modal dialog. While a modal is open, a drag must not scroll anything outside it
-    // (see resolveSurface).
-    var MODAL = '[aria-modal="true"]';
-
     // Class on the surface under the pointer when a drag would scroll it. The grab cursor CSS keys off this
     // class rather than the data-drag-scroll attribute, so a surface that cannot scroll shows no grab cursor.
     var DRAGGABLE_CLASS = 'is-drag-scrollable';
@@ -60,25 +56,12 @@
             || el.scrollWidth - el.clientWidth > OVERFLOW_EPSILON_PX;
     }
 
-    // Returns the drag-scroll surface for a press on target, or null when there is none. While a modal is
-    // open, returns null unless both target and the surface are inside the modal. The modal's scrim is a DOM
-    // child of the page's scroll surface (it is only visually detached by `position: fixed`), so a `closest()`
-    // walk from a press on the scrim would otherwise find the page behind the dialog and scroll it.
+    // Returns the drag-scroll surface for a press on target, or null when there is none. The walk stops at a
+    // dialog: a dialog is a DOM child of the page's scroll surface (only the browser's top layer detaches it
+    // visually), so a press on its dimmed area would otherwise find the page behind it and scroll it.
     function resolveSurface(target) {
-        var modals = document.querySelectorAll(MODAL);
-        for (var i = 0; i < modals.length; i++) {
-            if (!modals[i].contains(target))
-                return null;
-        }
-
-        var candidate = target.closest(SURFACE);
-
-        for (var j = 0; j < modals.length; j++) {
-            if (candidate !== null && !modals[j].contains(candidate))
-                return null;
-        }
-
-        return candidate;
+        var hit = target.closest(SURFACE + ', dialog');
+        return hit !== null && hit.matches(SURFACE) ? hit : null;
     }
 
     function markDraggable(el) {

@@ -39,7 +39,8 @@ screens say are decided once, in the code every client shares. So are the globe'
 over, between the menu and a match and from one match to the next. Each client draws them its own way.
 
 When the connection is lost, every client reconnects on its own a few times in a row when the SDK recommends it, and
-otherwise tells the player why and offers to reconnect, with the same texts.
+otherwise tells the player why and offers to reconnect, with the same texts. The web client also reconnects without
+the player when the page shows again.
 
 ## Code
 

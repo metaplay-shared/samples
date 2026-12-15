@@ -1,0 +1,200 @@
+/* ---------------------------------------------------------------------------
+   Trading with another player (Components/Trading/TradePanel.razor): the pill to propose a trade and the prompts, in the
+   lane of the world's bottom slot above the bottom bar, and the trade sheet, a bottom sheet like the inventory's. The panel
+   itself has no box: what it shows takes its place in the slot's column as the other pills do, and an empty panel takes
+   none.
+   --------------------------------------------------------------------------- */
+.world-bottom > .trade-panel {
+    display: contents;
+}
+
+.trade-panel > * {
+    pointer-events: auto;
+}
+
+/* A prompt fills the lane. */
+.trade-panel > .trade-prompt {
+    align-self: stretch;
+}
+
+.trade-action {
+    border-color: var(--accent-amber);
+}
+
+.trade-action-icon {
+    font-size: 1.25rem;
+    line-height: 1;
+}
+
+.trade-prompt {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.75rem;
+    border-radius: 1rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    box-shadow: 0 2px 6px rgba(40, 50, 20, 0.22);
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}
+
+.trade-prompt-actions,
+.trade-actions {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.trade-prompt-actions > *,
+.trade-actions > * {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+/* The trade sheet has a fixed frame (.has-frame, app.css), the same in every state of the trade, so that it holds still as
+   goods, confirmations and notes come and go: the title at the top, the note and the actions (or "Trading…") at the bottom, and
+   both sides' goods and the picker between them. The map keeps the player's character above it, as above every sheet (WorldMapView). */
+.trade-sheet {
+    gap: 0.6rem;
+}
+
+/* The other player's name wraps rather than being cut, here and over their goods. */
+.trade-sheet-header h2 {
+    font-size: 1.15rem;
+    overflow-wrap: anywhere;
+}
+
+.trade-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.5rem;
+}
+
+.trade-column {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+    padding: 0.4rem 0.5rem;
+    border-radius: 0.9rem;
+    border: 1px solid var(--border-color);
+    background: var(--bg-primary);
+}
+
+.trade-column h3 {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+
+.trade-goods-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    min-height: 2.6rem;
+}
+
+.trade-goods-list > li {
+    position: relative;
+}
+
+.trade-goods-icon {
+    width: 2.4rem;
+    height: 2.4rem;
+    font-size: 1.7rem;
+    border-radius: 0.7rem;
+    background: var(--bg-secondary);
+}
+
+.trade-goods-remove {
+    position: absolute;
+    top: -0.35rem;
+    left: -0.35rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 999px;
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+}
+
+.trade-goods-remove svg {
+    width: 0.8rem;
+    height: 0.8rem;
+    fill: none;
+    stroke: var(--text-secondary);
+    stroke-width: 2.5;
+    stroke-linecap: round;
+}
+
+.trade-goods-empty {
+    min-height: 2.6rem;
+    display: flex;
+    align-items: center;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+}
+
+.trade-status {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--text-secondary);
+}
+
+.trade-status.is-confirmed {
+    color: var(--accent-green);
+}
+
+.trade-sheet-note {
+    padding: 0.45rem 0.65rem;
+    border-radius: 0.7rem;
+    font-size: 0.85rem;
+    background: color-mix(in srgb, var(--accent-amber) 14%, var(--bg-card));
+    border: 1px solid color-mix(in srgb, var(--accent-amber) 40%, transparent);
+}
+
+.trade-resolving {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+}
+
+.trade-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.trade-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.35rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.trade-picker-grid .inventory-slot {
+    padding: 0.25rem 0.1rem;
+}
+
+.trade-picker-grid .inventory-slot-icon {
+    width: 2.2rem;
+    height: 2.2rem;
+    font-size: 1.6rem;
+}
+
+.trade-prompt button:focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--accent-amber) 80%, transparent);
+    outline-offset: 2px;
+}
+
+.trade-actions > button {
+    min-height: 2.75rem;
+    font-size: 0.95rem;
+}

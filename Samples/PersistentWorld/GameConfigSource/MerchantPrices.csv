@@ -1,0 +1,24 @@
+Item #key,BuyPrice,SellPrice,SecondHandPrice
+carrot-seeds,3,1,
+tomato-seeds,5,2,
+pumpkin-seeds,8,4,
+pink-flower-seeds,6,3,
+carrot,,2,3
+tomato,,3,5
+pumpkin,,16,24
+pink-flower,,6,9
+shovel,5,2,
+straw-hat,,5,
+blue-cap,,5,
+coral-tunic,,6,
+blue-overalls,,8,
+rain-boots,,5,
+wool-beanie,14,7,
+red-cap,10,5,
+plaid-shirt,18,9,
+sage-tunic,12,6,
+sky-tunic,12,6,
+work-trousers,16,8,
+brown-overalls,16,8,
+leather-boots,14,7,
+mustard-boots,10,5,

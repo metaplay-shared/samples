@@ -55,6 +55,20 @@ test needs a run for before adding one: assert on the run another test already p
 run, and reach the Skill tree's upper tiers with the developer course tools' Orb grant
 (`PlayerDeveloperGrantOrbs`) rather than with more runs.
 
+Treat a slower test suite as a problem. When a change makes an existing test slower, or adds more run time than its
+new tests need, fix that in the same change. A browser test that takes much longer than the others needs a reason,
+such as a full run. For browser tests:
+
+- **Use a browser test only for behavior that needs the UI.** Put rules, edge cases and long sequences of play in
+  unit tests.
+- **Delete a test that only restates data**, such as a tuned value or a config item, or that repeats what another
+  test proves.
+- **Wait on state, never a fixed time.** Playwright's `Expect(...)` retries until the condition holds. To prove that
+  something does not happen, wait for a state change that comes after the point where it would have happened, then
+  check. Use a fixed wait only when no such state change exists.
+- **Never depend on another test's player or on test order.** The tests run in parallel.
+- **Fix a test that passes only on a rerun.** The harness does not retry a failed test.
+
 ```bash
 dotnet test Backend/SharedCode.Tests/SharedCode.Tests.csproj   # unit — run after a shared-code change
 dotnet test Backend/Server.Tests/Server.Tests.csproj           # unit — run after a server-logic change, and after a shared-code change it uses

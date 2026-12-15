@@ -8,12 +8,11 @@ namespace WebClient.Tests;
 /// loses the game server on the menu, and gets back to the menu once the server is up again.
 /// <para>
 /// The fixture owns its game server (<see cref="GameServerProcess"/>), which it stops and starts when the scenario
-/// says so, so the harness runs it in a phase of its own after stopping the shared server (<c>e2e.toml</c>, the
-/// <c>OwnServer</c> category). Its tests run one at a time.
+/// says so. While it runs, every client connects to it (<see cref="MegatonStack.ClientUrl"/>,
+/// <see cref="MegatonStack.ClientTcpPort"/>). Its tests run one at a time.
 /// </para>
 /// </summary>
 [TestFixture]
-[Category("OwnServer")]
 [NonParallelizable]
 public class AutoplayReconnectTests : AutoplayTestBase
 {

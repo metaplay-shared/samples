@@ -1,0 +1,10 @@
+# A few bots by default, enough to see them join a world and walk. For more, such as to fill a world, pass the number on
+# the command line: `metaplay dev botclient -- -MaxBots=50` (or `dotnet run -- --Bot:MaxBots=50` in this directory).
+# Where the bots connect (Bot:ServerHost, Bot:ServerPort, Bot:CdnBaseUrl) defaults to a hand-started local server;
+# tools/run-local.py starts bots against a stack of its own. How the bots behave in a world is BotBehaviour
+# (BotBehaviourOptions.cs), which Options.local.yaml can change while they run.
+Bot:
+  MaxBots:                  3
+  SpawnRate:                10
+  ExpectedSessionDuration:  00:02:00
+  #ForceConflictingPlayerId: true

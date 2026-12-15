@@ -13,7 +13,7 @@ namespace WebClient.Tests;
 [TestFixture]
 public class ConnectionOverlayTests : PlaywrightPageTest
 {
-    private static readonly string HomeUrl = ClientUrl();
+    private static string HomeUrl => ClientUrl();
 
     private static ILocator Dialog(IPage page, string name) => page.GetByRole(AriaRole.Alertdialog, new() { Name = name });
 

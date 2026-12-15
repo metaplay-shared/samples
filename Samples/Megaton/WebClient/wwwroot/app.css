@@ -1,12 +1,23 @@
-/* Megaton's styles, in plain CSS, loaded after WebClientBase's app-base.css (see index.html).
-   The base palette (navy + command-blue) is set in Program.cs via ThemeColors, which App.razor renders as CSS
-   variables (--bg-primary, --text-secondary, --accent-blue, ...); use them rather than colour values. The display
-   font, the element reset and the motion toolkit (.font-display, .animate-*, .btn-glossy) live in app-base.css. */
+/* Megaton's styles, in plain CSS, loaded after WebClientBase's app-base.css (see index.html). The display font, the
+   element reset and the motion toolkit (.font-display, .animate-*, .btn-glossy) live in app-base.css. */
 
 /* ---------------------------------------------------------------------------
-   Design tokens
-   New variables, not overrides, so defining them here is safe even though App.razor injects the theme :root block
-   after this stylesheet. The gold is the hero accent: the Play button and the briefing countdown.
+   The theme: the colours app-base.css and WebClientBase's components read, the war-room palette. The deep navy is
+   also the globe's background in globe.js, and globe.js reads --accent-amber, the armed warhead and its targets,
+   for the target reticles. index.html's theme-color and manifest.webmanifest repeat --bg-primary.
+   --------------------------------------------------------------------------- */
+:root {
+    --bg-primary: #02060a;
+    --bg-secondary: #070d15;
+    --bg-card: #0c141f;
+    --bg-hover: #16202e;
+    --border-color: rgba(255, 255, 255, 0.08);
+    --accent-blue: #1f7fff;
+    --accent-amber: #f5a623;
+}
+
+/* ---------------------------------------------------------------------------
+   Design tokens. The gold is the hero accent: the Play button and the briefing countdown.
    --------------------------------------------------------------------------- */
 :root {
     --accent-gold:       #f5c542;
@@ -14,31 +25,6 @@
     --accent-armed:      var(--accent-amber);
     --hero-glow:         rgba(245, 197, 66, 0.55);
     --hud-surface:       color-mix(in srgb, var(--bg-primary) 72%, transparent);
-}
-
-/* ---------------------------------------------------------------------------
-   Full-screen, app-like behaviour on phones: no pull-to-refresh, no double-tap zoom, no long-press selection
-   menus. Real controls stay selectable.
-   --------------------------------------------------------------------------- */
-html,
-body {
-    overscroll-behavior: none;
-    touch-action: manipulation;
-    -webkit-user-select: none;
-    user-select: none;
-    -webkit-touch-callout: none;
-}
-
-button,
-input,
-textarea,
-select {
-    -webkit-user-select: auto;
-    user-select: auto;
-}
-
-img {
-    -webkit-user-drag: none;
 }
 
 /* ---------------------------------------------------------------------------
@@ -152,12 +138,6 @@ img {
    Dialogs: matchmaking, the briefing and the round result
    --------------------------------------------------------------------------- */
 .mt-scrim {
-    position: fixed;
-    inset: 0;
-    z-index: 20;
-    display: flex;
-    align-items: center;
-    justify-content: center;
     padding: 0 2rem;
     background: rgba(0, 0, 0, 0.4);
 }
@@ -609,4 +589,14 @@ img {
     .arsenal-tile--ready::after {
         animation: none;
     }
+}
+
+/* The startup screen (WebClientBase's .mp-startup), before the client runs and in StartupSplash: a war-room
+   terminal, in monospace capitals under a command-blue glow. */
+.mp-startup {
+    background: radial-gradient(ellipse 55% 40% at 50% 50%, rgba(31, 127, 255, 0.12) 0%, transparent 70%);
+    font-family: ui-monospace, monospace;
+    font-size: 0.8rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
 }

@@ -1,5 +1,4 @@
 using Microsoft.Playwright;
-using Microsoft.Playwright.NUnit;
 using NUnit.Framework.Interfaces;
 using System.Diagnostics;
 
@@ -9,7 +8,7 @@ namespace WebClient.Tests;
 /// The base of the browser fixtures: where the client under test is, a check that it is this build, and a check after
 /// each test that it did not stop with an error.
 /// </summary>
-public abstract class GamePageTest : PageTest
+public abstract class GamePageTest : PageTestBase
 {
     /// <summary>
     /// The client under test's origin: the dev server's port from <c>WebClient/Properties/launchSettings.json</c>, or
@@ -29,7 +28,7 @@ public abstract class GamePageTest : PageTest
     }
 
     /// <summary>The client in offline mode. A test that opens it calls <see cref="ExpectNoGameServerConnections"/>.</summary>
-    protected static readonly string OfflineUrl = ClientUrl(query: "offline");
+    protected static string OfflineUrl => ClientUrl(query: "offline");
 
     /// <summary>
     /// Wait until the number <paramref name="counter"/> shows is at least <paramref name="atLeast"/>, and fail with

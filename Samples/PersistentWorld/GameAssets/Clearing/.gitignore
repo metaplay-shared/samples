@@ -1,0 +1,4 @@
+# Written by pack.cjs on every run, for looking at the art; regenerate them with `node pack.cjs`.
+preview-*.png
+# npm install's lockfile: the one dependency, sharp, is pinned in package.json.
+package-lock.json

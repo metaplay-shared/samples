@@ -15,6 +15,7 @@ public class MatchmakingDialogRenderTests : Bunit.TestContext
 {
     private NoSessionClientService Setup(MatchmakingStatus status)
     {
+        JSInterop.SetupGameDialog();
         NoSessionClientService client = Services.AddNoSessionClient(new NoSessionClientService());
         client.SetMatchmakingStatus(status);
         return client;

@@ -1,0 +1,145 @@
+@using Game.Logic
+@using Metaplay.Core.InGameMail
+@using Metaplay.Core.Player
+@inject MetaplayClientService MetaplayService
+@implements IDisposable
+
+@* The player's in-game mail, on the home screen between the clearing list and the player's things: what an operator sends from the
+   LiveOps Dashboard, to the player or to many players at once as a broadcast.
+   Each mail shows its title, its text and its attachments, the newest mail first. The player claims a mail's attachments, which
+   adds them to the things at home, and deletes a mail once its attachments are claimed. A count of the mails with attachments to
+   claim shows by the title.
+   Mail is only shown here, at home: the home screen shows only once all of the player's belongings are home, and mail that arrives
+   while the player is in a clearing waits in the inbox. Meanwhile the "Leave clearing" button shows a badge with the number of
+   unread mails (UnreadMail). This view marks each mail as read as it shows it, so the badge counts the mail that has arrived since
+   the player was last home.
+   The data-testids and data-mail-id are stable hooks for the E2E tests. *@
+<section data-testid="home-mail" class="home-mail animate-fade-in" aria-labelledby="home-mail-title">
+    <div class="home-mail__header">
+        <h2 id="home-mail-title" class="home-mail__title font-display">Mail</h2>
+        @if (_mail.NumUnclaimed > 0)
+        {
+            <span data-testid="home-mail-unclaimed" class="ui-badge ui-badge--warning">@_mail.NumUnclaimed to claim</span>
+        }
+    </div>
+
+    @if (_mail.Mails.Count == 0)
+    {
+        <span data-testid="home-mail-empty" class="home-mail__empty">No mail.</span>
+    }
+    else
+    {
+        <ul class="home-mail__list">
+            @foreach (HomeMailItem mail in _mail.Mails)
+            {
+                <li @key="mail.Id" data-testid="mail" data-mail-id="@mail.Id" class="mail-card @(mail.HasUnclaimed ? "is-unclaimed" : "")">
+                    <h3 data-testid="mail-title" class="mail-card__title font-display">@mail.Title</h3>
+                    @if (mail.Body.Length > 0)
+                    {
+                        <p data-testid="mail-body" class="mail-card__body">@mail.Body</p>
+                    }
+                    @if (mail.Attachments.Count > 0)
+                    {
+                        <ul class="mail-card__attachments" aria-label="Attached">
+                            @foreach (HomeMailAttachment attachment in mail.Attachments)
+                            {
+                                <li data-testid="mail-attachment" data-item-id="@attachment.ItemId" class="mail-attachment">
+                                    <ItemIcon Icon="attachment.Icon" />
+                                    <span data-testid="mail-attachment-label">@attachment.Name × @ItemCounts.Full(attachment.Count)</span>
+                                </li>
+                            }
+                        </ul>
+                    }
+                    <div class="mail-card__actions">
+                        @if (mail.HasUnclaimed)
+                        {
+                            <button type="button" data-testid="mail-claim" class="ui-button ui-button--small ui-button--primary"
+                                    @onclick="() => Claim(mail)">
+                                Claim
+                            </button>
+                        }
+                        else if (mail.IsClaimed)
+                        {
+                            <span data-testid="mail-claimed" class="ui-badge ui-badge--success">Claimed</span>
+                        }
+                        @if (mail.CanDelete)
+                        {
+                            <button type="button" data-testid="mail-delete" class="ui-button ui-button--small ui-button--secondary"
+                                    @onclick="() => Delete(mail)">
+                                Delete
+                            </button>
+                        }
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@code {
+    /// <summary>The mail shown, which is built again only when the inbox, the player's config or the player's language changes.</summary>
+    readonly HomeMail _mail = new HomeMail();
+
+    // The view has no parameters, so it doesn't re-render when its parent does.
+    // Instead, it follows the service, which tells it of every frame while connected, and it renders only when the inbox has changed.
+    protected override void OnInitialized()
+    {
+        MetaplayService.OnStateChanged += OnStateChanged;
+        Update();
+    }
+
+    void OnStateChanged() => InvokeAsync(() =>
+    {
+        if (Update())
+            StateHasChanged();
+    });
+
+    /// <summary>
+    /// Brings the mail up to date with the player's model, and marks the mail that it shows as read.
+    /// Returns whether the mail shown changed.
+    /// </summary>
+    bool Update()
+    {
+        PlayerModel player = MetaplayService.PlayerModel;
+        if (player == null)
+            return false;
+        bool changed = _mail.Update(player.MailInbox, player.GameConfig, player.Language);
+        MarkAsRead(player.MailInbox);
+        return changed;
+    }
+
+    /// <summary>
+    /// Marks each unread mail in the inbox as read with the SDK's action, because this view shows every mail in the inbox.
+    /// This runs on every frame. The client runs the action at once, so the mail is read by the next frame and the action is sent only
+    /// once for it.
+    /// <para>
+    /// The action changes only the mail's read flag and none of the player's belongings, so it needs no check that the belongings are
+    /// home.
+    /// </para>
+    /// </summary>
+    void MarkAsRead(List<PlayerMailItem> inbox)
+    {
+        foreach (PlayerMailItem mail in inbox)
+        {
+            // Without a session, the action doesn't run. The mail then stays unread, and is marked on a later frame.
+            if (!mail.IsRead)
+                MetaplayService.ExecuteAction(new PlayerToggleMailIsRead(mail.Id, isRead: true));
+        }
+    }
+
+    /// <summary>
+    /// Claims the mail's attachments with the SDK's action, which adds them to the player's things at home.
+    /// The client runs it at once, so the list and the things show the change on the next frame.
+    /// <para>
+    /// Mail is claimed only here, at home, but the server doesn't check that the belongings are home.
+    /// A claim from a world, which only a modified client could send, would add the items at home, where they wait and are merged in as
+    /// the belongings come back.
+    /// </para>
+    /// </summary>
+    void Claim(HomeMailItem mail) => MetaplayService.ExecuteAction(new PlayerConsumeMail(mail.Id));
+
+    /// <summary>Deletes the mail with the SDK's action, which the SDK allows once the mail's attachments have been claimed.</summary>
+    void Delete(HomeMailItem mail) => MetaplayService.ExecuteAction(new PlayerDeleteMail(mail.Id));
+
+    public void Dispose() => MetaplayService.OnStateChanged -= OnStateChanged;
+}

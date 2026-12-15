@@ -1,0 +1,54 @@
+# The browser test stack, run by run_e2e.py next to this file: `python3 run_e2e.py`.
+# See docs/testing.md, "The E2E harness".
+
+# Before the build: the stack's variant of the game config, the sheets with the override sheets in
+# GameConfigSource/E2EOverrides/ laid over them (the server boots from it, through testArgs below), and the game's
+# LiveOps Dashboard, which the server serves on its admin port and the suite tests there. tools/GameConfigGen refuses an
+# override naming a sheet, column or row the sheets don't have, which fails the run here rather than leaving a test
+# waiting out the real value.
+prebuild = [
+    ["dotnet", "run", "--project", "tools/GameConfigGen", "--",
+        "--overrides", "GameConfigSource/E2EOverrides", "--static", "tmp/e2e-config/StaticGameConfig.mpa"],
+    ["metaplay", "build", "dashboard"],
+]
+
+# One build of this solution builds the game server, the web client, the test assembly and the bot client. List only
+# projects the run starts or tests: the harness starts the outputs of this build with --no-build.
+build = "tools/e2e-stack.slnx"
+
+[server]
+project = "Backend/Server"
+
+# The server's direct UDP transport is off, so that the bots' world traffic takes the path a browser's does (a browser
+# can't use UDP).
+args = ["--DirectTransport:Enabled=false"]
+
+# The server's short config and timings (dropped with --plain-server), so that the tests don't wait out what a player
+# waits for. The tests read the values they depend on from E2E_SERVER_ARGS.
+#
+# - The game config: the variant that prebuild builds, in place of the committed archive. The path is relative to
+#   Backend/Server, where the server runs.
+# - Session linger: how long a departed player is shown away before they are removed. A second rather than a minute,
+#   so that the tests waiting for a closed client's session to end are quick. The player is removed about five seconds
+#   after that, which is how long the SDK keeps a session actor with nothing holding it awake.
+# - The game's own timings (Backend/Server/GameTimingOptions.cs): the world list follows players coming and going
+#   within a fraction of a second rather than several, and an empty world stops after a second rather than five. The
+#   list holds far more than the game's 100 worlds: a whole run creates some 120, nearly all with every allotment
+#   vacant, and a test joins its world from the list, so with 100 a new world could fall off the end.
+testArgs = [
+    "--BuiltinGameConfig:Path=../../tmp/e2e-config/StaticGameConfig.mpa",
+    "--Session:SessionLingerDuration=00:00:01",
+    "--GameTimings:MinScheduledPersistInterval=00:00:00.25",
+    "--GameTimings:WorldEmptyLinger=00:00:01",
+    "--GameTimings:WorldListSize=1000",
+]
+
+[client]
+project = "WebClient/WebClient.csproj"
+framework = "net10.0-browser"
+
+[[phases]]
+name = "WebClient.Tests"
+command = ["dotnet", "test", "WebClient.Tests/WebClient.Tests.csproj", "--no-build"]
+nunitWorkers = true
+playwright = "WebClient.Tests/bin/Debug/net10.0"

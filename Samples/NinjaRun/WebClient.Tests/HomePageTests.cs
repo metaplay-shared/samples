@@ -21,7 +21,7 @@ namespace WebClient.Tests;
 [RunTimeScale(RunTimeScaleAttribute.Fastest)]
 public class HomePageTests : NinjaRunPageTest
 {
-    private static readonly string BaseUrl = ClientUrl();
+    private static string BaseUrl => ClientUrl();
 
     /// <summary>
     /// Long enough for a run with no input at all to finish a composed map (three parts plus the two climbs
@@ -363,26 +363,6 @@ public class HomePageTests : NinjaRunPageTest
         await Expect(Page.GetByTestId("time-trial-canvas")).ToHaveCountAsync(0);
         await Expect(transition).ToHaveAttributeAsync("data-transition-state", "hidden");
         Assert.That(new Uri(Page.Url).AbsolutePath, Is.EqualTo("/"), "browser back left the game page");
-    }
-
-    /// <summary>
-    /// The debug bar is off screen while a run is up, so its blurred chips are not composited over the
-    /// canvas, and it is back on the menu once the run is left.
-    /// </summary>
-    [Test]
-    public async Task TopBar_IsHiddenDuringARun()
-    {
-        await GotoMenuAsync();
-        ILocator connected = Page.GetByText("Connected", new() { Exact = true });
-        await Expect(connected).ToBeVisibleAsync();
-
-        await StartRunButton.ClickAsync();
-        await Expect(Page.GetByTestId("time-trial-canvas")).ToBeVisibleAsync(new() { Timeout = 15000 });
-        await Expect(connected).ToBeHiddenAsync();
-
-        await Page.GetByTestId("exit-run").ClickAsync();
-        await Expect(Page.GetByTestId("main-menu")).ToBeVisibleAsync(new() { Timeout = 15000 });
-        await Expect(connected).ToBeVisibleAsync();
     }
 
     /// <summary>Space on the main menu opens a run, the same as the Start run button.</summary>

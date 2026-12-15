@@ -15,7 +15,7 @@ namespace WebClient.Tests;
 [TestFixture]
 public class DevPartEditorOfflineModeTests : OfflinePageTest
 {
-    private static readonly string OfflineUrl = ClientUrl(query: "offline");
+    private static string OfflineUrl => ClientUrl(query: "offline");
 
     /// <summary>rr-lowland's first stretch of ground ends here, in meters.</summary>
     private const int LowlandFirstEnd = 37;

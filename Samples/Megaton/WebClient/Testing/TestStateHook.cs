@@ -38,7 +38,7 @@ public static class TestStateHook
             connection = AutoplayConnection.Connected;
 
         AutoplayState state = AutoplayStateReader.ReadState(client.Matchmaking, client.Presenter, connection,
-            canPressReconnect: client.ConnectionLost?.IsRetryable == true);
+            canPressReconnect: client.CanReconnect);
         return JsonSerializer.Serialize(state, AutoplayStateJson.Default.AutoplayState);
     }
 

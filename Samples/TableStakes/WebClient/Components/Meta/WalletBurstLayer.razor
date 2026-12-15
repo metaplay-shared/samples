@@ -5,8 +5,8 @@
 @implements IDisposable
 
 @* The animation of claimed currency flying from the reward icons to the HUD balances, the last step of the
-   shared reward flow (docs/meta-shell.md, "The shared reward flow"). It is drawn once per claim, above
-   everything except WebClientBase's connection dialog.
+   shared reward flow (docs/meta-shell.md, "The shared reward flow"). It is drawn once per claim, above the page
+   and below any open dialog.
 
    WalletBurstPlan decides the sprites and their timing, and wallet-burst.js measures the screen positions, so
    this component only renders. Sprites animate only transform and opacity, so the browser needs no layout.

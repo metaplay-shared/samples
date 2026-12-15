@@ -1,0 +1,13 @@
+@* The hint about the treasure buried in the world, under the top bar, shown only while a treasure is buried.
+   The page gives the text (TreasureText.TryGetHint). *@
+@if (Text != null)
+{
+    <p data-testid="treasure-hint" class="treasure-hint animate-pop-in" role="status">
+        <span aria-hidden="true">🗺️</span>
+        <span>@Text</span>
+    </p>
+}
+
+@code {
+    [Parameter] public string? Text { get; set; }
+}

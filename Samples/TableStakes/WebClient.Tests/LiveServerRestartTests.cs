@@ -5,12 +5,7 @@ namespace WebClient.Tests;
 /// the game where it was: the player comes back to the same table, with the same hand, and plays it to the end
 /// (<c>docs/match.md</c>, "Restart and cold wake").
 /// <para>
-/// The fixture owns its game server (<see cref="GameServerProcess"/>), so the harness runs it in a phase of its own
-/// with the shared server stopped. To run it by hand, start only the web client:
-/// <code>
-/// dotnet run --project WebClient/WebClient.csproj
-/// dotnet test WebClient.Tests/WebClient.Tests.csproj --filter "FullyQualifiedName~LiveServerRestartTests"
-/// </code>
+/// The fixture owns its game server (<see cref="GameServerProcess"/>), so it is <c>[NonParallelizable]</c>.
 /// </para>
 /// </summary>
 [TestFixture]

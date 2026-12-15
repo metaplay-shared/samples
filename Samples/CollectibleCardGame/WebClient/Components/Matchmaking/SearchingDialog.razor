@@ -24,11 +24,11 @@
 
 @if (IsOpen || HasNotice)
 {
-    <div class="search-scrim animate-fade-in">
+    <GameDialog Class="search-scrim animate-fade-in" aria-labelledby="search-title">
         <div class="search-card animate-pop-in">
             <div class="search-card__header">
                 <span class="search-card__icon">🔎</span>
-                <h2 style="color: var(--text-primary);">@Title</h2>
+                <h2 id="search-title" style="color: var(--text-primary);">@Title</h2>
             </div>
             @if (HasNotice)
             {
@@ -65,7 +65,7 @@
                 </div>
             }
         </div>
-    </div>
+    </GameDialog>
 }
 
 @code {

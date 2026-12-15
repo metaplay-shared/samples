@@ -1,0 +1,4 @@
+Member,Value
+Entries[].Item,coin,tomato-seeds,pumpkin-seeds,pink-flower-seeds
+Entries[].Min,10,1,1,1
+Entries[].Max,25,3,2,2

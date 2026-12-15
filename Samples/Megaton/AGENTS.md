@@ -31,7 +31,7 @@ python3 run_e2e.py --serve          # a temporary server and client on free port
 dotnet run --project tools/GameConfigGen        # rebuild the game config archives from GameConfigSource/
 dotnet run --project tools/GlobeBake            # rebake the globe, ClientAssets/Globe/world.bin
 dotnet run --project tools/MatchScript          # record the scripted match, ClientAssets/Replays/showcase.bin
-E2E_VIDEO_CAPTURE=1 python3 run_e2e.py --output-dir <dir> --filter "FullyQualifiedName~VideoCaptureTests"   # each client's 60 fps video of it; docs/video-capture.md
+E2E_VIDEO_CAPTURE=1 python3 run_e2e.py --test-timeout 0 --output-dir <dir> --filter "FullyQualifiedName~VideoCaptureTests"   # each client's 60 fps video of it; docs/video-capture.md
 ```
 
 ## Tests
@@ -61,6 +61,22 @@ Every end-to-end test client shares the one matchmaking queue, so a test that qu
 end-to-end stack runs with a longer fill wait than the shipped one (`e2e.toml`), so a lone queued player stays queued
 while a test checks the queue. The browser tests read the client's state as the autoplay scenarios do: `AutoplayState`
 (`ClientTesting/Autoplay/AutoplayState.cs`), which `WebClient/Testing/TestStateHook.cs` hands the page.
+
+Treat a slower test suite as a problem. When a change makes an existing test slower, or adds more run time than its
+new tests need, fix that in the same change. A browser test that takes much longer than the others needs a reason,
+such as a match it has to play. For browser tests:
+
+- **Use a browser test only for behavior that needs the UI.** Put rules, edge cases and long sequences of play in
+  unit tests.
+- **Delete a test that only restates data**, such as a tuned value or a config item, or that repeats what another
+  test proves.
+- **Wait on state, never a fixed time.** `ExpectStateAsync` and Playwright's `Expect(...)` retry until the condition
+  holds. To prove that something does not happen, wait for a state change that comes after the point where it would
+  have happened, then check. Use a fixed wait only when no such state change exists.
+- **Check several client values with one `ExpectStateAsync`** whose condition covers them all. Each separate read is
+  a round trip to the page.
+- **Never depend on another test's player or on test order.** The tests run in parallel.
+- **Fix a test that passes only on a rerun.** The harness does not retry a failed test.
 
 ## Test code shared between clients
 
@@ -109,7 +125,7 @@ What `ClientCore/` decides, for each client to draw. This table is the one list 
 | `MatchSceneSource`, `DemoSceneSource` | The globe's scenes in a match and on the menu, and when a new one is due. `MatchPresenter` runs them. |
 | `WorldData` | The baked globe, read from its file with `WorldData.Deserialize`. |
 | `GlobeFraming`, `GlobeOrbit` | The engine cameras' distance that frames the globe in an area, their orbit angles, and their zoom and pole limits. The web client sets the same limits in `globe.js`. |
-| `SessionLoop`, `ReconnectPolicy` | The engine clients' session loop: connecting, reconnecting on its own or waiting for the player, and the connection overlay's texts. The web client's loop is in `WebClientBase/` and follows the same policy. |
+| `SessionLoop`, `ReconnectPolicy` | The engine clients' session loop: connecting, reconnecting on its own or waiting for the player, and the connection overlay's texts. The web client's loop is in `WebClientBase/` and follows the same policy, and also reconnects when the page shows again. |
 | `MissileTracker` | Which missiles a globe renderer launches, detonates or withdraws for each scene, and how far each one in flight has flown. The engine renderers use it. The web client's renderer is JavaScript and does the same in `globe.js`. |
 | `MatchRecording`, `MatchReplay` | A recorded match, and its playback on a clock the client sets one frame at a time, which `MatchPresenter` shows from one nation's side instead of the live match. The clients capture their videos from it ([`docs/video-capture.md`](docs/video-capture.md)). |
 
@@ -173,8 +189,8 @@ and its gotchas.
 - **The UI renders on request, not on every frame.** `MetaplayClientService` turns `RenderEveryFrame` off. The UI
   renders after a match event, when the queue, the match or the matchmaking status changes, and periodically while
   in the queue or a match. Something new the UI shows that changes outside those must request a render.
-- **The globe draws at 2 fps under browser automation.** Headless browsers render WebGL in software, where a frame
-  costs about a CPU-second, so `globe.js` caps the frame rate when `navigator.webdriver` is set. The browser tests
+- **The globe draws at 2 fps under browser automation.** Headless browsers usually render WebGL in software, where a
+  frame costs about a CPU-second, so `globe.js` caps the frame rate when `navigator.webdriver` is set. The browser tests
   click cities through the control surface `globe.js` sets on the canvas (`canvas.globe.focusCity`,
   `screenPositionOf`).
 - **three.js is served with the client.** `wwwroot/index.html` has an import map for the bare `three` and

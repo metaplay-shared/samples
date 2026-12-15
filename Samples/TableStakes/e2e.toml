@@ -45,19 +45,8 @@ testArgsAllowed = [
 project = "WebClient/WebClient.csproj"
 framework = "net10.0-browser"
 
-# Every fixture except the ones that own a game server, so a new fixture lands here unless it is given a phase of
-# its own.
 [[phases]]
 name = "WebClient.Tests"
-command = ["dotnet", "test", "WebClient.Tests/WebClient.Tests.csproj", "--no-build",
-    "--filter", "FullyQualifiedName!~LiveServerRestartTests"]
+command = ["dotnet", "test", "WebClient.Tests/WebClient.Tests.csproj", "--no-build"]
 nunitWorkers = true
 playwright = "WebClient.Tests/bin/Debug/net10.0"
-
-# Restarts its own game server to show that a game in progress survives a deploy. The shared server is stopped for
-# it, and its server binds the same ports (WebClient.Tests/GameServerProcess.cs).
-[[phases]]
-name = "LiveServerRestartTests"
-server = false
-command = ["dotnet", "test", "WebClient.Tests/WebClient.Tests.csproj", "--no-build",
-    "--filter", "FullyQualifiedName~LiveServerRestartTests"]

@@ -1,0 +1,427 @@
+@using Game.Logic
+@using Metaplay.Core.Math
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+@* The player's items over the map, in the map's bottom slot:
+   - the context button, which picks up the nearest stack in reach;
+   - the bottom bar, with the Inventory button and whatever else the page puts in it;
+   - the inventory sheet, which opens from the bottom of the screen over the bar, and leaves the rest of the map in view.
+   The HUD's notes, which say why a stack can't be picked up or why its pick-up was refused, go into the notes over the map
+   (MapNotes). The page owns those notes, and shows them under the map's top bar, together with the notes of the page and the
+   other panels.
+
+   The HUD only shows what it is given, and asks for changes through its callbacks, so nothing changes here until the model
+   does.
+   The page routes taps on ground items through HandleGroundItemTapAsync, and tells the HUD of a refused pick-up with
+   PickUpRefused. *@
+<div class="items-hud">
+    @if (!_sheetOpen && NextPickUp is HudGroundItem next)
+    {
+        bool pending = next.Id == _pendingPickUp;
+        @* While the pick-up is pending, the button stays focusable, so that keyboard focus isn't lost: it is aria-disabled rather
+           than disabled. Pressing it then does nothing. *@
+        <button type="button" data-testid="context-action" data-ground-item-id="@next.Id" class="context-action animate-pop-in @(pending ? "is-pending" : "")"
+                aria-disabled="@(pending ? "true" : "false")" aria-busy="@(pending ? "true" : "false")" @onclick="() => PickUpAsync(next)">
+            <ItemIcon Icon="next.Icon" />
+            <span>@(pending ? $"Picking up {StackName(next)}…" : $"Pick up {StackName(next)}")</span>
+        </button>
+    }
+
+    <div class="hud-bar" role="group" aria-label="Clearing menu">
+        <button type="button" data-testid="open-inventory" class="hud-bar-button" @ref="_inventoryButton"
+                aria-expanded="@(_sheetOpen ? "true" : "false")" aria-controls="inventory-sheet" @onclick="ToggleInventory">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14l-1 11H6z" /><path d="M9 9V7a3 3 0 0 1 6 0v2" /><path d="M9 13h6" /></svg>
+            <span>Inventory</span>
+        </button>
+        @BarContent
+    </div>
+
+    @if (_sheetOpen)
+    {
+        <section id="inventory-sheet" data-testid="inventory-sheet" class="bottom-sheet animate-slide-up" role="dialog"
+                 aria-labelledby="inventory-title" tabindex="-1" @ref="_sheet">
+            <header class="bottom-sheet-header">
+                <h2 id="inventory-title" class="font-display">Inventory</h2>
+                <button type="button" data-testid="close-inventory" class="bottom-sheet-close" aria-label="Close inventory" @onclick="CloseInventory">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12" /><path d="M18 6L6 18" /></svg>
+                </button>
+            </header>
+
+            @if (Inventory.Count == 0)
+            {
+                <p data-testid="inventory-empty" class="inventory-empty">Your inventory is empty.</p>
+            }
+            else
+            {
+                <ul class="inventory-grid" aria-label="Your items">
+                    @foreach (InventoryItem item in Inventory)
+                    {
+                        bool selected = item.ItemId == _selected;
+                        bool held     = item.Count > 0;
+                        <li>
+                            <button type="button" data-testid="inventory-slot" data-item-id="@item.ItemId"
+                                    class="inventory-slot @(selected ? "is-selected" : "") @(held ? "" : "is-dropping")"
+                                    aria-pressed="@(selected ? "true" : "false")" aria-label="@SlotLabel(item)" @onclick="() => Select(item)">
+                                <span class="inventory-slot-icon">
+                                    <ItemIcon Icon="item.Icon" />
+                                    @if (item.Count > 1)
+                                    {
+                                        <span class="item-count" aria-hidden="true">@ItemCounts.Compact(item.Count)</span>
+                                    }
+                                </span>
+                                <span class="inventory-slot-name" aria-hidden="true">@(held ? item.Name : item.Dropping > 0 ? "Dropping…" : "Planting…")</span>
+                            </button>
+                        </li>
+                    }
+                </ul>
+            }
+
+            @if (Selected is InventoryItem chosen)
+            {
+                <div data-testid="inventory-details" class="inventory-details">
+                    <ItemIcon Icon="chosen.Icon" Class="inventory-details-icon" />
+                    <div class="inventory-details-text">
+                        <h3 data-testid="inventory-details-name" class="font-display">@chosen.Name</h3>
+                        <p data-testid="inventory-details-category" class="inventory-details-category">@chosen.CategoryName@(chosen.Count > 1 ? $" · {ItemCounts.Full(chosen.Count)} held" : "")</p>
+                        @if (chosen.Dropping > 0)
+                        {
+                            <p data-testid="inventory-dropping" class="inventory-details-description">Dropping @ItemCounts.Full(chosen.Dropping)…</p>
+                        }
+                        @if (chosen.Planting > 0)
+                        {
+                            <p data-testid="inventory-planting" class="inventory-details-description">Planting @ItemCounts.Full(chosen.Planting)…</p>
+                        }
+                    </div>
+                    @if (chosen.Count > 0 && chosen.HasCrop)
+                    {
+                        @if (CanPlantHere)
+                        {
+                            <div class="inventory-actions">
+                                <button type="button" data-testid="plant-seed" class="inventory-drop inventory-plant" @onclick="() => PlantAsync(chosen)">
+                                    Plant one
+                                </button>
+                            </div>
+                        }
+                        else if (PlantHint != null)
+                        {
+                            <p data-testid="plant-hint" class="inventory-plant-hint">@PlantHint</p>
+                        }
+                    }
+                    @if (chosen.Count > 0)
+                    {
+                        <div class="inventory-actions">
+                            @if (chosen.Count > 1)
+                            {
+                                <div class="quantity-picker" role="group" aria-label="How many to drop">
+                                    <button type="button" data-testid="drop-fewer" aria-label="One fewer" disabled="@(Quantity <= 1)" @onclick="() => Quantity--">−</button>
+                                    <input type="number" data-testid="drop-quantity" aria-label="How many to drop" inputmode="numeric"
+                                           min="1" max="@chosen.Count" @bind="Quantity" />
+                                    <button type="button" data-testid="drop-more" aria-label="One more" disabled="@(Quantity >= chosen.Count)" @onclick="() => Quantity++">+</button>
+                                </div>
+                            }
+                            <button type="button" data-testid="drop-item" class="inventory-drop" @onclick="() => DropAsync(chosen)">
+                                Drop@(chosen.Count > 1 ? $" {Quantity}" : "")
+                            </button>
+                        </div>
+                    }
+                </div>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    /// <summary>The notes over the map, which the page owns and shows. The HUD adds its own notes to them.</summary>
+    [Parameter, EditorRequired] public MapNotes Notes { get; set; } = null!;
+
+    /// <summary>The player's inventory, in the order to show it, with the coins first.</summary>
+    [Parameter] public IReadOnlyList<InventoryItem> Inventory { get; set; } = Array.Empty<InventoryItem>();
+
+    /// <summary>
+    /// Every stack lying in the world. The ones in reach of <see cref="LocalTile"/> are offered to pick up.
+    /// Pass a new list whenever the stacks change, because what is in reach is worked out again only for a different list or
+    /// tile, not when the same list's contents change.
+    /// </summary>
+    [Parameter] public IReadOnlyList<HudGroundItem> GroundItems { get; set; } = Array.Empty<HudGroundItem>();
+
+    /// <summary>
+    /// The tile the player's character is on, or null when the character isn't on the map, in which case nothing is in reach.
+    /// </summary>
+    [Parameter] public IntVector2? LocalTile { get; set; }
+
+    /// <summary>Called to drop items onto the tile the player stands on. The sheet closes as the drop is asked for.</summary>
+    [Parameter] public EventCallback<ItemDrop> OnDrop { get; set; }
+
+    /// <summary>
+    /// Called to pick up a stack, by its id.
+    /// It is called only for stacks that the player may pick up from where they stand.
+    /// </summary>
+    [Parameter] public EventCallback<string> OnPickUp { get; set; }
+
+    /// <summary>Called when the inventory sheet opens, so that the page can close whatever else is open over the map.</summary>
+    [Parameter] public EventCallback OnInventoryOpened { get; set; }
+
+    /// <summary>
+    /// Whether a seed can be planted from where the player stands, meaning that they are on or next to an empty tile of their own
+    /// allotment.
+    /// A selected seed then offers "Plant one", which plants one seed and leaves the sheet open, so that the next one can follow.
+    /// </summary>
+    [Parameter] public bool CanPlantHere { get; set; }
+
+    /// <summary>
+    /// Why a selected seed can't be planted from here, shown in place of the Plant button, or null to say nothing.
+    /// </summary>
+    [Parameter] public string? PlantHint { get; set; }
+
+    /// <summary>Called to plant one seed of the given item id, on the tile that the page chooses.</summary>
+    [Parameter] public EventCallback<string> OnPlant { get; set; }
+
+    /// <summary>Whether the inventory sheet is open.</summary>
+    public bool IsSheetOpen => _sheetOpen;
+
+    /// <summary>More buttons for the bottom bar, after the Inventory button, such as the one that leaves the world.</summary>
+    [Parameter] public RenderFragment? BarContent { get; set; }
+
+    ElementReference _inventoryButton;
+    ElementReference _sheet;
+    bool _sheetOpen;
+    bool _focusSheet;
+    bool _focusInventoryButton;
+
+    string? _selected;
+    int _quantity = 1;
+
+    /// <summary>
+    /// The id of the stack that the player asked to pick up, while the pick-up's result hasn't arrived yet.
+    /// The context button says that the stack is being picked up until the stack leaves the ground or a refusal arrives
+    /// (<see cref="PickUpRefused"/>).
+    /// </summary>
+    string? _pendingPickUp;
+
+    IReadOnlyList<HudGroundItem>? _reachFrom;
+    IntVector2? _reachTile;
+    List<HudGroundItem> _pickable = new List<HudGroundItem>();
+
+    bool _disposed;
+
+    // Escape closes the sheet wherever the focus is, through a key listener on the document that exists while the sheet is open.
+    DotNetObjectReference<ItemsHud>? _callbacks;
+    IJSObjectReference? _escapeModule;
+    IJSObjectReference? _escapeListener;
+    bool _escapeChanging;
+
+    /// <summary>The nearest stack the player may pick up from where they stand, if any.</summary>
+    HudGroundItem? NextPickUp => _pickable.Count > 0 ? _pickable[0] : null;
+
+    InventoryItem? Selected => _selected == null ? null : Inventory.FirstOrDefault(item => item.ItemId == _selected);
+
+    /// <summary>How many items of the selected stack to drop: at least one, and at most as many as are held.</summary>
+    int Quantity
+    {
+        get => _quantity;
+        set => _quantity = Math.Clamp(value, 1, Math.Max(1, Selected?.Count ?? 1));
+    }
+
+    protected override void OnParametersSet()
+    {
+        // What is in reach is worked out again only when the stacks or the player's tile change, not on every render.
+        if (!ReferenceEquals(GroundItems, _reachFrom) || LocalTile != _reachTile)
+        {
+            _reachFrom = GroundItems;
+            _reachTile = LocalTile;
+            _pickable  = GroundItemReach.PickableInReach(GroundItems ?? Array.Empty<HudGroundItem>(), LocalTile);
+        }
+
+        // A pick-up is pending until its stack has gone from the ground.
+        if (_pendingPickUp is string pendingId && !(GroundItems ?? Array.Empty<HudGroundItem>()).Any(item => item.Id == pendingId))
+            _pendingPickUp = null;
+
+        // The selected stack may have shrunk, or gone.
+        InventoryItem? selected = Selected;
+        if (selected == null)
+            _selected = null;
+        Quantity = _quantity;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await ListenForEscapeAsync();
+        // Focus moves into the sheet only once the Escape listener is up, so that with focus in the sheet, Escape closes it.
+        // Without this check, a render while the listener's module loads would move focus first.
+        if (_focusSheet && _escapeListener != null)
+        {
+            _focusSheet = false;
+            await _sheet.FocusAsync();
+        }
+        else if (_focusInventoryButton)
+        {
+            _focusInventoryButton = false;
+            await _inventoryButton.FocusAsync();
+        }
+    }
+
+    /// <summary>
+    /// Handles a tap on a ground item on the map, and returns whether the HUD took it:
+    /// <list type="bullet">
+    /// <item>If the stack is within reach and the player may pick it up, the HUD picks it up and returns true.</item>
+    /// <item>If the stack is within reach but the player may not pick it up, a note says why, and this returns false.</item>
+    /// <item>If the stack is out of reach or isn't there, this returns false without a note.</item>
+    /// </list>
+    /// When this returns false, the page treats the tap as a tap on the tile, so that the player can still walk onto it.
+    /// </summary>
+    public async Task<bool> HandleGroundItemTapAsync(string groundItemId)
+    {
+        HudGroundItem? item = (GroundItems ?? Array.Empty<HudGroundItem>()).FirstOrDefault(i => i.Id == groundItemId);
+        if (item == null || !GroundItemReach.IsWithinReach(LocalTile, item.Tile))
+            return false;
+        if (!item.IsAllowedToPickUp)
+        {
+            Notes.Show(MapNoteSource.Items, item.CannotPickUpReason ?? "You can't pick that up");
+            return false;
+        }
+        await PickUpAsync(item);
+        return true;
+    }
+
+    /// <summary>
+    /// Called when the pick-up of the stack <paramref name="groundItemId"/> was refused.
+    /// The pick-up is no longer pending, so the context button offers the stack again.
+    /// <paramref name="note"/>, which says why, joins the notes over the map as the newest.
+    /// </summary>
+    public void PickUpRefused(string groundItemId, string note)
+    {
+        if (_pendingPickUp == groundItemId)
+            _pendingPickUp = null;
+        Notes.Show(MapNoteSource.Items, note);
+        StateHasChanged();
+    }
+
+    async Task PickUpAsync(HudGroundItem item)
+    {
+        if (_pendingPickUp == item.Id)
+            return;
+        _pendingPickUp = item.Id;
+        await OnPickUp.InvokeAsync(item.Id);
+    }
+
+    Task PlantAsync(InventoryItem item) => OnPlant.InvokeAsync(item.ItemId);
+
+    async Task DropAsync(InventoryItem item)
+    {
+        int count = item.Count > 1 ? Quantity : 1;
+        CloseInventory();
+        await OnDrop.InvokeAsync(new ItemDrop(item.ItemId, count));
+    }
+
+    async Task ToggleInventory()
+    {
+        if (_sheetOpen)
+        {
+            CloseInventory();
+            return;
+        }
+        await OnInventoryOpened.InvokeAsync();
+        _sheetOpen  = true;
+        _focusSheet = true;
+        // The sheet opens with the first held stack selected, so that its actions are one tap away.
+        // That stack isn't the coins unless they are all there is, so that dropping money always takes a tap of its own.
+        _selected = (Inventory.FirstOrDefault(item => item.Count > 0 && !item.IsCoin)
+                     ?? Inventory.FirstOrDefault(item => item.Count > 0))?.ItemId;
+        _quantity = Selected?.Count ?? 1;
+    }
+
+    /// <summary>Closes the inventory sheet, if it is open, and gives focus back to the Inventory button.</summary>
+    public void CloseInventory()
+    {
+        if (!_sheetOpen)
+            return;
+        _sheetOpen = false;
+        _focusSheet = false;
+        _focusInventoryButton = true;
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void OnEscapePressed()
+    {
+        if (!_sheetOpen)
+            return;
+        CloseInventory();
+        StateHasChanged();
+    }
+
+    /// <summary>Listens for Escape on the document while the sheet is open, and stops when the sheet closes.</summary>
+    async Task ListenForEscapeAsync()
+    {
+        if (_escapeChanging || _disposed || _sheetOpen == (_escapeListener != null))
+            return;
+        _escapeChanging = true;
+        try
+        {
+            if (_sheetOpen)
+            {
+                _escapeModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/escape-key.js");
+                _callbacks    ??= DotNetObjectReference.Create(this);
+                _escapeListener = await _escapeModule.InvokeAsync<IJSObjectReference>("listenForEscape", _callbacks, nameof(OnEscapePressed));
+            }
+            else
+            {
+                IJSObjectReference listener = _escapeListener!;
+                _escapeListener = null;
+                await listener.InvokeVoidAsync("dispose");
+                await listener.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // The page is going away.
+        }
+        finally
+        {
+            _escapeChanging = false;
+        }
+        // The sheet may have opened or closed meanwhile.
+        if (!_disposed && _sheetOpen != (_escapeListener != null))
+            await ListenForEscapeAsync();
+    }
+
+    void Select(InventoryItem item)
+    {
+        _selected = item.ItemId;
+        // The quantity starts at the whole stack, until the player picks fewer.
+        _quantity = Math.Max(1, item.Count);
+    }
+
+    static string StackName(HudGroundItem item) => item.Count > 1 ? $"{item.Name} ×{item.Count}" : item.Name;
+
+    static string SlotLabel(InventoryItem item)
+    {
+        string label = item.Count == 0 ? item.Name : $"{item.Name}, {ItemCounts.Full(item.Count)}";
+        if (item.Dropping > 0)
+            label += $", dropping {ItemCounts.Full(item.Dropping)}";
+        if (item.Planting > 0)
+            label += $", planting {ItemCounts.Full(item.Planting)}";
+        return label;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        try
+        {
+            if (_escapeListener != null)
+            {
+                await _escapeListener.InvokeVoidAsync("dispose");
+                await _escapeListener.DisposeAsync();
+            }
+            if (_escapeModule != null)
+                await _escapeModule.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // The page is going away, and the listener with it.
+        }
+        _callbacks?.Dispose();
+    }
+}

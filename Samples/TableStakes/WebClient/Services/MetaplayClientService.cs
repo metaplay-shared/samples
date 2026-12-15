@@ -36,12 +36,6 @@ public class MetaplayClientService : MetaplayClientServiceBase<PlayerModel>, IPl
     }
 
     /// <summary>
-    /// Whether the game runs in offline mode (<c>?offline</c>), with the session served in the browser instead
-    /// of by a game server. Valid once the client service has started.
-    /// </summary>
-    public bool IsOfflineMode => IEnvironmentConfigProvider.Get().ConnectionEndpointConfig.IsOfflineMode;
-
-    /// <summary>
     /// The client side of the match protocol. It lives for the whole app instead of one session, and the SDK
     /// attaches and detaches it as the session's match entity association changes.
     /// </summary>
@@ -830,7 +824,7 @@ public class MetaplayClientService : MetaplayClientServiceBase<PlayerModel>, IPl
 
         // Test setting (docs/testing.md, "Live-server tests"): `?demoReceipt=tampered` signs the receipt incorrectly,
         // so a test can check that the server validates receipts and refuses this one.
-        bool shouldTamperReceipt = TestQuerySettings.TryGet(TestQuerySettings.StartQuery, "demoReceipt") == "tampered";
+        bool shouldTamperReceipt = StartPage.Query.Get("demoReceipt") == "tampered";
 
         MetaplaySDK.RunOnMainThreadAsync(() =>
             RunPurchaseAction(new PlayerInAppPurchased(DemoPurchaseReceipt.CreatePurchaseEvent(productInfo, transactionId, shouldTamperReceipt))));
@@ -919,7 +913,7 @@ public class MetaplayClientService : MetaplayClientServiceBase<PlayerModel>, IPl
 
         // Test setting: `?demoClaim=skip` leaves a validated purchase unclaimed, as a closed tab would, so a test can
         // check that the next session's FinishPendingInAppPurchases claims it.
-        if (TestQuerySettings.TryGet(TestQuerySettings.StartQuery, "demoClaim") == "skip")
+        if (StartPage.Query.Get("demoClaim") == "skip")
         {
             Console.WriteLine($"[{GetType().Name}] Leaving purchase {ev.TransactionId} unclaimed (demoClaim=skip)");
             return;

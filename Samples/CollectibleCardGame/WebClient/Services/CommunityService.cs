@@ -1,6 +1,5 @@
 using WebClientBase.Services;
 using Game.Logic;
-using Metaplay.Core.Client;
 using Metaplay.Unity;
 
 namespace WebClient.Services;
@@ -13,7 +12,6 @@ public class CommunityService
     DateTime _nextRequest;
     CommunitySnapshot? _snapshot;
     public event Action? Changed;
-    public bool IsOffline => IEnvironmentConfigProvider.Get().ConnectionEndpointConfig.IsOfflineMode;
     public CommunitySnapshot? Snapshot => _client.ConnectionStatus == ConnectionStatus.Connected
         && DateTime.UtcNow - _receivedAt < TimeSpan.FromSeconds(30) ? _snapshot : null;
 
@@ -41,7 +39,7 @@ public class CommunityService
 
     public void Refresh()
     {
-        if (IsOffline || _client.ConnectionStatus != ConnectionStatus.Connected
+        if (_client.IsOfflineMode || _client.ConnectionStatus != ConnectionStatus.Connected
             || DateTime.UtcNow < _nextRequest)
             return;
         _nextRequest = DateTime.UtcNow + PollInterval / 2;

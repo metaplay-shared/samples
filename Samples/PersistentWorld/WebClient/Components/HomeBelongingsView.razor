@@ -1,0 +1,86 @@
+@using Game.Logic
+@using WebClient.Components.Wardrobe
+@inject MetaplayClientService MetaplayService
+@implements IDisposable
+
+@* The player's things at home, on the home screen under the clearing list: what PlayerModel.Belongings has.
+   The home screen shows only once all of the player's belongings are home, so this is everything the player has.
+   - The wardrobe (WardrobePanel), as in the wardrobe sheet in a world: the picture of the character beside the clothing slots, the
+     clothes in the inventory, and a note when a change is refused. The player changes clothes here as in a world, with the
+     player's own actions on the belongings at home (HomeClothesChanger), which the client runs at once.
+   - What the player holds, as in the in-world inventory sheet (ItemsHud): a slot per item type with its icon, name and count,
+     in the same order, with the coins first (HomeInventory). Nothing can be done with it here.
+   The names, icons and art come from the player's own game config, because at home there is no world whose config would apply.
+   A name that doesn't fit its slot wraps onto another line, because there is no details panel here to read it whole in.
+   The data-testids and data-item-id are stable hooks for the E2E tests. *@
+<section data-testid="home-belongings" class="home-belongings animate-fade-in" aria-labelledby="home-belongings-title">
+    <h2 id="home-belongings-title" class="home-belongings__title font-display">Your things</h2>
+    <div class="home-belongings__panel">
+        <WardrobePanel Changer="_changer" />
+
+        <h3 id="home-inventory-title" class="home-belongings__subtitle font-display">Inventory</h3>
+        @if (_inventory.Items.Count == 0)
+        {
+            <p data-testid="home-inventory-empty" class="inventory-empty">Your inventory is empty.</p>
+        }
+        else
+        {
+            <ul class="inventory-grid" aria-labelledby="home-inventory-title">
+                @foreach (HomeInventoryItem item in _inventory.Items)
+                {
+                    @* Screen readers read the label, which has the count in full, rather than the name and the shortened count. *@
+                    <li data-testid="home-item" data-item-id="@item.ItemId" class="inventory-slot">
+                        <span class="inventory-slot-icon" aria-hidden="true">
+                            <ItemIcon Icon="item.Icon" />
+                            @if (item.Count > 1)
+                            {
+                                <span class="item-count">@ItemCounts.Compact(item.Count)</span>
+                            }
+                        </span>
+                        <span class="inventory-slot-name" aria-hidden="true">@item.Name</span>
+                        <span data-testid="home-item-label" class="visually-hidden">@item.Name, @ItemCounts.Full(item.Count)</span>
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+</section>
+
+@code {
+    /// <summary>Sends the player's changes of clothes at home.</summary>
+    HomeClothesChanger _changer = null!;
+
+    /// <summary>The items shown, which are built again only when the inventory at home or the player's config changes.</summary>
+    readonly HomeInventory _inventory = new HomeInventory();
+
+    // The view has no parameters, so it doesn't re-render when its parent does.
+    // Instead, it follows the service, which tells it of every frame while connected, and it renders only when the inventory has
+    // changed. The wardrobe follows the service on its own.
+    protected override void OnInitialized()
+    {
+        _changer = new HomeClothesChanger(MetaplayService);
+        MetaplayService.OnStateChanged += OnStateChanged;
+        Update();
+    }
+
+    void OnStateChanged() => InvokeAsync(() =>
+    {
+        if (Update())
+            StateHasChanged();
+    });
+
+    /// <summary>Brings the items up to date with the player's model, and returns whether they changed.</summary>
+    bool Update()
+    {
+        PlayerModel player = MetaplayService.PlayerModel;
+        if (player == null)
+            return false;
+        return _inventory.Update(player.Belongings.Inventory, player.GameConfig);
+    }
+
+    public void Dispose()
+    {
+        MetaplayService.OnStateChanged -= OnStateChanged;
+        _changer.Dispose();
+    }
+}

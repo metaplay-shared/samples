@@ -32,6 +32,7 @@ public abstract class BunitPageTest : Bunit.TestContext
     /// </summary>
     protected void Setup(string route, string? scenario = null)
     {
+        JSInterop.SetupGameDialog();
         Services.AddNoSessionClient(new NoSessionClientService());
         Services.AddScoped<MetaStateService>(sp =>
             _metaState = new MetaStateService(sp.GetRequiredService<NavigationManager>(), sp.GetRequiredService<NoSessionClientService>()));

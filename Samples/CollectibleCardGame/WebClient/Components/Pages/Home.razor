@@ -1,6 +1,5 @@
 @page "/"
 @using Game.Logic
-@using Metaplay.Core.Client
 @using WebClientBase.Configuration
 @using WebClientBase.Services
 @using WebClient.Components.Matchmaking
@@ -10,7 +9,6 @@
 @inject MatchmakingService Matchmaking
 @inject WebClientConfig Config
 @inject NavigationManager Navigation
-@inject StartupQuery StartupQuery
 
 <PageTitle>@Config.AppTitle</PageTitle>
 <MetagameShell Active="home">
@@ -77,8 +75,8 @@
                 <CommunityPanel ActivityOnly="true" />
                 <div class="play-actions">
                     <div class="play-mode">
-                        <button class="btn gold" disabled="@(IsOffline || !CanQueue)" @onclick="OnRanked" data-testid="queue-ranked">Ranked</button>
-                        <small>@(IsOffline ? "Needs the server" : "Play for keeps")</small>
+                        <button class="btn gold" disabled="@(MetaplayService.IsOfflineMode || !CanQueue)" @onclick="OnRanked" data-testid="queue-ranked">Ranked</button>
+                        <small>@(MetaplayService.IsOfflineMode ? "Needs the server" : "Play for keeps")</small>
                     </div>
                     <div class="play-mode">
                         <button class="btn" disabled="@_practicePending" @onclick="OnPractice" data-testid="queue-practice">Practice</button>
@@ -191,9 +189,6 @@
     /// </summary>
     bool _showDevGift;
 
-    /// <summary> Offline mode has no matchmaker: the queue is a server entity and there is no server. </summary>
-    bool IsOffline => IEnvironmentConfigProvider.Get().ConnectionEndpointConfig.IsOfflineMode;
-
     /// <summary>
     /// Whether Ranked is live: a deck to queue with, and no search already up. The null case is only "the
     /// config carries no starter decks and this account has none saved", which the config build refuses — so
@@ -269,8 +264,8 @@
         SeedPracticeDeck();
 
         // From the address the page was loaded at, as the collection reads its ?dev=ranks and the board its test knobs.
-        _showDevShield = StartupQuery.Has("dev", "shield");
-        _showDevGift   = StartupQuery.Has("dev", "gift");
+        _showDevShield = StartPage.Query.Has("dev", "shield");
+        _showDevGift   = StartPage.Query.Has("dev", "gift");
 
         // Home draws collection state (the card and deck counts), so it observes the collection like every
         // other screen that does. Nothing repaints this page on a timer.

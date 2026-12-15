@@ -1,10 +1,8 @@
 using Game.Logic;
 using Metaplay.Client;
-using Metaplay.Core.Client;
 using Metaplay.Core.Player;
 using Metaplay.Core.Session;
 using Metaplay.Unity;
-using Microsoft.AspNetCore.Components;
 using WebClient.Gameplay;
 using WebClientBase.Services;
 
@@ -25,24 +23,6 @@ public class MetaplayClientService : MetaplayClientServiceBase<PlayerModel>, IPl
     /// </summary>
     protected override bool RenderEveryFrame => false;
 
-    /// <summary>The map id the page URL named with <c>?course=</c> when the client started, or null for none.</summary>
-    readonly string _requestedPracticeCourse;
-
-    /// <param name="navigation">
-    /// The page URL. The service is created as the client starts, so <c>?course=</c> is read from the URL the page
-    /// was loaded at, as the SDK reads its own parameters, and in-app navigation does not change it.
-    /// </param>
-    public MetaplayClientService(NavigationManager navigation)
-    {
-        const string CourseParameter = "course=";
-        string query = new Uri(navigation.Uri).Query.TrimStart('?');
-        foreach (string pair in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (pair.StartsWith(CourseParameter, StringComparison.Ordinal) && pair.Length > CourseParameter.Length)
-                _requestedPracticeCourse = Uri.UnescapeDataString(pair.Substring(CourseParameter.Length));
-        }
-    }
-
     /// <summary>Create the Metaplay client.</summary>
     protected override IMetaplayClient CreateClient()
     {
@@ -62,12 +42,6 @@ public class MetaplayClientService : MetaplayClientServiceBase<PlayerModel>, IPl
 
     /// <summary>Raised when the server would not count a submitted recording.</summary>
     public event Action<int, TimeTrialRejectReason>? TimeTrialRejected;
-
-    /// <summary>
-    /// Whether the session is running against the in-process offline server. Whether a run counts is the
-    /// ticket's to say (<see cref="TimeTrialTicket.IsPractice"/>), not this.
-    /// </summary>
-    public bool IsOfflineMode => IEnvironmentConfigProvider.Get().ConnectionEndpointConfig.IsOfflineMode;
 
     /// <summary>
     /// Whether this session may use the developer course tools: offline mode, whose in-process server runs
@@ -214,8 +188,8 @@ public class MetaplayClientService : MetaplayClientServiceBase<PlayerModel>, IPl
     /// started, or else the published practice map. Null before a session has started, and with neither. Online, the
     /// map is the server's to pick from the registry's active set, so nothing reads this.
     /// </summary>
-    public CourseId? PracticeCourseId => _requestedPracticeCourse != null
-        ? CourseId.FromString(_requestedPracticeCourse)
+    public CourseId? PracticeCourseId => StartPage.Query.Get("course") is string course
+        ? CourseId.FromString(course)
         : GameConfig?.Global.OfflinePracticeMapId;
 
     /// <summary>

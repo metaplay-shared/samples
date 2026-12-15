@@ -1,0 +1,69 @@
+@using WebClient.Services
+
+@* The loading screen shown outside any world while the player is on the way out of a world or into one, when neither a world nor
+   the home view can show (GameScreen). It has three states:
+   - Leaving: the player's belongings are on their way back. Normally this lasts only a moment, after leaving a world or as a
+     new session starts. If they don't come, it stays while the server keeps asking the world for them, and the home view shows
+     once they are back.
+   - Rejoining: the session is taking the player back into the world their last session ended in. This shows instead of
+     leaving, until the player is in the world or the rejoin has failed.
+   - Entering: the player chose a world, or created one, on the home view, and is on the way into it. This shows until the
+     player's character is in the world, or the request has failed.
+   The screen names the world being left as the player's custody has it, and the world being entered once the client knows
+   its name.
+   data-state is a stable hook for the E2E tests. *@
+<div data-testid="leaving-view" data-state="@StateName" class="leaving-view animate-fade-in">
+    @if (Screen == GameScreen.Entering)
+    {
+        <div class="mp-spinner leaving-view__spinner" aria-hidden="true"></div>
+        <div role="status" class="leaving-view__text">
+            <span data-testid="leaving-text" class="leaving-view__title font-display">Heading to @EnteringClearingName…</span>
+            <span class="leaving-view__detail">Bringing your things along.</span>
+        </div>
+    }
+    else if (Screen == GameScreen.Rejoining)
+    {
+        <div class="mp-spinner leaving-view__spinner" aria-hidden="true"></div>
+        <div role="status" class="leaving-view__text">
+            <span data-testid="leaving-text" class="leaving-view__title font-display">Rejoining @RejoinClearingName…</span>
+            <span class="leaving-view__detail">Taking you back to where you were.</span>
+        </div>
+    }
+    else
+    {
+        <div class="mp-spinner leaving-view__spinner" aria-hidden="true"></div>
+        <div role="status" class="leaving-view__text">
+            <span data-testid="leaving-text" class="leaving-view__title font-display">Leaving @ClearingName…</span>
+            <span class="leaving-view__detail">Your things are on their way back.</span>
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>
+    /// The screen to show: <see cref="GameScreen.Leaving"/>, <see cref="GameScreen.Rejoining"/> or <see cref="GameScreen.Entering"/>.
+    /// </summary>
+    [Parameter] public GameScreen Screen { get; set; }
+
+    /// <summary>The name of the world that the player's belongings are coming back from, or null if it isn't known.</summary>
+    [Parameter] public string? WorldName { get; set; }
+
+    /// <summary>The name of the world that the session is taking the player back into, or null if it isn't known.</summary>
+    [Parameter] public string? RejoinWorldName { get; set; }
+
+    /// <summary>The name of the world that the player is on the way into, or null if it isn't known yet.</summary>
+    [Parameter] public string? EnteringWorldName { get; set; }
+
+    private string StateName => Screen switch
+    {
+        GameScreen.Rejoining => "rejoining",
+        GameScreen.Entering  => "entering",
+        _                    => "leaving",
+    };
+
+    private string ClearingName => WorldName ?? "your last clearing";
+
+    private string RejoinClearingName => RejoinWorldName ?? "your clearing";
+
+    private string EnteringClearingName => EnteringWorldName ?? "the clearing";
+}

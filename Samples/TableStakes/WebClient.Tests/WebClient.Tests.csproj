@@ -8,9 +8,9 @@
     <IsPackable>false</IsPackable>
     <!-- CS8600, CS8603 and CS8618: the app sources compiled in below come from projects that disable nullable
          annotations, so compiling them with nullable enabled reports warnings their own build does not.
-         CA1416: the linked JSHost call sites (MotionPreference, QueryParameters.RememberAtStart) are reachable on
-         all platforms under net10.0. A JSHost call outside the browser throws, so a render path that reached one
-         would fail its test. The comment on the compile globs below explains why no render path reaches one. -->
+         CA1416: the linked JSHost call site (MotionPreference) is reachable on all platforms under net10.0. A JSHost
+         call outside the browser throws, so a render path that reached one would fail its test. The comment on the
+         compile globs below explains why no render path reaches one. -->
     <NoWarn>$(NoWarn);CS8600;CS8603;CS8618;CA1416</NoWarn>
     <!-- A linked component's namespace is the root namespace plus its path. The root must match the app's so that
          the app's own `@using WebClient.Components.Meta` resolves. -->
@@ -52,14 +52,12 @@
   <ItemGroup>
     <Compile Include="..\WebClient\Meta\**\*.cs" LinkBase="Meta" />
     <Compile Include="..\WebClient\Services\**\*.cs" LinkBase="Services" />
-    <Compile Include="..\WebClient\Integration\TestQuerySettings.cs" Link="Integration\TestQuerySettings.cs" />
     <Compile Include="..\WebClient\Integration\MotionPreference.cs" Link="Integration\MotionPreference.cs" />
-    <Compile Include="..\WebClient\Integration\QueryParameters.cs" Link="Integration\QueryParameters.cs" />
     <Compile Include="..\WebClient\Components\**\*.cs" LinkBase="Components" />
-    <Compile Include="..\WebClient\GameTheme.cs" Link="GameTheme.cs" />
 
     <Compile Include="..\WebClientBase\Services\*.cs" LinkBase="Services\WebClientBase" />
     <Compile Include="..\WebClientBase\Configuration\*.cs" LinkBase="Configuration" />
+    <Content Include="..\WebClientBase\Components\GameDialog.razor" Link="Components\GameDialog.razor" />
 
     <Content Include="..\WebClient\Components\**\*.razor" Exclude="..\WebClient\Components\_Imports.razor" LinkBase="Components" />
   </ItemGroup>

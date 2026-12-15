@@ -23,9 +23,17 @@ public interface IMetaplayConnectionService
 
     /// <summary>
     /// The connection loss waiting for the player to reconnect, for the connection overlay to show; null while
-    /// connected or connecting.
+    /// connected or connecting. A client that could not start is also shown here, as a <see cref="ClientStartException"/>
+    /// loss that only a page reload fixes.
     /// </summary>
     ConnectionLostEvent? ConnectionLost { get; }
+
+    /// <summary>
+    /// Whether <see cref="Reconnect"/> can help after the loss in <see cref="ConnectionLost"/>: the SDK says reconnecting
+    /// can help (<see cref="ConnectionLostEvent.IsRetryable"/>) and the client did start. The connection overlay offers
+    /// Reconnect only when this is true.
+    /// </summary>
+    bool CanReconnect { get; }
 
     /// <summary>
     /// Player ID if connected, otherwise null.
@@ -45,7 +53,8 @@ public interface IMetaplayConnectionService
     void Start();
 
     /// <summary>
-    /// Reconnect after the loss in <see cref="ConnectionLost"/>, at the player's request.
+    /// Reconnect after the loss in <see cref="ConnectionLost"/>, at the player's request. Does nothing after a client
+    /// that could not start (<see cref="ClientStartException"/>).
     /// </summary>
     void Reconnect();
 

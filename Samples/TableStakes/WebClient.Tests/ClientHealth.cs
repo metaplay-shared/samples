@@ -47,12 +47,14 @@ internal sealed class ClientHealth
             // stylesheet failed to load, which says nothing about the client.
             return await Page.EvaluateAsync<bool>(
                 "() => { const bar = document.getElementById('blazor-error-ui');" +
-                " return !!bar && bar.style.display !== '' && bar.style.display !== 'none'; }");
+                " return !!bar && bar.style.display !== '' && bar.style.display !== 'none'; }")
+                .WaitAsync(TimeSpan.FromSeconds(10));
         }
         catch (Exception)
         {
             // This runs after the test, where an exception would replace the test's own failure. A closed page or a
-            // browser that never started says nothing about the client either.
+            // browser that never started says nothing about the client either, and a page whose main thread is stuck
+            // would otherwise hold the run.
             return false;
         }
     }

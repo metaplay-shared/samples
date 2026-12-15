@@ -22,18 +22,18 @@ public class TablePageTests : PlaywrightPageTest
     public void ExpectOffline() => ExpectNoGameServerConnections();
 
     /// <summary>Both auto-advance timings set to zero, so a game runs as fast as the frame loop allows.</summary>
-    private static readonly string FastTableUrl = OfflineTableUrl + "&botThinkMs=0&resolvePauseMs=0";
+    private static string FastTableUrl => OfflineTableUrl + "&botThinkMs=0&resolvePauseMs=0";
 
     /// <summary>
     /// The bot think delay set far longer than the test, so no bot plays while a test looks at the table as dealt.
     /// </summary>
-    private static readonly string HeldTableUrl = OfflineTableUrl + "&botThinkMs=600000&resolvePauseMs=0";
+    private static string HeldTableUrl => OfflineTableUrl + "&botThinkMs=600000&resolvePauseMs=0";
 
     /// <summary>
     /// Bots play at once and the resolve pause does not end during the test, so the table stops at the viewer's
     /// first turn with the cards of the bots before them still in the centre.
     /// </summary>
-    private static readonly string HeldResolveTableUrl = OfflineTableUrl + "&botThinkMs=0&resolvePauseMs=600000";
+    private static string HeldResolveTableUrl => OfflineTableUrl + "&botThinkMs=0&resolvePauseMs=600000";
 
     /// <summary>
     /// The resolve pause and the trick-resolve beat both set far longer than the test, so the beat stays in its
@@ -43,13 +43,13 @@ public class TablePageTests : PlaywrightPageTest
     /// assert anything inside it, so the tests lengthen it.
     /// </para>
     /// </summary>
-    private static readonly string HeldBeatTableUrl = OfflineTableUrl + "&botThinkMs=0&resolvePauseMs=600000&beatMs=600000";
+    private static string HeldBeatTableUrl => OfflineTableUrl + "&botThinkMs=0&resolvePauseMs=600000&beatMs=600000";
 
     /// <summary>
     /// The resolve pause held open and the beat long enough to observe both halves: the winner is indicated, the
     /// four cards sweep, and the centre clears while the pause is still running.
     /// </summary>
-    private static readonly string SlowBeatTableUrl = OfflineTableUrl + "&botThinkMs=0&resolvePauseMs=600000&beatMs=4000";
+    private static string SlowBeatTableUrl => OfflineTableUrl + "&botThinkMs=0&resolvePauseMs=600000&beatMs=4000";
 
     /// <summary>
     /// A resolve pause that is longer than the beat and then ends, as in the shipped timings but slow enough to
@@ -60,7 +60,7 @@ public class TablePageTests : PlaywrightPageTest
     /// parallel and contend for the client's render thread.
     /// </para>
     /// </summary>
-    private static readonly string TakenTrickTableUrl = OfflineTableUrl + "&botThinkMs=0&resolvePauseMs=4000&beatMs=2500";
+    private static string TakenTrickTableUrl => OfflineTableUrl + "&botThinkMs=0&resolvePauseMs=4000&beatMs=2500";
 
     /// <summary>
     /// The trump intro set far longer than the test, so the word is still on the felt and the disc is still moving

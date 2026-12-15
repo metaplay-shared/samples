@@ -162,4 +162,4 @@ dotnet test WebClient.Tests/WebClient.Tests.csproj   # terminal 3
   that is only true of the repository today.
 - Reload with `StartPage.Reload`, which goes back to the query the page was loaded with
   ([the start query](https://github.com/metaplay-shared/blazor-starter-project/blob/main/docs/web-client.md#the-start-query)). Read a query setting from
-  `QueryParameters.AtStart` (`WebClient/Integration/QueryParameters.cs`), not from the current address.
+  `StartPage.Query` (`WebClientBase/Services/StartPage.cs`), not from the current address.

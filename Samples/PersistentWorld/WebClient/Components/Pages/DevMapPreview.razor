@@ -1,0 +1,619 @@
+@page "/dev/map"
+@inherits GamePageBase
+@using System.Diagnostics
+@using Metaplay.Client
+@using Game.Logic
+@using Metaplay.Core.Math
+@inject NavigationManager Navigation
+
+@* A development tool: the map renderer on a layout of the game config, with stand-in characters walking scripted routes, so
+   that the renderer and the camera can be worked on and tested without a world on a server.
+   The page draws the config's first layout, unless ?layout=<id> names another.
+
+   The stand-ins and the items are placed relative to the layout's spawn point. Their places were written for the first
+   layout, around its spawn point, so another layout shows the same scene around its own spawn point, kept inside its map.
+   - Tapping a tile walks "you" there in a straight line.
+   - ?allotment=<label> pretends that "you" own that allotment.
+   - ?you=<x>,<y> has "you" stand on that tile, rather than walk up and down the path.
+   - Two crowds stand still on one tile each, to show how characters sharing a tile are spread over it: three on the path
+     north-west of the merchant, where Mika walks through them, and seven to its south-east, more than the map stacks name
+     tags for.
+
+   The page also has stand-in items: an inventory with the coins in its first slot, and stacks lying around the spawn point.
+   - Dropping puts a stack on the tile "you" stand on, and picking a stack up puts it back in the inventory. Each happens after
+     a short pause, as a round trip to a server would take (?roundTrip=<ms>, 300 by default).
+   - With ?holdDrops=1, drops stay on their way until the top bar's "Land held drops" is pressed.
+   - The pumpkins' pick-up is always refused, as if someone else had just taken them, and the rain boots lie on someone
+     else's allotment.
+   - With ?silent=1, pick-ups get no answer at all, so that a pick-up stays pending.
+   The top bar shows what was last asked for. The items HUD's notes show under the top bar, as in a world. With ?notes=1, the
+   top bar also has a button for each source of those notes, which shows a stand-in note from that source. With ?holdNotes=1,
+   the notes stay up until another note takes them down, rather than for their source's time.
+
+   The page is shown where the player may run development actions, or in offline mode on a page served from localhost or a
+   LAN address. The server says at session start whether the player may run development actions: they may in an environment
+   with development features, and a player flagged as a developer may in production too.
+   That keeps the page out of ordinary players' way, but it is a client-side check, not a security boundary. The page only
+   draws the map from the config that the client already has, with made-up characters, so there is nothing behind it to
+   protect. *@
+
+<PageTitle>Map preview</PageTitle>
+
+@if (!IsConnected)
+{
+    <p data-testid="dev-map-connecting" class="dev-map-message">Connecting…</p>
+}
+else if (!IsAllowed)
+{
+    <p data-testid="dev-map-unavailable" class="dev-map-message">
+        The map preview is a development tool, and isn't available here.
+    </p>
+}
+else if (Layout == null)
+{
+    <p data-testid="dev-map-no-layout" class="dev-map-message">
+        @(string.IsNullOrEmpty(LayoutId) ? "The game config has no map layouts." : $"The game config has no map layout '{LayoutId}'.")
+    </p>
+}
+else
+{
+    <WorldMapView Layout="Layout" Config="MetaplayService.PlayerModel!.GameConfig" Characters="_characters" Destination="_destination"
+                  MyAllotment="@(Layout.AllotmentIds.FirstOrDefault(allotment => allotment.Value == Allotment))"
+                  GroundItems="_mapItems" OnTileTapped="OnTileTapped" OnGroundItemTapped="OnGroundItemTapped">
+        <TopContent>
+            <div class="dev-map-bar">
+                <div class="dev-map-bar__row">
+                    <span class="dev-map-bar__title">Map preview <span class="dev-map-bar__dev">DEV · <span data-testid="dev-map-layout">@Layout.Id</span></span></span>
+                    <span data-testid="dev-map-last-tap" class="dev-map-bar__note">@LastTapText</span>
+                </div>
+                <span data-testid="dev-map-last-item-action" class="dev-map-bar__note">@_lastItemAction</span>
+                @if (HoldDrops == 1)
+                {
+                    <button type="button" data-testid="dev-map-land-drops" class="dev-map-bar__button"
+                            disabled="@(_heldDrops.Count == 0)" @onclick="LandHeldDrops">Land @_heldDrops.Count held drop@(_heldDrops.Count == 1 ? "" : "s")</button>
+                }
+                @if (ShowNoteButtons == 1)
+                {
+                    <div class="dev-map-bar__row dev-map-bar__notes" role="group" aria-label="Show a note">
+                        <span class="dev-map-bar__note">Note:</span>
+                        @foreach ((MapNoteSource source, string text, bool isGood) in StandInNotes)
+                        {
+                            <button type="button" data-testid="dev-map-note" data-note-source="@MapNotes.SourceName(source)" class="dev-map-bar__button"
+                                    @onclick="() => _notes.Show(source, text, isGood)">@MapNotes.SourceName(source)</button>
+                        }
+                    </div>
+                }
+            </div>
+            <MapNotesView Notes="_notes" />
+        </TopContent>
+        <BottomContent>
+            <ItemsHud @ref="_hud" Notes="_notes" Inventory="_inventory" GroundItems="_groundItems" LocalTile="_localTile"
+                      OnDrop="OnDrop" OnPickUp="OnPickUp" />
+        </BottomContent>
+    </WorldMapView>
+}
+
+@code {
+    /// <summary>The id of the layout to draw (<c>?layout=</c>); the config's first by default.</summary>
+    [SupplyParameterFromQuery(Name = "layout")]
+    public string? LayoutId { get; set; }
+
+    /// <summary>
+    /// An allotment for "you" to own, by its label (<c>?allotment=</c>), so that the "My allotment" button can be tried out
+    /// without buying an allotment. None by default, and none if the layout has no allotment with that label.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "allotment")]
+    public string? Allotment { get; set; }
+
+    /// <summary>
+    /// A tile for "you" to stand on (<c>?you=x,y</c>), rather than walk up and down the path, until a tap sends "you" walking.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "you")]
+    public string? You { get; set; }
+
+    /// <summary>
+    /// How long a stand-in drop or pick-up takes, in milliseconds (<c>?roundTrip=</c>), standing in for a round trip to a server.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "roundTrip")]
+    public int? RoundTripMs { get; set; }
+
+    /// <summary>Whether pick-ups go unanswered (<c>?silent=1</c>), meaning that the stack stays, and no refusal arrives.</summary>
+    [SupplyParameterFromQuery(Name = "silent")]
+    public int? Silent { get; set; }
+
+    /// <summary>
+    /// Whether drops stay on their way until landed by hand (<c>?holdDrops=1</c>).
+    /// Instead of the round trip, each drop waits, shown as dropping, until the "Land held drops" button in the top bar is pressed.
+    /// A test uses this to look at a drop on its way for as long as it needs, however slowly the page runs.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "holdDrops")]
+    public int? HoldDrops { get; set; }
+
+    /// <summary>
+    /// Whether the top bar offers a button for each source of the notes over the map (<c>?notes=1</c>).
+    /// Each button shows that source's stand-in note (<see cref="StandInNotes"/>) for that source's time, so that the notes can be
+    /// looked at and tested without a world.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "notes")]
+    public int? ShowNoteButtons { get; set; }
+
+    /// <summary>
+    /// Whether the notes over the map stay up until another note takes them down, rather than for their source's time
+    /// (<c>?holdNotes=1</c>).
+    /// A test of how the notes share the column uses this, so that no note leaves by itself, however slowly the page runs.
+    /// </summary>
+    [SupplyParameterFromQuery(Name = "holdNotes")]
+    public int? HoldNotes { get; set; }
+
+    /// <summary>A note for each source, as the game might show it, for <see cref="ShowNoteButtons"/>.</summary>
+    static readonly (MapNoteSource Source, string Text, bool IsGood)[] StandInNotes =
+    {
+        (MapNoteSource.Move,     "Can't go there",                    false),
+        (MapNoteSource.Items,    "Harvested Turnip ×3",               true),
+        (MapNoteSource.Trade,    "Trade cancelled — Mika walked away.", false),
+        (MapNoteSource.Merchant, "Sold Pumpkin ×2 for 30 coins",      true),
+    };
+
+    /// <summary>
+    /// The notes over the map: the items HUD's, and the stand-in ones.
+    /// With <see cref="HoldNotes"/>, their clock stands still, so no note's time runs out.
+    /// </summary>
+    readonly MapNotes _notes;
+
+    public DevMapPreview()
+    {
+        // The clock is first read when a note is shown, which is after the page has read its query.
+        _notes = new MapNotes(() => HoldNotes == 1 ? DateTime.UnixEpoch : DateTime.UtcNow);
+    }
+
+    /// <summary>
+    /// The drops held on their way (<see cref="HoldDrops"/>). Each drop lands when its completion source completes.
+    /// </summary>
+    readonly List<TaskCompletionSource> _heldDrops = new List<TaskCompletionSource>();
+
+    TimeSpan StandInRoundTrip => TimeSpan.FromMilliseconds(Math.Max(0, RoundTripMs ?? 300));
+
+    /// <summary>
+    /// Waits as a drop's round trip would: for the configured pause, or, with <see cref="HoldDrops"/>, until the drop is landed by
+    /// hand.
+    /// </summary>
+    Task DropRoundTripAsync()
+    {
+        if (HoldDrops != 1)
+            return Task.Delay(StandInRoundTrip);
+        TaskCompletionSource held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _heldDrops.Add(held);
+        return held.Task;
+    }
+
+    /// <summary>Lands every drop that is held on its way.</summary>
+    void LandHeldDrops()
+    {
+        List<TaskCompletionSource> held = new List<TaskCompletionSource>(_heldDrops);
+        _heldDrops.Clear();
+        foreach (TaskCompletionSource drop in held)
+            drop.SetResult();
+    }
+
+    /// <summary>The stand-ins' walking speed, in tiles a second.</summary>
+    const double Speed = 2.5;
+
+    /// <summary>
+    /// The layout to draw: the one that <see cref="LayoutId"/> names, or the config's first; or null if the config has no such
+    /// layout.
+    /// </summary>
+    MapLayoutInfo? Layout
+    {
+        get
+        {
+            IEnumerable<MapLayoutInfo>? layouts = MetaplayService.PlayerModel?.GameConfig.MapLayouts.Values;
+            if (layouts == null)
+                return null;
+            return string.IsNullOrEmpty(LayoutId) ? layouts.FirstOrDefault() : layouts.FirstOrDefault(layout => layout.Id.Value == LayoutId);
+        }
+    }
+
+    bool IsConnected => MetaplayService.ConnectionStatus == ConnectionStatus.Connected && MetaplayService.PlayerModel != null;
+
+    bool IsAllowed =>
+        (MetaplayService.PlayerModel?.CanRunDevelopmentActions ?? false)
+        || (MetaplayService.IsOfflineMode && IsServedLocally());
+
+    string LastTapText => _lastTap is IntVector2 tap ? $"Tapped {tap.X}, {tap.Y}" : "Tap a tile";
+
+    readonly Stopwatch _clock = Stopwatch.StartNew();
+
+    List<StandIn> _standIns = new List<StandIn>();
+
+    /// <summary>
+    /// The layout that the stand-ins and the items were placed on. They are placed again when the layout first arrives or changes.
+    /// </summary>
+    MapLayoutInfo? _placedOn;
+    IReadOnlyList<MapCharacter> _characters = Array.Empty<MapCharacter>();
+    IntVector2? _destination;
+    IntVector2? _lastTap;
+
+    ItemsHud? _hud;
+    IReadOnlyList<InventoryItem> _inventory = StandInInventory();
+    IReadOnlyList<HudGroundItem> _groundItems = Array.Empty<HudGroundItem>();
+    IntVector2? _localTile;
+    IntVector2? _standingTile;
+    IReadOnlyList<MapGroundItem> _mapItems = Array.Empty<MapGroundItem>();
+    (IReadOnlyList<HudGroundItem>? Items, IntVector2? Tile, IntVector2? Standing) _mapItemsFrom;
+    int _nextGroundItem = 1;
+    string _lastItemAction = "";
+
+    /// <summary>
+    /// Places the stand-ins and the items on <paramref name="layout"/>, around its spawn point, unless they are there already.
+    /// </summary>
+    void PlaceOn(MapLayoutInfo layout)
+    {
+        if (ReferenceEquals(_placedOn, layout))
+            return;
+        _placedOn    = layout;
+        _standIns    = CreateStandIns(layout, TryParseTile(You));
+        _groundItems = StandInGroundItems(layout);
+    }
+
+    /// <summary>
+    /// On every one of the client service's frames, moves the stand-ins along their routes and passes them to the map, because
+    /// the map draws each character where it was last passed. Also takes down the notes whose time is up.
+    /// It does nothing while the map isn't shown.
+    /// </summary>
+    protected override void OnFrame()
+    {
+        if (!IsConnected || !IsAllowed || Layout is not MapLayoutInfo layout)
+            return;
+        _notes.RemoveExpired();
+        PlaceOn(layout);
+        double now = _clock.Elapsed.TotalSeconds;
+        _characters = _standIns.Select(standIn => standIn.At(now)).ToList();
+        MapCharacter you = _characters.First(character => character.IsLocal);
+        _localTile    = new IntVector2((int)Math.Floor(you.X), (int)Math.Floor(you.Y));
+        _standingTile = you.IsMoving ? null : _localTile;
+        UpdateMapItems();
+        StateHasChanged();
+    }
+
+    void OnTileTapped(IntVector2 tile)
+    {
+        _lastTap = tile;
+        _destination = tile;
+        StandIn? you = _standIns.FirstOrDefault(standIn => standIn.IsLocal);
+        if (you == null)
+            return;
+        double now = _clock.Elapsed.TotalSeconds;
+        MapCharacter at = you.At(now);
+        you.WalkOnce(now, (at.X, at.Y), (tile.X + 0.5, tile.Y + 0.5));
+    }
+
+    async Task OnGroundItemTapped(MapGroundItemTap tap)
+    {
+        if (_hud == null || !await _hud.HandleGroundItemTapAsync(tap.Id))
+            OnTileTapped(tap.Tile);
+    }
+
+    /// <summary>
+    /// Drops items from the stand-in inventory.
+    /// They show as dropping at once, and after a pause they lie on the tile "you" stand on.
+    /// </summary>
+    async Task OnDrop(ItemDrop drop)
+    {
+        InventoryItem? held = _inventory.FirstOrDefault(item => item.ItemId == drop.ItemId);
+        if (held == null || drop.Count < 1 || drop.Count > held.Count || _localTile is not IntVector2 tile)
+            return;
+        _lastItemAction = $"Dropped {drop.Count} {held.Name}";
+        _inventory = Replace(_inventory, held, held with { Count = held.Count - drop.Count, Dropping = held.Dropping + drop.Count });
+
+        await DropRoundTripAsync();
+        // Other drops and pick-ups of the same item may have landed meanwhile, so the entry is looked up again.
+        InventoryItem? dropping = _inventory.FirstOrDefault(item => item.ItemId == drop.ItemId);
+        if (dropping != null)
+        {
+            InventoryItem after = dropping with { Dropping = Math.Max(0, dropping.Dropping - drop.Count) };
+            _inventory = after.Count == 0 && after.Dropping == 0
+                ? _inventory.Where(item => item != dropping).ToList()
+                : Replace(_inventory, dropping, after);
+        }
+
+        // The items join a stack of the same item on that tile, or else lie as a stack of their own.
+        HudGroundItem? same = _groundItems.FirstOrDefault(item => item.Tile == tile && item.Name == held.Name && item.IsAllowedToPickUp);
+        _groundItems = same != null
+            ? _groundItems.Select(item => item == same ? item with { Count = item.Count + drop.Count } : item).ToList()
+            : _groundItems.Append(new HudGroundItem($"dropped-{_nextGroundItem++}", tile, held.Name, held.Icon, drop.Count, IsAllowedToPickUp: true)).ToList();
+        UpdateMapItems();
+        StateHasChanged();
+    }
+
+    /// <summary>
+    /// Picks up a stack into the stand-in inventory after a pause, or refuses the pick-up if the stack is the pumpkins.
+    /// </summary>
+    async Task OnPickUp(string groundItemId)
+    {
+        HudGroundItem? stack = _groundItems.FirstOrDefault(item => item.Id == groundItemId);
+        if (stack == null)
+            return;
+        _lastItemAction = $"Picked up {stack.Id}";
+
+        if (Silent == 1)
+            return;
+
+        await Task.Delay(StandInRoundTrip);
+        if (stack.Id == RefusedStack)
+        {
+            _hud?.PickUpRefused(stack.Id, "Someone else picked that up first");
+            return;
+        }
+        // The stack may have grown with a drop meanwhile, or gone.
+        stack = _groundItems.FirstOrDefault(item => item.Id == groundItemId);
+        if (stack == null)
+            return;
+        _groundItems = _groundItems.Where(item => item.Id != stack.Id).ToList();
+        // Every stand-in stack is of a stand-in type, and no two types have the same name, so the name finds the type.
+        string itemId = StandInTypes.First(type => type.Value.Name == stack.Name).Key;
+        InventoryItem? held = _inventory.FirstOrDefault(item => item.ItemId == itemId);
+        InventoryItem picked = StandInItem(itemId, stack.Count);
+        // Coins go back to the first slot, where the inventory pins them.
+        _inventory = held != null
+            ? Replace(_inventory, held, held with { Count = held.Count + stack.Count })
+            : picked.IsCoin ? _inventory.Prepend(picked).ToList() : _inventory.Append(picked).ToList();
+        UpdateMapItems();
+        StateHasChanged();
+    }
+
+    /// <summary>
+    /// Brings the ground items that the map draws up to date.
+    /// They are worked out again only when the ground items or the tile "you" stand on change.
+    /// </summary>
+    void UpdateMapItems()
+    {
+        if (ReferenceEquals(_mapItemsFrom.Items, _groundItems) && _mapItemsFrom.Tile == _localTile && _mapItemsFrom.Standing == _standingTile)
+            return;
+        _mapItemsFrom = (_groundItems, _localTile, _standingTile);
+        _mapItems     = GroundItemReach.ToMap(_groundItems, _localTile, _standingTile);
+    }
+
+    static List<InventoryItem> Replace(IReadOnlyList<InventoryItem> items, InventoryItem old, InventoryItem replacement) =>
+        items.Select(item => item == old ? replacement : item).ToList();
+
+    /// <summary>The stand-in stack whose pick-up is always refused.</summary>
+    const string RefusedStack = "pumpkins";
+
+    /// <summary>The stand-in coin's id. The stand-in inventory pins it to the first slot, as the real one pins the coin.</summary>
+    const string StandInCoin = "coin";
+
+    /// <summary>The stand-in item types, by id: name, icon, category name, and whether it has a crop.</summary>
+    static readonly Dictionary<string, (string Name, string Icon, string CategoryName, bool HasCrop)> StandInTypes =
+        new Dictionary<string, (string Name, string Icon, string CategoryName, bool HasCrop)>
+        {
+            [StandInCoin]     = ("Coin",          "🪙", "Money",    false),
+            ["turnip-seed"]   = ("Turnip seeds",  "🌱", "Seeds",    true),
+            ["carrot-seed"]   = ("Carrot seeds",  "🌰", "Seeds",    true),
+            ["turnip"]        = ("Turnip",        "🧅", "Produce",  false),
+            ["carrot"]        = ("Carrot",        "🥕", "Produce",  false),
+            ["pumpkin"]       = ("Pumpkin",       "🎃", "Produce",  false),
+            ["straw-hat"]     = ("Straw hat",     "👒", "Clothing", false),
+            ["blue-overalls"] = ("Blue overalls", "👖", "Clothing", false),
+            ["rain-boots"]    = ("Rain boots",    "🥾", "Clothing", false),
+            ["blue-cap"]      = ("Blue cap",      "🧢", "Clothing", false),
+        };
+
+    static InventoryItem StandInItem(string itemId, int count)
+    {
+        (string name, string icon, string categoryName, bool hasCrop) = StandInTypes[itemId];
+        return new InventoryItem(itemId, name, new ItemIconRef(icon), categoryName, IsCoin: itemId == StandInCoin, hasCrop, count);
+    }
+
+    static HudGroundItem StandInStack(string id, IntVector2 tile, string itemId, int count, bool isAllowedToPickUp = true, string? reason = null)
+    {
+        (string name, string icon, string _, bool _) = StandInTypes[itemId];
+        return new HudGroundItem(id, tile, name, new ItemIconRef(icon), count, isAllowedToPickUp, reason);
+    }
+
+    /// <summary>The preview's stand-in inventory, with the coins first, as the inventory pins them.</summary>
+    static List<InventoryItem> StandInInventory() => new List<InventoryItem>
+    {
+        StandInItem(StandInCoin, 386),
+        StandInItem("turnip-seed", 8),
+        StandInItem("carrot-seed", 3),
+        StandInItem("turnip", 12),
+        StandInItem("pumpkin", 2),
+        StandInItem("straw-hat", 1),
+        StandInItem("blue-overalls", 1),
+        StandInItem("rain-boots", 1),
+    };
+
+    /// <summary>
+    /// Returns the stacks around the layout's spawn point: one on it, two sharing the tile to its north-east, one to its south-east
+    /// whose pick-up is always refused, one to its south-west that "you" may not pick up, one out of reach, and five on one tile a
+    /// little way off.
+    /// </summary>
+    static List<HudGroundItem> StandInGroundItems(MapLayoutInfo layout)
+    {
+        IntVector2 Tile(int dx, int dy) => TileNearSpawn(layout, dx, dy);
+        return new List<HudGroundItem>
+        {
+            StandInStack("turnips",   Tile(0, 0),  "turnip", 3),
+            StandInStack("straw-hat", Tile(1, -1), "straw-hat", 1),
+            StandInStack("carrots",   Tile(1, -1), "carrot", 2),
+            StandInStack(RefusedStack, Tile(1, 1), "pumpkin", 1),
+            StandInStack("rain-boots", Tile(-1, 1), "rain-boots", 1, isAllowedToPickUp: false, reason: "This is on Mika's allotment"),
+            StandInStack("blue-cap",  Tile(-3, -3), "blue-cap", 1),
+            StandInStack("pile-1",    Tile(-5, 3), "turnip-seed", 4),
+            StandInStack("pile-2",    Tile(-5, 3), "carrot-seed", 1),
+            StandInStack("pile-3",    Tile(-5, 3), "carrot", 6),
+            StandInStack("pile-4",    Tile(-5, 3), "blue-overalls", 1),
+            StandInStack("pile-5",    Tile(-5, 3), "pumpkin", 2),
+        };
+    }
+
+    /// <summary>
+    /// Returns the tile <paramref name="dx"/>, <paramref name="dy"/> from the layout's spawn point, kept inside the map.
+    /// </summary>
+    static IntVector2 TileNearSpawn(MapLayoutInfo layout, int dx, int dy) =>
+        new IntVector2(Math.Clamp(layout.Spawn.X + dx, 0, layout.Width - 1), Math.Clamp(layout.Spawn.Y + dy, 0, layout.Height - 1));
+
+    /// <summary>
+    /// Returns the centre of the tile that <see cref="TileNearSpawn"/> gives, where a stand-in stands, or where a walk starts or
+    /// ends.
+    /// </summary>
+    static (double X, double Y) NearSpawn(MapLayoutInfo layout, int dx, int dy)
+    {
+        IntVector2 tile = TileNearSpawn(layout, dx, dy);
+        return (tile.X + 0.5, tile.Y + 0.5);
+    }
+
+    /// <summary>Parses a tile given as "x,y". Returns null if the text isn't one.</summary>
+    static IntVector2? TryParseTile(string? text)
+    {
+        string[] parts = (text ?? "").Split(',');
+        return parts.Length == 2 && int.TryParse(parts[0], out int x) && int.TryParse(parts[1], out int y) ? new IntVector2(x, y) : null;
+    }
+
+    /// <summary>
+    /// Creates the stand-ins around the layout's spawn point, placed as on the first layout, where they are around its spawn point
+    /// and its merchant: "you" (walking up and down the path, or standing on <paramref name="youAt"/>), one who is away, some
+    /// walkers, one who stands still, and the two crowds.
+    /// </summary>
+    static List<StandIn> CreateStandIns(MapLayoutInfo layout, IntVector2? youAt)
+    {
+        (double X, double Y) At(int dx, int dy) => NearSpawn(layout, dx, dy);
+        return new List<StandIn>(Crowds(layout))
+        {
+            youAt is IntVector2 at
+                ? StandIn.Standing("you", "Aino", isLocal: true, isAway: false, null, (at.X + 0.5, at.Y + 0.5), MapFacing.South)
+                : StandIn.BackAndForth("you", "Aino", isLocal: true, isAway: false, null, At(-7, -8), At(13, -8)),
+            StandIn.BackAndForth("mika", "Mika",  isLocal: false, isAway: false, new MapOutfit("head=straw-hat|bottom=blue-overalls|feet=rain-boots"), At(2, -6), At(2, 6)),
+            StandIn.BackAndForth("lumi", "Lumi",  isLocal: false, isAway: false, new MapOutfit("top=coral-tunic"),                     At(-17, -10), At(-17, -4)),
+            StandIn.BackAndForth("juno", "Juno",  isLocal: false, isAway: false, new MapOutfit("head=blue-cap|top=coral-tunic|feet=rain-boots"), At(-35, -11), At(41, -11)),
+            StandIn.Standing   ("sam",  "Sam",   isLocal: false, isAway: true,  new MapOutfit("head=blue-cap"),                        At(-3, -4), MapFacing.South),
+            StandIn.Standing   ("pip",  "Pip",   isLocal: false, isAway: false, null,                                                   At(7, 0), MapFacing.West),
+        };
+    }
+
+    /// <summary>
+    /// Returns the tile that the smaller crowd stands on. On the first layout, it is on the path that Mika walks up and down,
+    /// through the crowd.
+    /// </summary>
+    static IntVector2 CrowdATile(MapLayoutInfo layout) => TileNearSpawn(layout, 2, -3);
+
+    /// <summary>
+    /// Returns the tile that the larger crowd stands on. On the first layout, it is on the grass south-east of the merchant.
+    /// </summary>
+    static IntVector2 CrowdBTile(MapLayoutInfo layout) => TileNearSpawn(layout, 9, 2);
+
+    /// <summary>
+    /// Returns three stand-ins on <see cref="CrowdATile"/> and seven on <see cref="CrowdBTile"/>, all standing still.
+    /// </summary>
+    static IEnumerable<StandIn> Crowds(MapLayoutInfo layout)
+    {
+        IntVector2 crowdA = CrowdATile(layout);
+        IntVector2 crowdB = CrowdBTile(layout);
+        return new[]
+        {
+            Crowd("noa", "Noa",     crowdA, new MapOutfit("head=straw-hat")),
+            Crowd("ilo", "Ilo",     crowdA, new MapOutfit("top=coral-tunic")),
+            Crowd("kai", "Kai",     crowdA, new MapOutfit("head=blue-cap|bottom=blue-overalls")),
+            Crowd("ada", "Ada",     crowdB, new MapOutfit("head=straw-hat|top=coral-tunic")),
+            Crowd("bo",  "Bo",      crowdB, null),
+            Crowd("cy",  "Cyrus",   crowdB, new MapOutfit("head=blue-cap")),
+            Crowd("dee", "Dee",     crowdB, new MapOutfit("bottom=blue-overalls|feet=rain-boots")),
+            Crowd("eli", "Eli",     crowdB, new MapOutfit("top=coral-tunic")),
+            Crowd("fen", "Fenella", crowdB, new MapOutfit("head=straw-hat")),
+            Crowd("gus", "Gus",     crowdB, null),
+        };
+    }
+
+    static StandIn Crowd(string id, string name, IntVector2 tile, MapOutfit? outfit) =>
+        StandIn.Standing(id, name, isLocal: false, isAway: false, outfit, (tile.X + 0.5, tile.Y + 0.5), MapFacing.South);
+
+    /// <summary>
+    /// Returns whether the page was served as local and LAN development serve it, by the SDK's rule for a local page.
+    /// </summary>
+    bool IsServedLocally() => WebClientEnvironmentResolver.IsLocalPageHost(new Uri(Navigation.BaseUri).Host);
+
+    /// <summary>
+    /// A stand-in character on a scripted route.
+    /// The stand-in walks back and forth between two points, with a pause at each end; or stands still; or, after a tap, walks
+    /// once to a point.
+    /// </summary>
+    sealed class StandIn
+    {
+        const double PauseSeconds = 1.0;
+
+        public string     Id      { get; }
+        public string     Name    { get; }
+        public bool       IsLocal { get; }
+        public bool       IsAway  { get; }
+        public MapOutfit? Outfit  { get; }
+
+        (double X, double Y) _from;
+        (double X, double Y) _to;
+        double    _startedAt;
+        bool      _pingPong;
+        MapFacing _standingFacing;
+
+        StandIn(string id, string name, bool isLocal, bool isAway, MapOutfit? outfit)
+        {
+            Id      = id;
+            Name    = name;
+            IsLocal = isLocal;
+            IsAway  = isAway;
+            Outfit  = outfit;
+        }
+
+        public static StandIn BackAndForth(string id, string name, bool isLocal, bool isAway, MapOutfit? outfit, (double X, double Y) from, (double X, double Y) to) =>
+            new StandIn(id, name, isLocal, isAway, outfit) { _from = from, _to = to, _pingPong = true };
+
+        public static StandIn Standing(string id, string name, bool isLocal, bool isAway, MapOutfit? outfit, (double X, double Y) at, MapFacing facing) =>
+            new StandIn(id, name, isLocal, isAway, outfit) { _from = at, _to = at, _standingFacing = facing };
+
+        public void WalkOnce(double now, (double X, double Y) from, (double X, double Y) to)
+        {
+            _from      = from;
+            _to        = to;
+            _startedAt = now;
+            _pingPong  = false;
+        }
+
+        public MapCharacter At(double now)
+        {
+            double length = Math.Sqrt(Square(_to.X - _from.X) + Square(_to.Y - _from.Y));
+            if (length < 1e-6)
+                return Character(_to, _standingFacing, isMoving: false);
+
+            double walkSeconds = length / Speed;
+            double t = now - _startedAt;
+            bool   forward = true;
+            if (_pingPong)
+            {
+                double leg = walkSeconds + PauseSeconds;
+                int    legs = (int)Math.Floor(t / leg);
+                forward = legs % 2 == 0;
+                t -= legs * leg;
+            }
+
+            (double X, double Y) start = forward ? _from : _to;
+            (double X, double Y) end   = forward ? _to : _from;
+            MapFacing facing = FacingAlong(end.X - start.X, end.Y - start.Y);
+            if (t >= walkSeconds)
+            {
+                _standingFacing = facing;
+                return Character(end, facing, isMoving: false);
+            }
+
+            double f = t / walkSeconds;
+            return Character((start.X + (end.X - start.X) * f, start.Y + (end.Y - start.Y) * f), facing, isMoving: true);
+        }
+
+        MapCharacter Character((double X, double Y) at, MapFacing facing, bool isMoving) =>
+            new MapCharacter(Id, Name, at.X, at.Y, facing, IsLocal, IsAway, isMoving, Outfit);
+
+        static MapFacing FacingAlong(double dx, double dy) =>
+            Math.Abs(dx) >= Math.Abs(dy)
+                ? (dx >= 0 ? MapFacing.East : MapFacing.West)
+                : (dy >= 0 ? MapFacing.South : MapFacing.North);
+
+        static double Square(double value) => value * value;
+    }
+}

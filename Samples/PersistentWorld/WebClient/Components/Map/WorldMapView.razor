@@ -1,0 +1,323 @@
+@using Game.Logic
+@using Metaplay.Core.Math
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+@* The world map: a canvas drawn by wwwroot/js/world-map.js, which also owns the camera.
+   Over the canvas are the quick pan buttons, and slots for the bars above and below the map.
+   The map fills the phone-width column.
+
+   For tests and tools, the renderer publishes the camera on this element as data attributes, which it keeps up to date itself:
+   - data-center-x / data-center-y: the tile position at the centre of the view;
+   - data-tiles-across, and data-tile-px (CSS pixels per tile);
+   - data-following;
+   - data-local-x / data-local-y: where the player's character is drawn;
+   - data-camera-easing: "true" while the camera eases to where a pan button sends it, or to the framing for a sheet that opens,
+     closes or changes size. It is "true" already as the sheet is seen to change, so aim a tap from the camera only once it is
+     "false";
+   - data-last-tap: "x,y" of the last tapped tile;
+   - data-art: "loading", "loaded" or "failed";
+   - data-ready: whether a layout has been drawn.
+   The renderer also publishes what it draws: data-destination ("x,y" of the marked tile, or empty), and, as JSON,
+   data-characters, data-ground-items, data-allotment-owners, data-crops, data-props, data-merchant, data-chat-bubbles and
+   data-shared-tiles. What each JSON attribute holds, and when it is written, is on its publish method in world-map.js
+   (publishCharacters, publishSharedTiles and the rest). *@
+<div class="world-map" data-testid="world-map" @ref="_host">
+    <canvas class="world-map-canvas" data-testid="world-map-canvas" @ref="_canvas"></canvas>
+
+    @* The controls column stands at the right edge, on top of the bottom bar's fixed height, and out of the slots' flow, so that
+       nothing that comes and goes in the bottom slot moves it.
+       "My allotment" comes last, into room that the column keeps for it, so that no button moves when it appears.
+       The pan buttons are disabled until the renderer exists, because the camera that they move is the renderer's. *@
+    <div class="world-map-overlay">
+        <div class="world-map-slot world-map-top">@TopContent</div>
+        <div class="world-map-spacer"></div>
+        <div class="world-map-controls">
+            @if (PanContent != null)
+            {
+                <div class="world-map-actions">@PanContent</div>
+            }
+            <div class="world-map-pan" role="group" aria-label="Move the view">
+                <button type="button" data-testid="pan-me" class="world-map-pan-button @(_following ? "" : "is-lit")"
+                        aria-pressed="@(_following ? "true" : "false")" disabled="@(_renderer == null)" @onclick="OnMe">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z" /><circle cx="12" cy="10" r="2.6" /></svg>
+                    <span>Me</span>
+                </button>
+                <button type="button" data-testid="pan-merchant" class="world-map-pan-button" disabled="@(_renderer == null)" @onclick="OnMerchant">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l2-5h14l2 5z" /><path d="M5 9v11h14V9" /><path d="M9 20v-6h6v6" /></svg>
+                    <span>Merchant</span>
+                </button>
+                @if (_allotmentFocus != null)
+                {
+                    <button type="button" data-testid="pan-allotment" class="world-map-pan-button" disabled="@(_renderer == null)" @onclick="OnMyAllotment">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-9" /><path d="M12 12c0-4-3-6-7-6 0 4 3 6 7 6z" /><path d="M12 12c0-4 3-6 7-6 0 4-3 6-7 6z" /></svg>
+                        <span>My allotment</span>
+                    </button>
+                }
+            </div>
+        </div>
+        <div class="world-map-slot world-map-bottom">@BottomContent</div>
+    </div>
+</div>
+
+@code {
+    /// <summary>The map to draw. A new layout instance is drawn afresh.</summary>
+    [Parameter, EditorRequired] public MapLayoutInfo Layout { get; set; } = null!;
+
+    /// <summary>
+    /// The game config that the layout is from, which has the art and footprint of the props that the layout places, and the
+    /// number of stages the crops grow in.
+    /// </summary>
+    [Parameter, EditorRequired] public SharedGameConfig Config { get; set; } = null!;
+
+    /// <summary>
+    /// Every character to draw, as they are now.
+    /// Pass a new list on every frame in which they change, because the map doesn't move characters on its own: it draws each
+    /// character exactly where the last list put it.
+    /// The map skips a list that is the same as the last one.
+    /// </summary>
+    [Parameter] public IReadOnlyList<MapCharacter> Characters { get; set; } = Array.Empty<MapCharacter>();
+
+    /// <summary>
+    /// The player's own allotment in this world, or null if they have none.
+    /// The "My allotment" button shows only when there is one.
+    /// </summary>
+    [Parameter] public AllotmentId? MyAllotment { get; set; }
+
+    /// <summary>
+    /// The allotments that have an owner. Each is marked with a sign with its owner's name, and the player's own is highlighted.
+    /// Pass a new list whenever they change; the map skips a list that is the same as the last one.
+    /// </summary>
+    [Parameter] public IReadOnlyList<MapAllotmentOwner> AllotmentOwners { get; set; } = Array.Empty<MapAllotmentOwner>();
+
+    /// <summary>
+    /// The speech bubbles over the characters, drawn above their name tags, with the highest <see cref="MapChatBubble.Order"/> on
+    /// top.
+    /// Pass a new list whenever they change; the map passes a list on to the renderer only when it is a different list.
+    /// </summary>
+    [Parameter] public IReadOnlyList<MapChatBubble> ChatBubbles { get; set; } = Array.Empty<MapChatBubble>();
+
+    /// <summary>The tile the player's character is walking to, marked on the map, or null for none.</summary>
+    [Parameter] public IntVector2? Destination { get; set; }
+
+    /// <summary>
+    /// The stacks of items lying on the ground. Pass a new list whenever they change; the map skips a list that is
+    /// the same as the last one.
+    /// </summary>
+    [Parameter] public IReadOnlyList<MapGroundItem> GroundItems { get; set; } = Array.Empty<MapGroundItem>();
+
+    /// <summary>
+    /// The crops growing on the allotments, as they are now.
+    /// Pass a new list whenever they change, including when a crop reaches its next stage; the map skips a list that is the same
+    /// as the last one.
+    /// </summary>
+    [Parameter] public IReadOnlyList<MapCrop> Crops { get; set; } = Array.Empty<MapCrop>();
+
+    /// <summary>
+    /// Called with the tile that the player tapped. A drag or a pinch is not a tap.
+    /// A tap on a ground item goes to <see cref="OnGroundItemTapped"/> instead, when that is set.
+    /// </summary>
+    [Parameter] public EventCallback<IntVector2> OnTileTapped { get; set; }
+
+    /// <summary>
+    /// Called with the ground item that the player tapped. On a tile with several stacks, this is the one nearest the tap.
+    /// If this isn't set, a tap on a ground item counts as a tap on its tile.
+    /// </summary>
+    [Parameter] public EventCallback<MapGroundItemTap> OnGroundItemTapped { get; set; }
+
+    /// <summary>
+    /// The bar across the top of the map, such as the world's name and who is here, and what shows under it.
+    /// The first element is the bar. While a sheet is open, the camera keeps the player's character below the bar
+    /// (see <see cref="BottomContent"/>).
+    /// </summary>
+    [Parameter] public RenderFragment? TopContent { get; set; }
+
+    /// <summary>Buttons in the controls column at the right, above the pan buttons, such as the world's Dig button.</summary>
+    [Parameter] public RenderFragment? PanContent { get; set; }
+
+    /// <summary>
+    /// The bar across the bottom of the map, as tall as <c>--map-bar-height</c> says (app.css), and what stands on it.
+    /// The controls column stands on top of that height at the right, and the rest of the slot, such as pills and prompts, keeps
+    /// to the lane at its left.
+    /// <para>
+    /// A sheet open here (<c>.bottom-sheet</c>, app.css) covers the lower part of the map.
+    /// While a sheet is open, the camera keeps the player's character in the part of the view between the top bar and the sheet.
+    /// The camera measures the sheet as it opens, closes and changes size (<c>coverFraming</c> in world-map.js).
+    /// </para>
+    /// </summary>
+    [Parameter] public RenderFragment? BottomContent { get; set; }
+
+    ElementReference _host;
+    ElementReference _canvas;
+    WorldMapRenderer? _renderer;
+    DotNetObjectReference<WorldMapView>? _callbacks;
+    bool _disposed;
+
+    bool _following = true;
+
+    MapLayoutInfo? _drawnLayout;
+    (double X, double Y)? _allotmentFocus;
+    WorldMapRenderer.CharacterPayload? _drawnCharacters;
+    WorldMapRenderer.GroundItemPayload? _drawnGroundItems;
+    IReadOnlyList<MapGroundItem>? _groundItemsPushed;
+    WorldMapRenderer.CropPayload? _drawnCrops;
+    IReadOnlyList<MapCrop>? _cropsPushed;
+    WorldMapRenderer.AllotmentOwnerPayload? _drawnOwners;
+    IReadOnlyList<MapAllotmentOwner>? _ownersPushed;
+    IntVector2? _drawnDestination;
+    IReadOnlyList<MapChatBubble>? _bubblesPushed;
+
+    MapLayoutInfo? _focusedLayout;
+    AllotmentId? _focusedAllotment;
+
+    protected override void OnParametersSet()
+    {
+        // The allotment's focus is worked out again only when the layout or the allotment changes, not on every render.
+        if (!ReferenceEquals(Layout, _focusedLayout) || MyAllotment != _focusedAllotment)
+        {
+            _focusedLayout    = Layout;
+            _focusedAllotment = MyAllotment;
+            _allotmentFocus   = MyAllotment is AllotmentId allotment ? MapAllotments.TryGetFocus(Layout, allotment) : null;
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_renderer != null)
+            await PushAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        _callbacks = DotNetObjectReference.Create(this);
+        WorldMapRenderer? renderer = await WorldMapRenderer.CreateAsync(JS, _host, _canvas, _callbacks, () => _disposed);
+        if (renderer == null)
+            return;
+        if (_disposed)
+        {
+            // The view was disposed while the renderer was being created, after the module had loaded.
+            await renderer.DisposeAsync();
+            return;
+        }
+        _renderer = renderer;
+        await PushAsync();
+        // Enables the pan buttons.
+        StateHasChanged();
+    }
+
+    /// <summary>Passes the renderer whatever has changed since it was last told.</summary>
+    async Task PushAsync()
+    {
+        if (_renderer == null)
+            return;
+
+        // The characters go first, so that the view of a new layout starts on the player's character.
+        WorldMapRenderer.CharacterPayload characters = new WorldMapRenderer.CharacterPayload(Characters ?? Array.Empty<MapCharacter>());
+        if (!characters.SameAs(_drawnCharacters))
+        {
+            _drawnCharacters = characters;
+            await _renderer.SetCharactersAsync(characters);
+        }
+
+        if (!ReferenceEquals(Layout, _drawnLayout))
+        {
+            _drawnLayout = Layout;
+            await _renderer.SetLayoutAsync(Layout, Config);
+        }
+
+        // A payload is built only for a new list, and sent only if it differs from the last one.
+        IReadOnlyList<MapGroundItem> groundItems = GroundItems ?? Array.Empty<MapGroundItem>();
+        if (!ReferenceEquals(groundItems, _groundItemsPushed))
+        {
+            _groundItemsPushed = groundItems;
+            WorldMapRenderer.GroundItemPayload payload = new WorldMapRenderer.GroundItemPayload(groundItems);
+            if (!payload.SameAs(_drawnGroundItems))
+            {
+                _drawnGroundItems = payload;
+                await _renderer.SetGroundItemsAsync(payload);
+            }
+        }
+
+        IReadOnlyList<MapCrop> crops = Crops ?? Array.Empty<MapCrop>();
+        if (!ReferenceEquals(crops, _cropsPushed))
+        {
+            _cropsPushed = crops;
+            WorldMapRenderer.CropPayload payload = new WorldMapRenderer.CropPayload(crops, Config.Global.CropGrowingStages);
+            if (!payload.SameAs(_drawnCrops))
+            {
+                _drawnCrops = payload;
+                await _renderer.SetCropsAsync(payload);
+            }
+        }
+
+        IReadOnlyList<MapAllotmentOwner> owners = AllotmentOwners ?? Array.Empty<MapAllotmentOwner>();
+        if (!ReferenceEquals(owners, _ownersPushed))
+        {
+            _ownersPushed = owners;
+            WorldMapRenderer.AllotmentOwnerPayload payload = new WorldMapRenderer.AllotmentOwnerPayload(owners);
+            if (!payload.SameAs(_drawnOwners))
+            {
+                _drawnOwners = payload;
+                await _renderer.SetAllotmentOwnersAsync(payload);
+            }
+        }
+
+        IReadOnlyList<MapChatBubble> bubbles = ChatBubbles ?? Array.Empty<MapChatBubble>();
+        if (!ReferenceEquals(bubbles, _bubblesPushed))
+        {
+            _bubblesPushed = bubbles;
+            await _renderer.SetChatBubblesAsync(bubbles);
+        }
+
+        if (Destination != _drawnDestination)
+        {
+            _drawnDestination = Destination;
+            await _renderer.SetDestinationAsync(Destination?.X, Destination?.Y);
+        }
+    }
+
+    async Task OnMe()
+    {
+        if (_renderer != null)
+            await _renderer.FollowLocalAsync();
+    }
+
+    async Task OnMyAllotment()
+    {
+        if (_renderer != null && _allotmentFocus is (double x, double y))
+            await _renderer.PanToAsync(x, y);
+    }
+
+    async Task OnMerchant()
+    {
+        if (_renderer != null)
+            await _renderer.PanToAsync(Layout.MerchantCentre.X, Layout.MerchantCentre.Y);
+    }
+
+    [JSInvokable]
+    public Task OnTileTappedFromMap(int x, int y, string? groundItemId)
+    {
+        IntVector2 tile = new IntVector2(x, y);
+        if (groundItemId != null && OnGroundItemTapped.HasDelegate)
+            return OnGroundItemTapped.InvokeAsync(new MapGroundItemTap(groundItemId, tile));
+        return OnTileTapped.InvokeAsync(tile);
+    }
+
+    [JSInvokable]
+    public void OnFollowingChanged(bool following)
+    {
+        _following = following;
+        StateHasChanged();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        if (_renderer != null)
+            await _renderer.DisposeAsync();
+        _callbacks?.Dispose();
+    }
+}

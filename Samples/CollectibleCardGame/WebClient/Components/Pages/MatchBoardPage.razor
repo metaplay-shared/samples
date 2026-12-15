@@ -10,7 +10,6 @@
 @inject MatchmakingService Matchmaking
 @inject CollectionService Collection
 @inject NavigationManager Navigation
-@inject StartupQuery StartupQuery
 @inject IJSRuntime JS
 
 <PageTitle>Sticky Paws — match</PageTitle>
@@ -417,15 +416,12 @@ else
     /// </summary>
     void ReadTuningFromQuery()
     {
-        foreach ((string key, string value) in StartupQuery.Pairs)
-        {
-            if (key == "beat" && int.TryParse(value, out int beatMs))
-                Match.Tuning.BeatLength = MetaDuration.FromMilliseconds(beatMs);
-            else if (key == "motion" && value == "reduced")
-                Match.Tuning.ReducedMotion = true;
-            else if (key == "stale" && value == "1")
-                _staleIntents = true;
-        }
+        if (StartPage.Query.GetNonNegativeInt("beat") is int beatMs)
+            Match.Tuning.BeatLength = MetaDuration.FromMilliseconds(beatMs);
+        if (StartPage.Query.Has("motion", "reduced"))
+            Match.Tuning.ReducedMotion = true;
+        if (StartPage.Query.Has("stale", "1"))
+            _staleIntents = true;
     }
 
     /// <summary>

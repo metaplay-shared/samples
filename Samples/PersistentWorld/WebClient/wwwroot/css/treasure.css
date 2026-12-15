@@ -1,0 +1,56 @@
+/* ---------------------------------------------------------------------------
+   Buried treasure (Components/Treasure): the hint under the top bar, and the Dig button above the pan buttons at the right.
+   --------------------------------------------------------------------------- */
+
+.treasure-hint {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.45rem;
+    margin-top: 0.5rem;
+    padding: 0.4rem 0.75rem;
+    border-radius: 0.8rem;
+    border: 1px solid color-mix(in srgb, var(--accent-green) 45%, var(--border-color));
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-size: 0.85rem;
+    font-weight: 600;
+    line-height: 1.3;
+    box-shadow: 0 2px 6px rgba(40, 50, 20, 0.18);
+}
+
+/* Above the pan buttons, in the same column (app.css) and style. */
+.world-map-actions {
+    display: flex;
+    flex-direction: column;
+    gap: var(--map-gap);
+}
+
+/* As wide as the pan buttons below it, so that it covers no more of the map than they do. Tall enough for "Dig" and a second line
+   that wraps once, in every state, so that it keeps its size as the state changes; "Dig" alone sits in the middle. */
+.dig-button {
+    min-height: 3.7rem;
+}
+
+.dig-button-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+}
+
+.dig-button-reason {
+    font-size: 0.7rem;
+    font-weight: 600;
+    line-height: 1.15;
+    color: var(--text-secondary);
+}
+
+.dig-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.75;
+    border-color: var(--border-color);
+}
+
+.dig-button:disabled svg {
+    stroke: var(--text-secondary);
+}

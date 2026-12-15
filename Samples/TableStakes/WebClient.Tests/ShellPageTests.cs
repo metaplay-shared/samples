@@ -32,7 +32,7 @@ public class ShellPageTests : PlaywrightPageTest
     }
 
     private static readonly string HomeUrl    = ClientUrl();
-    private static readonly string ProfileUrl = ClientUrl("/profile");
+    private static string ProfileUrl => ClientUrl("/profile");
 
     // -----------------------------------------------------------------------------------------------------
     // Viewports for layout assertions
@@ -87,38 +87,25 @@ public class ShellPageTests : PlaywrightPageTest
         "() => { const m = document.querySelector('main'); return m ? m.scrollHeight - m.clientHeight : -1; }");
 
     /// <summary>
-    /// The boot screen, which <c>wwwroot/index.html</c> shows while the WebAssembly runtime downloads and starts.
-    /// <para>
-    /// The test blocks the framework's requests so Blazor never mounts and never replaces <c>#app</c>. Otherwise
-    /// the boot screen could disappear before the assertions, depending on the browser cache.
-    /// <c>bootDelayMs=0</c> removes the boot screen's reveal delay (docs/testing.md, "Forcing timers").
-    /// </para>
+    /// The startup screen, which <c>wwwroot/index.html</c> shows while the WebAssembly runtime downloads and starts.
+    /// The test blocks the framework's requests, so the client never replaces the screen before the assertions.
     /// </summary>
     [Test]
     public async Task BootScreen_ShowsBrandingWhileLoadingAndIsGoneOnceTheAppMounts()
     {
         await Page.RouteAsync("**/_framework/**", route => route.AbortAsync());
-
-        await Page.GotoAsync(ClientUrl("", "bootDelayMs=0"));
+        await Page.GotoAsync(ClientUrl());
 
         ILocator boot = Page.GetByTestId("boot");
-        await Expect(boot).ToBeVisibleAsync();
-
-        // With the reveal delay at zero, only the short fade-in animation remains to wait for.
-        await Page.WaitForFunctionAsync(
-            "() => parseFloat(getComputedStyle(document.getElementById('ts-boot')).opacity) >= 0.99");
-
         await Expect(boot.GetByText("Table Stakes")).ToBeVisibleAsync();
-        await Expect(Page.GetByTestId("boot-phase")).ToHaveTextAsync("Loading");
+        await Expect(boot.GetByText("Loading…")).ToBeVisibleAsync();
 
-        // No download has completed, so the progress bar is indeterminate, which a progressbar expresses by
-        // having no aria-valuenow.
-        ILocator track = Page.Locator("#ts-boot-track");
-        await Expect(track).ToHaveAttributeAsync("role", "progressbar");
-        await Expect(track).ToHaveAttributeAsync("aria-label", "Loading Table Stakes");
-        Assert.That(await track.GetAttributeAsync("aria-valuenow"), Is.Null);
+        // No download has finished, so the progress bar is indeterminate: it has no aria-valuenow.
+        ILocator bar = boot.GetByRole(AriaRole.Progressbar, new() { Name = "Loading Table Stakes" });
+        await Expect(bar).ToBeVisibleAsync();
+        Assert.That(await bar.GetAttributeAsync("aria-valuenow"), Is.Null);
 
-        // Unblock the requests. The client boots and its first render removes the boot screen.
+        // Unblock the requests. The client starts, and its first render removes the screen.
         await Page.UnrouteAsync("**/_framework/**");
         await OpenHomeAsync();
         await Expect(boot).ToHaveCountAsync(0);

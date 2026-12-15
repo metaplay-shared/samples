@@ -1,0 +1,6 @@
+{
+  "name": "clearing-art-pack",
+  "private": true,
+  "scripts": { "pack": "node pack.cjs" },
+  "devDependencies": { "sharp": "0.35.4" }
+}

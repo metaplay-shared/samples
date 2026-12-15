@@ -38,6 +38,12 @@
     <StaticWebAssetContentTypeMapping Include="application/octet-stream" Pattern="*.mpa" Cache="no-cache" Priority="1" />
   </ItemGroup>
 
+  <PropertyGroup>
+    <!-- No compressed copies of metaplay-endpoints.json: the deploy replaces the empty file after the publish, and a host
+         that serves .br/.gz copies would otherwise serve copies of the empty file. -->
+    <CompressionExcludePatterns>$(CompressionExcludePatterns);metaplay-endpoints.json</CompressionExcludePatterns>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.*" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.*" PrivateAssets="all" />

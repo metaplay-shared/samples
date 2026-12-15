@@ -1,0 +1,13 @@
+# Options overrides for all development environments.
+#
+# Nothing is overridden: a development environment runs with the SDK's and the game's defaults. What those mean
+# for the game's development features:
+#
+# - Environment:EnableDevelopmentFeatures defaults to true in a development environment, so every player there can
+#   run the development-only actions (PlayerModel.CanRunDevelopmentActions): creating a world, with or without
+#   its own player limit, and the ?grant= item grant. The /dev/map preview is shown to them too. Set it to false
+#   here to keep those to players an operator marks as developers.
+# - BuiltinGameConfig:Path and GameTimings are set only by the E2E harness, on its own command line. Here they
+#   keep their defaults: the committed config archive and the game's own timings.
+#
+# Options.local.yaml is not loaded in the cloud.

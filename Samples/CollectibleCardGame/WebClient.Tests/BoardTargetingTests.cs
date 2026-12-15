@@ -1,11 +1,10 @@
 using Microsoft.Playwright;
-using Microsoft.Playwright.NUnit;
 
 namespace WebClient.Tests;
 
 /// <summary> Targeting geometry and cleanup run against the shipped browser controller, without a server. </summary>
 [TestFixture]
-public sealed class BoardTargetingTests : PageTest
+public sealed class BoardTargetingTests : PageTestBase
 {
     async Task SetUpArrowAsync()
     {

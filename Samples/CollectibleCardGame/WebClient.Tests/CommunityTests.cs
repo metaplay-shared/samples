@@ -32,10 +32,7 @@ public class CommunityTests : MatchTestBase
     [Test]
     public async Task ActivityAndLeaderboardFollowRealPlayAndSurviveRestart()
     {
-        string databaseDirectory = Path.Combine(Path.GetTempPath(), $"stickypaws-community-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(databaseDirectory);
-        await using GameServerProcess server = await GameServerProcess.StartAsync(
-            CommunityLimitsOff.Append($"Database:SqliteDirectory={databaseDirectory}").Append(FillWait).ToArray());
+        await using GameServerProcess server = await GameServerProcess.StartAsync(CommunityLimitsOff.Append(FillWait).ToArray());
         IPage observer = await NewPageAsync();
         await Task.WhenAll(
             PrepareNamedAccountAsync(observer, "Ladder observer", FastPoll),

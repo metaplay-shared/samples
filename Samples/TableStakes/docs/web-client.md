@@ -8,7 +8,7 @@ The Table Stakes client is a Blazor WebAssembly app built on the Blazor starter 
 
 [`MetaplayClientService`](../WebClient/Services/MetaplayClientService.cs) is the game's subclass. It creates the SDK client with two sub-clients, `MatchClient` for the table and a `LeagueClient` for the tournament. It is the `PlayerModel` client listener. The model callbacks request a render, and `ModelChanged` and the events that depend on it are raised at the end of the frame. It wraps the game's requests and actions, and each wrapper returns `null` with no session, which is what a fixture-drawn screen gets. The service keeps the default of rendering on each frame (`RenderEveryFrame`).
 
-The game's test settings and the `?meta=` scenario are read through [`QueryParameters.AtStart`](../WebClient/Integration/QueryParameters.cs), the query the page was loaded with, so they hold on screens reached later.
+The game's test settings and the `?meta=` scenario are read from [`StartPage.Query`](../WebClientBase/Services/StartPage.cs), the query the page was loaded with, so they hold on screens reached later.
 
 ## Offline mode
 

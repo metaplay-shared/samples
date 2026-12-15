@@ -231,8 +231,8 @@ else if (_refusal is SpinRefusal refusal && _revealStage == RewardRevealStage.Id
     /// every render. Reduced motion is checked on every read, because the player can change it while the page is
     /// open.
     /// </summary>
-    private readonly int? _spinMsKnob = TestQuerySettings.TryGetInt(TestQuerySettings.StartQuery, "spinMs");
-    private readonly int? _hitMsKnob  = TestQuerySettings.TryGetInt(TestQuerySettings.StartQuery, "hitMs");
+    private readonly int? _spinMsKnob = StartPage.Query.GetNonNegativeInt("spinMs");
+    private readonly int? _hitMsKnob  = StartPage.Query.GetNonNegativeInt("hitMs");
 
     protected override void OnInitialized()
     {

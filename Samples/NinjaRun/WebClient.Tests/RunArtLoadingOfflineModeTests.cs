@@ -15,7 +15,7 @@ namespace WebClient.Tests;
 [TestFixture]
 public class RunArtLoadingOfflineModeTests : OfflinePageTest
 {
-    private static readonly string OfflineUrl = ClientUrl(query: "offline");
+    private static string OfflineUrl => ClientUrl(query: "offline");
 
     /// <summary>How long each held-back art response is delayed, which is long enough to see the wait.</summary>
     private const int ArtDelayMs = 1500;

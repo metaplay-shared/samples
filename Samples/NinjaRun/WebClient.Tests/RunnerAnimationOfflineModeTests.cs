@@ -13,7 +13,7 @@ namespace WebClient.Tests;
 [TestFixture]
 public class RunnerAnimationOfflineModeTests : OfflinePageTest
 {
-    private static readonly string OfflineUrl = ClientUrl(query: "offline");
+    private static string OfflineUrl => ClientUrl(query: "offline");
 
     /// <summary>
     /// A shelf at 6 m, a 2 m pit down to the floor at 0 m, and the ground after it at 2 m, whose far wall is the

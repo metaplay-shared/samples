@@ -4,10 +4,11 @@ using Microsoft.Playwright.NUnit;
 namespace WebClient.Tests;
 
 /// <summary>
-/// Keyboard focus in dialogs (<c>WebClient/wwwroot/modal-focus.js</c>): opening a dialog moves focus into it,
-/// Tab cannot leave it while it is open, and closing it puts focus where the keyboard can continue. Focus left on
-/// <c>&lt;body&gt;</c> is a dead end, because the document itself never scrolls (<c>app.css</c>). The tests cover
-/// the three ways a <c>Panel</c> is opened: <c>MetaSheet</c>, <c>RewardReveal</c> and the card table's help dialog.
+/// Keyboard focus in dialogs (WebClientBase's <c>GameDialog</c>): opening a dialog moves focus into it, Tab cannot
+/// leave it while it is open, and closing it gives focus back to the control that opened it, or to the page's
+/// <c>main</c> when that control is gone. Focus left on <c>&lt;body&gt;</c> is a dead end, because the document itself
+/// never scrolls (<c>app.css</c>). The tests cover the three kinds of dialog: <c>MetaSheet</c>, <c>RewardReveal</c>
+/// and the card table's help dialog.
 /// Two tests use the live game server. The help dialog's needs it, because offline mode redirects Home, where the
 /// dialog opens, to a table (<c>docs/web-client.md</c>, "Offline mode"). No test taps PLAY,
 /// so the fixture needs no <see cref="LiveServerLocks"/> lock. Each test's fresh guest account has a claimable reward.
@@ -19,17 +20,13 @@ public class KeyboardTraversalPageTests : PlaywrightPageTest
     private Task<string> FocusedAsync() =>
         Page.EvaluateAsync<string>("document.activeElement.getAttribute('data-testid') || document.activeElement.tagName");
 
-    /// <summary>
-    /// How long <see cref="AssertFocusReachesAsync"/> waits for focus to move. <c>modal-focus.js</c> updates focus
-    /// once per animation frame, so focus moves one frame after the DOM change that caused it.
-    /// </summary>
     private const int FocusSettleTimeoutMs = 5000;
 
     /// <summary>
     /// Waits until focus is on <paramref name="expected"/>. If it does not get there, fails with
     /// <paramref name="because"/> and the element that has focus.
     /// <para>
-    /// The tests wait for a DOM change before calling this, and focus moves one frame after that change. Reading
+    /// The tests wait for a DOM change before calling this, and focus moves after that change. Reading
     /// <c>document.activeElement</c> directly after the DOM wait would race with the focus move.
     /// </para>
     /// </summary>
@@ -53,7 +50,7 @@ public class KeyboardTraversalPageTests : PlaywrightPageTest
     /// Presses Tab <paramref name="presses"/> times and asserts after each press that focus is still on
     /// <paramref name="expected"/>. The dialogs tested have one control, so every press must return to it.
     /// <para>
-    /// Focus is read immediately instead of waited for. The trap runs in the document's keydown listener, which
+    /// Focus is read immediately instead of waited for. The trap runs in the dialog's keydown listener, which
     /// has moved focus before Playwright's key press returns. A retrying wait could also not tell "never left"
     /// from "left and came back".
     /// </para>
@@ -136,8 +133,7 @@ public class KeyboardTraversalPageTests : PlaywrightPageTest
     /// <c>HeroBannerRenderTests</c>.
     /// <para>
     /// It is the only table dialog that can be opened without tapping PLAY. The other table dialogs use the same
-    /// <c>Panel</c> component with the same <c>aria-modal</c> and <c>tabindex="-1"</c>, but reaching them requires
-    /// entering the matchmaking queue and waiting for a seat.
+    /// <c>ModalPanel</c> component, but reaching them requires entering the matchmaking queue and waiting for a seat.
     /// </para>
     /// </summary>
     [Test]

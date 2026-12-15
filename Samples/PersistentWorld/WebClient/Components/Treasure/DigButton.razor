@@ -1,0 +1,49 @@
+@* The Dig button, at the top of the map's pan buttons, which is always there in a world. It digs the tile the player stands on.
+   The button always says "Dig". While it is disabled, a smaller second line says why: without a shovel, that a shovel is
+   needed; for a few seconds after a dig, the countdown; and on an allotment, that digging isn't allowed there. The button has
+   the same size in every state.
+   The page works out the state from the player's belongings in custody and the character's tile (DigButtonStates), and says
+   what a dig turned up.
+   data-state (ready, cooldown, no-shovel, cant-dig-here) is for the E2E tests. *@
+<button type="button" data-testid="dig-button" data-state="@StateName" class="world-map-pan-button dig-button"
+        aria-label="@AccessibleName" disabled="@(State != DigButtonState.Ready)" @onclick="OnClick">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4l6 6" /><path d="M17 7l-7.5 7.5" /><path d="M9.5 14.5l-3 .5-2.5 5 5-2.5.5-3" /></svg>
+    <span class="dig-button-text">
+        <span>Dig</span>
+        @if (Reason != null)
+        {
+            <span data-testid="dig-button-reason" class="dig-button-reason">@Reason</span>
+        }
+    </span>
+</button>
+
+@code {
+    [Parameter] public DigButtonState State { get; set; }
+
+    /// <summary>While the state is <see cref="DigButtonState.CoolingDown"/>, the whole seconds left of the cooldown.</summary>
+    [Parameter] public int SecondsLeft { get; set; }
+
+    [Parameter] public EventCallback OnClick { get; set; }
+
+    /// <summary>Why the button is disabled, shown as its second line, or null while it is ready.</summary>
+    string? Reason => State switch
+    {
+        DigButtonState.NoShovel    => TreasureText.NoShovelReason,
+        DigButtonState.CoolingDown => TreasureText.CooldownReason(SecondsLeft),
+        DigButtonState.CantDigHere => TreasureText.CantDigHereReason,
+        _                          => null,
+    };
+
+    /// <summary>
+    /// The button's accessible name: "Dig", followed by the reason if there is one, such as "Dig, you need a shovel".
+    /// </summary>
+    string AccessibleName => Reason is string reason ? $"Dig, {char.ToLowerInvariant(reason[0])}{reason[1..]}" : "Dig";
+
+    string StateName => State switch
+    {
+        DigButtonState.NoShovel    => "no-shovel",
+        DigButtonState.CoolingDown => "cooldown",
+        DigButtonState.CantDigHere => "cant-dig-here",
+        _                          => "ready",
+    };
+}

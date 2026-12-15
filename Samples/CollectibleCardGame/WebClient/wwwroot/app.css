@@ -1,6 +1,18 @@
 /* The game's styles, loaded after WebClientBase's app-base.css, which holds the display font, a short element reset,
-   the page frame and the motion toolkit (.font-display, .animate-*). The palette is the theme's (ThemeColors in
-   Program.cs), which App.razor renders as the CSS variables --bg-primary, --accent-blue and the rest. */
+   the page frame and the motion toolkit (.font-display, .animate-*). */
+
+/* ---------------------------------------------------------------------------
+   The theme: the colours app-base.css and WebClientBase's components read, the warm, dark "midnight burrow"
+   palette with an amber accent. index.html's theme-color and manifest.webmanifest repeat --bg-primary.
+   --------------------------------------------------------------------------- */
+:root {
+    --bg-primary: #0d0a12;
+    --bg-secondary: #14101c;
+    --bg-card: #1c1626;
+    --bg-hover: #282034;
+    --border-color: rgba(255, 255, 255, 0.08);
+    --accent-blue: #f0a12b;
+}
 
 /* ---------------------------------------------------------------------------
    The game's own design tokens: the gold the board and the card tiles use for rank and power.
@@ -99,41 +111,10 @@ button, input:where([type='button'], [type='reset'], [type='submit']) {
     display: none !important;
 }
 
-/* ---------------------------------------------------------------------------
-   Full-screen, app-like behavior (phones; emulated on desktop browsers), on top of the base styles' page frame,
-   where the page itself never scrolls:
-   - No pull-to-refresh / rubber-band overscroll.
-   - No double-tap zoom, no long-press selection menus.
-   --------------------------------------------------------------------------- */
-html,
-body {
-    overscroll-behavior: none;        /* no pull-to-refresh / rubber-band */
-    touch-action: manipulation;       /* no double-tap-to-zoom */
-    -webkit-user-select: none;
-    user-select: none;                /* no long-press text selection menus */
-    -webkit-touch-callout: none;      /* no iOS long-press Copy/Share/Save popup */
-    -webkit-tap-highlight-color: transparent;
-}
-
-/* Block image drag / drag-to-save. */
-img {
-    -webkit-user-drag: none;
-    user-drag: none;
-}
-
 /* Lock the body in place so mobile Safari can't drag the whole page around. */
 body {
     position: fixed;
     inset: 0;
-}
-
-/* Keep real controls selectable/usable even though selection is disabled globally. */
-button,
-input,
-textarea,
-select {
-    -webkit-user-select: auto;
-    user-select: auto;
 }
 
 /* ---------------------------------------------------------------------------
@@ -183,13 +164,6 @@ select {
    The searching dialog: a scrim over the screen the search started on, with the wait on a card.
    --------------------------------------------------------------------------- */
 .search-scrim {
-    position: fixed;
-    inset: 0;
-    z-index: 50;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 1rem;
     background: rgba(0, 0, 0, 0.7);
 }
 
@@ -467,4 +441,16 @@ select {
     padding: 0.125rem 0.375rem;
     border-radius: 999px;
     font-size: 9px;
+}
+
+/* The startup screen (WebClientBase's .mp-startup), before the client runs and in StartupSplash: the display face
+   under a warm amber glow. */
+.mp-startup {
+    background: radial-gradient(ellipse 55% 40% at 50% 50%, rgba(240, 161, 43, 0.14) 0%, transparent 70%);
+}
+
+.mp-startup__text {
+    font-family: 'Lilita One', system-ui, sans-serif;
+    font-size: 1.1rem;
+    letter-spacing: 0.02em;
 }

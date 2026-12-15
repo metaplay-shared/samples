@@ -214,6 +214,36 @@ client, written in Blazor, and its Unity client play in the same matches.
 
 <br clear="right" />
 
+### Crops and Clearings
+
+<img align="right" src=".github/images/crops-and-clearings.jpg" width="220" alt="A player standing on an allotment of land, with crops planted." />
+
+> * **Platform:** Browser (Blazor WebAssembly)
+> * **Source:** [`Samples/PersistentWorld`](Samples/PersistentWorld)
+> * [**▶️ Play now**](https://pink-flowers-read-quickly-assets.p2-eu.metaplay.dev/)
+
+Crops and Clearings is a cozy real-time farming game in persistent shared worlds.
+Players walk around a world as characters that everyone there sees, buy allotments of land, grow crops, trade with
+each other and dig for hidden treasure. It shows how to build lasting stateful places on Metaplay's multiplayer
+entities, with players' personal inventories following them to each world they join.
+
+**Features:**
+
+- **Persistent worlds as multiplayer entities.** Each world is a persisted multiplayer entity with its own map. Players join and leave worlds as they please, and take actions that change the world's state.
+- **Belongings in a world's custody.** A player's inventory, coins and outfit move into the world entity on joining and back home on leaving, so in-world features need no synchronization between the player and world entities.
+- **Per-player hidden information in a shared world.** Every client runs the world's actions on its own copy of the world, but holds only its own player's belongings. The server's copy has every player's state, so it can decide every action.
+- **Server-only secrets.** A buried treasure's tile and contents are `[ServerOnly]` state in the world's model, and the server decides what each dig turns up before the action reaches the clients.
+- **State that progresses while nobody is there.** Crops ripen based on their planting time alone, whether or not anyone is present in the world.
+- **All-or-nothing trading.** Two players swap items atomically, mediated by the server-side world entity that knows both players' inventories.
+- **In-world chat.** Each message passes through a server-side filter hook before the world posts it.
+- **Client-side movement smoothing.** The client applies simple prediction and smoothing to the world's rendering time to achieve smooth movement.
+- **Game configs from CSV sheets.** Items, crops, prices and the map layouts are sheets, and a running world automatically restarts onto a newly published config.
+- **LiveOps Dashboard extensions.** Worlds pages with a live map of each world, operator actions such as creating and renaming worlds, and player cards for a player's allotments, inventory and outfit.
+- **Tests.** Unit tests run world actions on the server's copy of the world and on the clients' copies and compare them, and Playwright browser tests run against a real game server, with failure cases tested with dedicated hooks.
+- **Bot client.** Bots play most of the game's features over the real protocol, for smoke and load tests, with behavior controlled by runtime options.
+
+<br clear="right" />
+
 ### HelloNFT
 
 > * **Platform:** Unity

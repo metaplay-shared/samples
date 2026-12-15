@@ -1,0 +1,23 @@
+@* The notes over the map (MapNotes), in the column under the map's top bar.
+   It is one live region for all of the notes, with an element for each note that is up, in the order they were shown, with the
+   newest last.
+   The region is always on the page, and empty while no note is up, so that screen readers announce each note as it is added.
+   As a log, the region announces what is added and not what is taken down (the default of aria-relevant: additions and text),
+   and a note's text never changes while it is up.
+
+   The page renders on every frame. Each note's element is keyed by the note's id, so it stays the same element while the note
+   is up, and its pop-in animation plays once, when it is added. A note shown again is a new note, with an element and a pop-in
+   of its own.
+   The data-testids and data-note-source are stable hooks for the E2E tests. *@
+<div data-testid="map-notes" class="world-notes" role="log" aria-live="polite">
+    @foreach (MapNote note in Notes.Shown)
+    {
+        <div @key="note.Id" data-testid="map-note" data-note-source="@note.SourceName"
+             class="@(note.IsGood ? "world-note is-good animate-pop-in" : "world-note animate-pop-in")">@note.Text</div>
+    }
+</div>
+
+@code {
+    /// <summary>The notes to show.</summary>
+    [Parameter, EditorRequired] public MapNotes Notes { get; set; } = null!;
+}

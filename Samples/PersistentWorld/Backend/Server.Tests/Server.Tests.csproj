@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Unit tests of the logic only the server runs, in Backend/Server. It starts no server.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>Latest</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="nunit" Version="4.4.0" />
+    <PackageReference Include="NUnit.Analyzers" Version="4.10.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="NUnit3TestAdapter" Version="5.1.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Server\Server.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The Metaplay test set-up and the models and config the shared-code tests make, shared with SharedCode.Tests
+         rather than copied. -->
+    <Compile Include="..\SharedCode.Tests\SetupFixture.cs" Link="Shared\SetupFixture.cs" />
+    <Compile Include="..\SharedCode.Tests\TestModels.cs" Link="Shared\TestModels.cs" />
+    <Compile Include="..\SharedCode.Tests\LayoutQueries.cs" Link="Shared\LayoutQueries.cs" />
+  </ItemGroup>
+
+</Project>

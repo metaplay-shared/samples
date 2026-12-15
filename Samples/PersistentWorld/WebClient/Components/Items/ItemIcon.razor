@@ -1,0 +1,19 @@
+@* An item's icon outside the map.
+   It is the item's art from the clearing art pack when the item has some (icons/<art>.webp, sized to the surrounding text
+   like an emoji), and otherwise the item's text icon, usually an emoji. The map draws the same icons from the pack.
+   The icon is only decoration: whatever it sits in carries the item's name.
+   data-icon-art names the art drawn, for tests. *@
+@if (Icon.Art is string art)
+{
+    <img class="item-icon @Class" src="@ItemIconRef.ArtUrl(art)" alt="" aria-hidden="true" draggable="false" data-icon-art="@art" />
+}
+else
+{
+    <span class="item-icon @Class" aria-hidden="true">@Icon.Emoji</span>
+}
+
+@code {
+    [Parameter, EditorRequired] public ItemIconRef Icon { get; set; }
+
+    [Parameter] public string? Class { get; set; }
+}

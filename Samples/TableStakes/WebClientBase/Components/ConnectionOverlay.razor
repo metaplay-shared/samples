@@ -2,47 +2,46 @@
 @using ConnectionLostReason = Metaplay.Core.Session.ConnectionLostReason
 @inject IMetaplayConnectionService MetaplayService
 @inject NavigationManager NavigationManager
-@inject IJSRuntime JS
 @implements IDisposable
 
-@* Mounted once, in App.razor, over every page and the debug bar, so no page checks the connection itself. A lost
-   session is a modal dialog, so the player does not play on while actions cannot reach the server. What it says and
-   offers comes from the SDK's ConnectionLostEvent: its Reason and whether reconnecting can help (IsRetryable). *@
-@if (_lost != null)
+@* Mounted once, in App.razor, over every page, so no page checks the connection itself. A lost session is a dialog
+   the player cannot dismiss, so they do not play on while actions cannot reach the server. What it says and offers
+   comes from the SDK's ConnectionLostEvent: its Reason, and whether reconnecting can help (CanReconnect). *@
+@if (_lost != null || _reconnecting)
 {
-    <dialog @ref="_dialog" open class="mp-conn-dialog" role="alertdialog" aria-modal="true" aria-labelledby="mp-conn-title" aria-describedby="mp-conn-body">
-        <h2 id="mp-conn-title" class="font-display">@Title(_lost.Reason)</h2>
-        <p id="mp-conn-body">@_lost.EnglishLocalizedReason</p>
-        @if (_lost.IsRetryable)
-        {
-            <div class="mp-conn-dialog__actions">
-                <button type="button" class="mp-button" @onclick="MetaplayService.Reconnect">
-                    @(_lost.Reason == ConnectionLostReason.LoggedInElsewhere ? "Play here" : "Reconnect")
-                </button>
-            </div>
-        }
-        else if (_lost.Reason == ConnectionLostReason.ClientVersionTooOld)
-        {
-            @* A reload fetches the latest client. *@
-            <div class="mp-conn-dialog__actions">
-                <button type="button" class="mp-button" @onclick="Reload">Reload</button>
-            </div>
-        }
-    </dialog>
-}
-else if (_reconnecting)
-{
-    <dialog @ref="_dialog" open class="mp-conn-dialog" role="alertdialog" aria-modal="true" aria-labelledby="mp-conn-title" aria-describedby="mp-conn-body">
-        <div class="mp-spinner" aria-hidden="true"></div>
-        <h2 id="mp-conn-title" class="font-display">Reconnecting…</h2>
-        <p id="mp-conn-body">Getting you back into the game.</p>
-    </dialog>
+    <GameDialog Class="mp-conn-dialog" Topmost="true" role="alertdialog" aria-labelledby="mp-conn-title" aria-describedby="mp-conn-body">
+        <div class="mp-conn-dialog__panel">
+            @if (_lost != null)
+            {
+                bool startFailed = ClientStartException.IsCauseOf(_lost);
+                <h2 id="mp-conn-title" class="font-display">@(startFailed ? "Could not start" : Title(_lost.Reason))</h2>
+                <p id="mp-conn-body">@(startFailed ? "The game could not start. Reload to try again." : _lost.EnglishLocalizedReason)</p>
+                @if (startFailed || _lost.Reason == ConnectionLostReason.ClientVersionTooOld)
+                {
+                    <div class="mp-conn-dialog__actions">
+                        <button type="button" class="mp-button" @onclick="Reload">Reload</button>
+                    </div>
+                }
+                else if (MetaplayService.CanReconnect)
+                {
+                    <div class="mp-conn-dialog__actions">
+                        <button type="button" class="mp-button" @onclick="MetaplayService.Reconnect">
+                            @(_lost.Reason == ConnectionLostReason.LoggedInElsewhere ? "Play here" : "Reconnect")
+                        </button>
+                    </div>
+                }
+            }
+            else
+            {
+                <div class="mp-spinner" aria-hidden="true"></div>
+                <h2 id="mp-conn-title" class="font-display">Reconnecting…</h2>
+                <p id="mp-conn-body">Getting you back into the game.</p>
+            }
+        </div>
+    </GameDialog>
 }
 
 @code {
-    private IJSObjectReference? _module;
-    private ElementReference _dialog;
-
     /// <summary>What was last rendered, so the frames in between skip the render.</summary>
     private ConnectionLostEvent? _lost;
     private bool _reconnecting;
@@ -81,15 +80,6 @@ else if (_reconnecting)
         _lost = MetaplayService.ConnectionLost;
         _reconnecting = IsReconnecting;
         InvokeAsync(StateHasChanged);
-    }
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (firstRender)
-            _module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/WebClientBase/js/connection-overlay.js");
-
-        if (_module != null && (_lost != null || _reconnecting))
-            await _module.InvokeVoidAsync("showModal", _dialog);
     }
 
     public void Dispose()

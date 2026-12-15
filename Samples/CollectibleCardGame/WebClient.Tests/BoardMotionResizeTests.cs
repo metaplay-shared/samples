@@ -1,10 +1,9 @@
-using Microsoft.Playwright.NUnit;
 
 namespace WebClient.Tests;
 
 /// <summary> Resized sockets retain a single, smoothly resizing visual owner through motion handoff. </summary>
 [TestFixture]
-public sealed class BoardMotionResizeTests : PageTest
+public sealed class BoardMotionResizeTests : PageTestBase
 {
     [TestCase("cardplay")]
     [TestCase("attack")]

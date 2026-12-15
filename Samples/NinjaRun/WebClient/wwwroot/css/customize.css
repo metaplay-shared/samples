@@ -3,9 +3,8 @@
 /* ---------------------------------------------------------------------------
    Customize view
    The ninja's name, the one slot and the Skill tree, in the same portrait area the menu uses and reached
-   from it through the same curtain, set below the floating debug bar. The tree is laid
-   out from the config: one row per tier, the nodes of a row spread evenly across it, and the wires drawn
-   behind them from the same coordinates.
+   from it through the same curtain. The tree is laid out from the config: one row per tier, the nodes of a
+   row spread evenly across it, and the wires drawn behind them from the same coordinates.
    --------------------------------------------------------------------------- */
 .customize-view {
     position: relative;

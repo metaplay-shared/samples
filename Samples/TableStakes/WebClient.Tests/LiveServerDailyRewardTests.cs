@@ -13,7 +13,7 @@ namespace WebClient.Tests;
 [TestFixture]
 public class LiveServerDailyRewardTests : PlaywrightPageTest
 {
-    private static readonly string DailyUrl = ClientUrl("/events/daily");
+    private static string DailyUrl => ClientUrl("/events/daily");
 
     /// <summary>Open the Daily Reward screen and wait until it is showing real server state.</summary>
     private async Task OpenDailyAsync()

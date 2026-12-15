@@ -1,7 +1,7 @@
 /* Game-specific styles, loaded after WebClientBase's app-base.css. This stylesheet declares the design tokens
-   (docs/meta-shell.md, "Styles and design tokens"). The --m-* aliases in meta-shell.css and the ThemeColors
-   variables that GameTheme.cs sets resolve to these tokens. .animate-* and .btn-glossy are in app-base.css, and
-   .font-display is set to the game's display font here. */
+   (docs/meta-shell.md, "Styles and design tokens"). The --m-* aliases in meta-shell.css and the theme variables
+   that app-base.css and WebClientBase's components read resolve to these tokens. .animate-* and .btn-glossy are in
+   app-base.css, and .font-display is set to the game's display font here. */
 
 /* ---------------------------------------------------------------------------
    The element reset: Tailwind CSS v4.3.3's Preflight (MIT License, https://tailwindcss.com) with its theme
@@ -212,19 +212,17 @@
 }
 
 /* The app's z-index order. The layers are styled in different stylesheets, so the order is declared here. Without
-   it, the order between a game dialog and a reward animation would depend on which component rendered last.
-   WebClientBase's connection dialog is above all of them, in the browser's top layer. */
+   it, the order between the shell and a reward animation would depend on which component rendered last. Dialogs,
+   GameDialog and the connection dialog, are above all of them, in the browser's top layer. */
 :root {
     --layer-chrome: 50;   /* the shell's top bar, HUD and navigation */
-    --layer-dialog: 65;   /* a modal dialog, above the screen that opened it */
     --layer-toast:  70;
-    --layer-reward: 72;
     --layer-fx:     74;
 }
 
-/* WebClientBase's buttons, such as the connection dialog's Reconnect, take the theme's gold accent (GameTheme.cs),
+/* WebClientBase's buttons, such as the connection dialog's Reconnect, take the theme's gold accent (--accent-blue),
    so their label is dark, as on the game's own gold keys. */
-.mp-button:not(.mp-button--danger) {
+.mp-button {
     color: var(--on-gold);
     font-weight: 600;
 }
@@ -290,9 +288,26 @@
 }
 
 /* ---------------------------------------------------------------------------
+   The theme that app-base.css and WebClientBase's components read, bound to the design tokens below. Their
+   accent is gold, as the game draws an action that asks for the player's attention.
+   --------------------------------------------------------------------------- */
+:root {
+    --bg-primary: var(--ground);
+    --bg-secondary: var(--surface-deep);
+    --bg-card: var(--surface);
+    --bg-hover: var(--surface-lift);
+    --border-color: var(--hairline);
+    --text-primary: var(--ink);
+    --text-secondary: var(--ink-2);
+    --text-muted: var(--ink-3);
+    --accent-blue: var(--gold);
+    --accent-green: var(--claim);
+    --accent-amber: var(--gold);
+    --accent-red: var(--danger);
+}
+
+/* ---------------------------------------------------------------------------
    The design tokens (docs/meta-shell.md, "Styles and design tokens").
-   The token names differ from the ThemeColors names (--bg-*, --text-*, --border-color) that App.razor
-   declares after this stylesheet, so neither overrides the other.
    --------------------------------------------------------------------------- */
 :root {
     /* --- Ground and surfaces. --ground is the page background, --ground-pool the lighter area above it, and
@@ -419,47 +434,10 @@
     box-shadow: var(--shadow-brass-ring), var(--shadow-brass-lit);
 }
 
-/* ---------------------------------------------------------------------------
-   App-like behaviour on phones and in the desktop phone frame
-   - The page never scrolls or zooms.
-   - No pull-to-refresh or overscroll bounce.
-   - No double-tap zoom and no long-press selection menus.
-
-   Text is not selectable except inside form controls, so a long press on a control does not open a
-   selection menu. This rule is the only place that sets the selection policy.
-   --------------------------------------------------------------------------- */
-html,
-body {
-    height: 100%;
-    margin: 0;
-    overflow: hidden;                 /* the document never scrolls */
-    overscroll-behavior: none;        /* no pull-to-refresh or overscroll bounce */
-    touch-action: manipulation;       /* no double-tap zoom */
-    -webkit-user-select: none;
-    user-select: none;                /* no long-press text selection menus */
-    -webkit-touch-callout: none;      /* no iOS long-press Copy/Share/Save menu */
-    -webkit-tap-highlight-color: transparent;
-}
-
-/* Block image dragging and drag-to-save. */
-img {
-    -webkit-user-drag: none;
-    user-drag: none;
-}
-
 /* Fix the body in place so mobile Safari cannot drag the whole page. */
 body {
     position: fixed;
     inset: 0;
-}
-
-/* Text in form controls stays selectable. */
-button,
-input,
-textarea,
-select {
-    -webkit-user-select: auto;
-    user-select: auto;
 }
 
 /* #app is the app's screen, and on a large enough window it becomes the phone frame below. Lengths inside
@@ -473,12 +451,11 @@ select {
     container-type: inline-size;
 }
 
-/* <main> is the only scroll surface, and scrolls only when a view is taller than the screen. The
-   transparent top bar is drawn over the top of it. */
+/* The table's <main> does not scroll: the table is laid out to fit it. The meta screens scroll in .m-shell__main
+   (meta-shell.css). The transparent top bar is drawn over the top of <main>. */
 main {
     height: 100%;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    overflow: clip;
     /* Keep clear of the bottom safe area. */
     padding-bottom: calc(1.25rem + var(--safe-b));
 }
@@ -502,9 +479,9 @@ main {
    The phone frame
    On a window large enough to hold it, the app is drawn in an iPhone-sized box in the middle of the window.
    On a smaller window, such as a phone, the app fills the window. The frame has a transform, which makes it
-   the containing block for every `position: fixed` element inside it, so the HUD, navigation, table and dialogs
-   are positioned against the frame, not the window. WebClientBase's connection dialog opens in the browser's
-   top layer, centred in the window.
+   the containing block for every `position: fixed` element inside it, so the HUD, navigation and table are
+   positioned against the frame, not the window. Dialogs open in the browser's top layer, outside the frame, so
+   they take the frame's size (--frame-w, --frame-h) and are centred in the window as the frame is.
    --------------------------------------------------------------------------- */
 @media (min-width: 34rem) and (min-height: 40rem) {
     body {
@@ -517,14 +494,18 @@ main {
             #05080b;
     }
 
+    :root {
+        --frame-w: min(390px, calc(100vw - 3.5rem));
+        /* The iPhone screen height when the window has room, otherwise as much as fits. */
+        --frame-h: min(844px, calc(100dvh - 4rem));
+    }
+
     #app {
         position: relative;
         /* content-box, so the border is the bezel around the screen and not part of it. */
         box-sizing: content-box;
-        width: 390px;
-        max-width: calc(100vw - 3.5rem);
-        /* The iPhone screen height when the window has room, otherwise as much as fits. */
-        height: min(844px, calc(100dvh - 4rem));
+        width: var(--frame-w);
+        height: var(--frame-h);
         border: 11px solid #23272f;
         border-radius: 3rem;
         overflow: hidden;
@@ -537,6 +518,13 @@ main {
             0 0 0 1px rgba(0, 0, 0, 0.9) inset,
             0 34px 80px -14px rgba(0, 0, 0, 0.9);
     }
+
+    .mp-dialog {
+        width: var(--frame-w);
+        height: var(--frame-h);
+        margin: auto;
+        border-radius: calc(3rem - 11px);
+    }
 }
 
 /* A tablet-sized window gets the same portrait layout at a larger size. The app is laid out in `rem`, so
@@ -546,11 +534,15 @@ main {
    not. `rem` in a media query is always the initial 16px, so changing the root font size does not affect
    the query. */
 @media (min-width: 32rem) and (min-height: 64rem) {
-    :root { font-size: 18px; }
+    :root {
+        font-size: 18px;
+        --frame-w: min(439px, calc(100vw - 3.5rem));
+        --frame-h: min(950px, calc(100dvh - 4rem));
+    }
 
     #app {
-        width: 439px;
-        height: min(950px, calc(100dvh - 4rem));
+        width: var(--frame-w);
+        height: var(--frame-h);
     }
 }
 
@@ -1848,19 +1840,13 @@ main {
 /* ---------------------------------------------------------------------------
    Raised panels. Every dialog and overlay, such as the results and abandoned panels on the table, the
    matchmaking and help dialogs and the meta sheet, is rendered by Components/Meta/ModalPanel.razor with these
-   classes: `.pnl` is the scrim, `.pnl__panel` the brass card, and the rest are the head and the actions.
+   classes: `.pnl` is the scrim, the GameDialog element, `.pnl__panel` the brass card, and the rest are the head
+   and the actions.
    The table and the meta layer use the same panel style.
    --------------------------------------------------------------------------- */
 .pnl {
-    position: fixed;
-    inset: 0;
-    /* Below WebClientBase's connection dialog, which opens in the browser's top layer, so a dialog never covers
-       the connection state. */
-    z-index: var(--layer-dialog, 65);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 1rem;
+    /* One row of the dialog's height, so the panel's max-height resolves against the screen, not its content. */
+    grid-template-rows: minmax(0, 1fr);
     /* Dimmed and slightly blurred, not black, so the player still sees the screen behind the dialog. */
     background: rgba(2, 8, 6, 0.55);
     backdrop-filter: blur(2px);
@@ -1880,7 +1866,7 @@ main {
 /* Anchored to the bottom instead of the middle, so the centre stage stays visible behind it. The scrim is a
    gradient that darkens toward the bottom, with no blur, so the table stays sharp behind the result. */
 .pnl--bottom {
-    align-items: flex-end;
+    align-items: end;
     padding: 1rem 1rem calc(1rem + var(--safe-b));
     background: linear-gradient(to bottom, rgba(2, 8, 6, 0.15) 0%, rgba(2, 8, 6, 0.6) 55%);
     backdrop-filter: none;
@@ -2128,7 +2114,7 @@ main {
 /* ---------------------------------------------------------------------------
    The results celebration. The headline uses CascadeTitle.razor: gold letters for a win, and the winner's
    name in deep gilt for a loss. The confetti is shown only for a win. ConfettiPlan computes every piece in
-   C#. The confetti is on the --layer-fx layer, above the dialog layer.
+   C#. The confetti is in the results dialog, over its panel.
    --------------------------------------------------------------------------- */
 .ft-results__cascade {
     font-size: clamp(1.9rem, 9cqw, 2.6rem);
@@ -2147,12 +2133,12 @@ main {
 
 .ft-results--lost .ft-results__cascade { color: var(--gilt-deep); }
 
-/* The confetti layer: fixed like the panel and ignoring pointer input. Each piece's movement comes from its
+/* The confetti layer: covers the window and ignores pointer input. Each piece's movement comes from its
    own custom properties. */
 .ft-confetti {
-    position: fixed;
+    /* Absolute, so it covers the dialog it is drawn in, which has the phone frame's size. */
+    position: absolute;
     inset: 0;
-    z-index: var(--layer-fx, 74);
     overflow: hidden;
     pointer-events: none;
 }
@@ -2304,4 +2290,71 @@ main {
     .ft-confetti {
         display: none;
     }
+}
+
+/* The startup screen in index.html (WebClientBase's .mp-startup): the crest over the shell's background, with a
+   gold progress bar. */
+.ts-boot {
+    position: fixed;
+    inset: 0;
+    background:
+        radial-gradient(ellipse 120% 60% at 50% 34%, var(--ground-pool) 0%, transparent 68%),
+        var(--ground);
+}
+
+.ts-boot .mp-startup {
+    gap: 1.25rem;
+    color: var(--ink-3);
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+
+.ts-boot__crest {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.55rem;
+    margin-bottom: 0.25rem;
+}
+
+.ts-boot__mark {
+    font-size: clamp(2.4rem, 13cqw, 3.5rem);
+    line-height: 1;
+    filter: drop-shadow(0 0 1.4rem rgba(245, 197, 66, 0.35));
+}
+
+.ts-boot__wordmark {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: clamp(1.3rem, 7.4cqw, 2rem);
+    letter-spacing: 0.14em;
+    background: linear-gradient(180deg, var(--gold-light) 0%, var(--gold) 52%, var(--gold-deep) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.ts-boot__suits {
+    display: flex;
+    gap: 0.7rem;
+    font-size: 0.9rem;
+    line-height: 1;
+    letter-spacing: 0;
+}
+
+.ts-boot__suits span:nth-child(2),
+.ts-boot__suits span:nth-child(3) {
+    color: var(--danger);
+}
+
+.ts-boot .mp-startup__bar {
+    width: min(58cqw, 13rem);
+    height: 0.4rem;
+}
+
+.ts-boot .mp-startup__bar::after {
+    background: linear-gradient(90deg, var(--gold-deep) 0%, var(--gold) 55%, var(--gold-light) 100%);
 }

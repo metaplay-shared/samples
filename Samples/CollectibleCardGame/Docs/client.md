@@ -331,9 +331,9 @@ A server-authoritative board is dangerous when the connection dies, because it s
 while presses go nowhere, and the turn deadline keeps running. The client takes the starter project's
 [connection handling](https://github.com/metaplay-shared/blazor-starter-project/blob/main/docs/web-client.md#connection-handling):
 a lost session is a modal dialog over the whole app, so the board never checks connection state. The client reconnects
-on its own when the SDK recommends it, and a session taken over by another tab offers **Play here** rather than
-reconnecting on its own. The status line in the session menu and the board's pill read Connected, Connecting…,
-Unhealthy, Connection lost or Offline.
+on its own when the SDK recommends it, and when the page shows again. A session taken over by another tab offers
+**Play here** rather than reconnecting on its own. The status line in the session menu and the board's pill read
+Connected, Connecting…, Unhealthy, Connection lost or Offline.
 
 What a loss means for the match is the game's own: the seat is held on a grace timer, and a bot covers it after that
 until the player reconnects ([`match.md`](match.md#when-players-stop-playing)).

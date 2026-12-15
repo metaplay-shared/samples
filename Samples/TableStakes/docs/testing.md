@@ -32,6 +32,15 @@ puts the server under traffic that no test produces.
   role.
 - After changing `PlayerActor`, `MatchActor` or `MatchmakerActor`, run the bot client against a local server and check
   the server log for errors.
+- Treat a slower test suite as a problem. When a change makes an existing test slower, or adds more run time than its
+  new tests need, fix that in the same change. A browser test that takes much longer than the others needs a reason,
+  such as a match it has to play.
+- Delete a test that only restates data, such as a tuned value or a config item, or that repeats what another test
+  proves.
+- Wait on state, never a fixed time. Playwright's `Expect(...)` and `PlaywrightPageTest.PollAsync` retry until the
+  condition holds. To prove that something does not happen, wait for a state change that comes after the point where
+  it would have happened, then check. Use a fixed wait only when no such state change exists.
+- Fix a test that passes only on a rerun. The harness does not retry a failed test.
 
 ### Shared-code unit tests
 
@@ -76,9 +85,9 @@ assertions belong in this layer, so one that fails in the E2E suite moves here.
 
 ### E2E tests
 
-Every browser fixture derives from [`GamePageTest`](../WebClient.Tests/GamePageTest.cs), which derives from
-Playwright's `PageTest`, mostly through [`PlaywrightPageTest`](../WebClient.Tests/PlaywrightPageTest.cs), which adds
-this game's helpers. Fixtures that exercise only the client run against offline mode and need only the web client.
+Every browser fixture derives from [`GamePageTest`](../WebClient.Tests/GamePageTest.cs), mostly through
+[`PlaywrightPageTest`](../WebClient.Tests/PlaywrightPageTest.cs), which adds this game's helpers. Fixtures that
+exercise only the client run against offline mode and need only the web client.
 They call `GamePageTest.ExpectNoGameServerConnections`, which fails a test whose page connected to the game server. The rest need a live server. The suite covers what needs a real browser (computed CSS, contrast,
 layout, focus order, animation timing, refresh and restore) and what the server decides (matchmaking, bot fill,
 reconnects, purchases, and each feature's actions). [`CloudHostingTests`](../WebClient.Tests/CloudHostingTests.cs)
@@ -137,7 +146,7 @@ Force a window instead of waiting for it. To observe a state, set the window tha
 test.
 
 - **Query-string knobs.** Timers and animation windows that the client or the offline host owns are set from the page's
-  query string, parsed in one place, [`TestQuerySettings.cs`](../WebClient/Integration/TestQuerySettings.cs). Offline,
+  query string, read from `StartPage.Query` ([`StartPage.cs`](../WebClientBase/Services/StartPage.cs)). Offline,
   they set the host's timers, the bot think delay and the trick pause, and can fix the deal or seat the player as never
   having arrived. Offline or live, they set the client's own animation windows. Knobs on `MetaplayClientService` also
   tamper with or skip steps of a demo purchase ([`offers.md`](offers.md)).

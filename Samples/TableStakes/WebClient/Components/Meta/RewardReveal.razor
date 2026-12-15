@@ -18,17 +18,16 @@
     bool failed = Stage == RewardRevealStage.Failed;
     string cascadeTitle = failed ? FailedTitle : Title;
 
-    <div class="m-reveal @(_exiting ? "m-reveal--exiting" : null) @(failed ? "m-reveal--failed" : null)"
-         data-testid="reward-reveal" role="dialog" aria-modal="true" aria-label="@Title" tabindex="-1">
+    <GameDialog Class="@($"m-reveal {(_exiting ? "m-reveal--exiting" : null)} {(failed ? "m-reveal--failed" : null)}")"
+                data-testid="reward-reveal" aria-label="@Title">
         @* The animated title. The m-reveal__source class sets its size and the perspective for the letter
            animation. *@
         <CascadeTitle Text="@cascadeTitle" Muted="@failed" Class="m-reveal__source" TestId="@(failed ? null : "reward-title")" />
 
         @if (Stage == RewardRevealStage.Granting)
         {
-            @* No button while the grant is in flight. Focus stays on the dialog element. When the stage
-               changes, Blazor updates the dialog in place, so modal-focus.js moves focus to the Claim button
-               when that button appears (wwwroot/modal-focus.js). *@
+            @* No button while the grant is in flight. When the stage changes, Blazor updates the dialog in
+               place, and GameDialog moves focus to the Claim button when that button appears. *@
             <p class="m-reveal__word">Rewards</p>
             <div class="m-reveal__pending m-skeleton" style="height: 4.5rem;" data-testid="reward-granting"></div>
             <p class="m-reveal__holding m-state__note">Confirming with the server…</p>
@@ -70,7 +69,7 @@
                 @ButtonLabels.Claim
             </MetaButton>
         }
-    </div>
+    </GameDialog>
 }
 
 @code {
@@ -144,8 +143,9 @@
     }
 
     /// <summary>
-    /// Handles Claim and "Not now". It launches the wallet animation immediately, while the reveal is still
-    /// fading out, so the sprites start from the visible reward items.
+    /// Handles Claim and "Not now". It launches the wallet animation when the reveal has faded out, so the sprites
+    /// fly over the screen: the reveal is a modal dialog in the browser's top layer, and nothing on the page draws
+    /// above it. The reward items are still in the page then, so the sprites start from where they were.
     /// <para>
     /// For a refused reward nothing is held, so <c>WalletBurst.Launch</c> does nothing.
     /// </para>
@@ -155,10 +155,7 @@
         if (_exiting)
             return;
 
-        WalletBurst.Launch();
-
-        _exiting  = true;
-        _launched = true;
+        _exiting = true;
         StateHasChanged();
 
         await Task.Delay(ExitMs);
@@ -166,6 +163,8 @@
         if (_isDisposed)
             return;
 
+        WalletBurst.Launch();
+        _launched = true;
         await OnContinue.InvokeAsync();
     }
 

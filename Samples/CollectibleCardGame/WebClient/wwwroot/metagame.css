@@ -1773,6 +1773,8 @@
 }
 }
 
+/* The meta screens scroll as a whole, because the collection and the deck lists are longer than a phone's window.
+   The board does not scroll. */
 .metagame {
     position: fixed;
     inset: 0;
@@ -1807,7 +1809,7 @@
 .metagame .editor-deck .deck-summary > .btn { margin-top: 12px; }
 .metagame .undo-notice { padding: 10px; display: flex; gap: 12px; align-items: center; font-size: 11px; }
 .metagame .undo-notice button { color: #a5e1b7; text-decoration: underline; }
-.metagame .meta-dialog { position: relative; max-width: 740px; max-height: calc(100dvh - 40px); width: 100%; overflow: auto; padding: 30px; }
+.metagame .meta-dialog { position: relative; color: var(--ink); max-width: 740px; max-height: calc(100dvh - 40px); width: 100%; overflow: auto; padding: 30px; }
 .metagame .meta-dialog > header { display: flex; justify-content: space-between; align-items: center; gap: 15px; }
 .metagame .meta-dialog > header button { background: none; color: #705a59; font-size: 22px; padding: 8px; }
 .metagame .meta-dialog.small { max-width: 440px; }
@@ -1833,8 +1835,7 @@
     .metagame .editor-deck .deck-row .card-portrait { display: none; }
 }
 
-.metagame dialog.meta-dialog { margin: auto; color: var(--ink); }
-.metagame dialog::backdrop { background: #0c1026c9; backdrop-filter: blur(6px); }
+.metagame .meta-dialog-layer { background: #0c1026c9; backdrop-filter: blur(6px); }
 .metagame .deck-shortcut { display: flex; justify-content: space-between; padding: 20px; font-size: 12px; gap: 15px; }
 .metagame .deck-shortcut span { color: #d3c4d4; }
 .metagame .record b, .metagame .record small { display: block; }

@@ -1,0 +1,51 @@
+@inject IMetaplayConnectionService MetaplayService
+@inject IJSRuntime JS
+@implements IDisposable
+
+@* Mounted once, in App.razor. Shows only while the connection is unhealthy (IsUnhealthy), as a popover in the
+   browser's top layer, so it is over everything a game draws and never takes part in the page's layout. *@
+@if (_unhealthy)
+{
+    <div @ref="_warning" popover="manual" class="mp-conn-warning" role="status" data-testid="connection-warning">
+        <span class="mp-conn-warning__signal" aria-hidden="true"></span>
+        <span>Connection unhealthy</span>
+    </div>
+}
+
+@code {
+    private IJSObjectReference? _module;
+    private ElementReference _warning;
+
+    /// <summary>What was last rendered, so the frames in between skip the render.</summary>
+    private bool _unhealthy;
+
+    protected override void OnInitialized()
+    {
+        _unhealthy = MetaplayService.IsUnhealthy;
+        MetaplayService.OnStateChanged += OnStateChanged;
+    }
+
+    private void OnStateChanged()
+    {
+        if (MetaplayService.IsUnhealthy == _unhealthy)
+            return;
+
+        _unhealthy = MetaplayService.IsUnhealthy;
+        InvokeAsync(StateHasChanged);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Loaded up front: when the warning is needed, the network is what is failing.
+        if (firstRender)
+            _module = await JS.InvokeAsync<IJSObjectReference>("import", "./_content/WebClientBase/js/connection-warning.js");
+
+        if (_module != null && _unhealthy)
+            await _module.InvokeVoidAsync("show", _warning);
+    }
+
+    public void Dispose()
+    {
+        MetaplayService.OnStateChanged -= OnStateChanged;
+    }
+}

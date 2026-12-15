@@ -1,0 +1,83 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <!-- The Playwright settings, for every dotnet test of this project: the E2E harness's, a hand-started one's
+         and an IDE's. -->
+    <RunSettingsFilePath>$(MSBuildProjectDirectory)/playwright.runsettings</RunSettingsFilePath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="Microsoft.Playwright.NUnit" Version="1.64.1" />
+    <PackageReference Include="NUnit" Version="4.3.2" />
+    <PackageReference Include="NUnit.Analyzers" Version="4.7.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="5.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="NUnit.Framework" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The game config the server under test boots from, loaded as the game loads it (E2EConfig), so that tests read
+         the values they depend on (prices, grow times, the layout) rather than restating them. Backend/SharedCode, as
+         tools/GameConfigGen references it. The SDK's integration discovery reads source-generated type info from the
+         assembly that initializes it, which the Metaplay analyzers from Directory.Build.props write into this one. -->
+    <ProjectReference Include="..\Backend\SharedCode\SharedCode.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Web client logic that needs no browser, unit-tested here without a server: the client projects target only the
+         browser, so their files are compiled in. The item counts' formatting (ItemCountsTests), the choice of screen:
+         the home view only once custody has ended, leaving and its error state in between (GameScreenChooserTests), the
+         list of notes over the map (MapNotesTests; the E2E tests read its cap, durations and source names from it too), the
+         chat's speech bubbles and unread count (ChatBubblesTests, ChatReadMarkerTests), the marker of where the player last
+         tapped (DestinationMarkerTests), the characters as the map draws them (WorldPresentationTests), the time that the world is
+         drawn at (WorldDrawingTimeTests), the world list's notes about a join that didn't work (WorldListNotesTests), and the
+         player's things at home (HomeInventoryTests), what the wardrobe shows, at home and in a world
+         (WardrobeContentsTests), the player's mail at home (HomeMailTests), and the count of unread mail that the "Leave
+         clearing" button shows (UnreadMailTests). -->
+    <Compile Include="..\WebClient\Components\Items\ItemCounts.cs" Link="Client\ItemCounts.cs" />
+    <Compile Include="..\WebClient\Components\Items\ItemIconRef.cs" Link="Client\ItemIconRef.cs" />
+    <Compile Include="..\WebClient\Components\Items\InventoryOrder.cs" Link="Client\InventoryOrder.cs" />
+    <Compile Include="..\WebClient\Components\Items\HomeInventory.cs" Link="Client\HomeInventory.cs" />
+    <Compile Include="..\WebClient\Components\Wardrobe\WardrobeContents.cs" Link="Client\WardrobeContents.cs" />
+    <Compile Include="..\WebClient\Components\Wardrobe\OutfitKeys.cs" Link="Client\OutfitKeys.cs" />
+    <Compile Include="..\WebClient\Services\GameScreens.cs" Link="Client\GameScreens.cs" />
+    <Compile Include="..\WebClient\Components\MapNotes.cs" Link="Client\MapNotes.cs" />
+    <Compile Include="..\WebClient\Components\Chat\ChatBubbles.cs" Link="Client\ChatBubbles.cs" />
+    <Compile Include="..\WebClient\Components\Chat\ChatReadMarker.cs" Link="Client\ChatReadMarker.cs" />
+    <Compile Include="..\WebClient\Components\DestinationMarker.cs" Link="Client\DestinationMarker.cs" />
+    <Compile Include="..\WebClient\Components\Map\WorldPresentation.cs" Link="Client\WorldPresentation.cs" />
+    <Compile Include="..\WebClient\Services\WorldDrawingTime.cs" Link="Client\WorldDrawingTime.cs" />
+    <Compile Include="..\WebClient\Components\WorldListNotes.cs" Link="Client\WorldListNotes.cs" />
+    <Compile Include="..\WebClient\Components\Mail\HomeMail.cs" Link="Client\HomeMail.cs" />
+    <Compile Include="..\WebClient\Components\Mail\InboxSnapshot.cs" Link="Client\InboxSnapshot.cs" />
+    <Compile Include="..\WebClient\Components\Mail\UnreadMail.cs" Link="Client\UnreadMail.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- WebClientBase targets the browser only, so the unit tests compile in the files they test: when it reconnects as the
+         page shows again (ReconnectRulesTests), and how it reads the page's query (QueryParametersTests). Their SDK types,
+         such as ConnectionLostEvent, come with the shared code's SDK above. -->
+    <Compile Include="..\WebClientBase\Services\ReconnectRules.cs" Link="Client\ReconnectRules.cs" />
+    <Compile Include="..\WebClientBase\Services\QueryParameters.cs" Link="Client\QueryParameters.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- What the tests ask of a map layout that the game itself doesn't, shared with the shared-code tests. -->
+    <Compile Include="..\Backend\SharedCode.Tests\LayoutQueries.cs" Link="LayoutQueries.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The client's test state, which the tests read from the page (GamePageTest.TestStateAsync). -->
+    <Compile Include="..\WebClient\Testing\TestState.cs" Link="Client\TestState.cs" />
+  </ItemGroup>
+
+</Project>

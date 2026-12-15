@@ -8,17 +8,8 @@ namespace WebClient.Tests;
 /// <para>
 /// This suite <em>owns</em> the game-server process so that it can restart it, which is how a match is
 /// actually killed. A polite "shut this table down" endpoint would test a different sentence: the claim is
-/// about a node going away, and a SIGTERM restart is also exactly the shape of the trade
-/// <c>Docs/match.md</c> states — a rolling deploy ends every match in flight. The fixture and the doc
-/// make the same claim.
-/// </para>
-/// <para>
-/// It cannot share a machine with a manually started server. Run it on its own, with only the web client dev
-/// server up:
-/// <code>
-/// dotnet run --project WebClient/WebClient.csproj
-/// dotnet test WebClient.Tests/WebClient.Tests.csproj --filter "FullyQualifiedName~MatchAbandonTests"
-/// </code>
+/// about the server going away. The restart is a graceful server shutdown, which ends every match in flight
+/// the way a deploy does, the trade <c>Docs/match.md</c> states. The fixture and the doc make the same claim.
 /// </para>
 /// </summary>
 [TestFixture]
