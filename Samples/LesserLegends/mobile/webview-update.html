@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<!-- The store app's server.errorPath (capacitor.config.ts), for an Android System WebView too old for the game.
+     It stands alone, with nothing loaded from elsewhere, because the web view that shows it is too old to be trusted
+     with more. The Android text shows without script. iOS shows this page too, when the game's page fails to load, so
+     one line of script there swaps in a text that does not name Android. The colors are the game's theme (BgPrimary,
+     TextPrimary, TextSecondary and AccentBlue in WebClient/Program.cs). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lesser Legends</title>
+<style>
+    html, body {
+        height: 100%;
+        margin: 0;
+    }
+    body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        box-sizing: border-box;
+        background: #0f1024;
+        color: #f6ecd4;
+        font-family: system-ui, sans-serif;
+        font-size: 20px;
+        line-height: 1.45;
+    }
+    main {
+        max-width: 36em;
+    }
+    h1 {
+        margin: 0 0 0.6em;
+        color: #ffc83d;
+        font-size: 1.6em;
+        line-height: 1.2;
+    }
+    p {
+        margin: 0 0 0.8em;
+        color: #b7b2cf;
+    }
+    strong {
+        color: #f6ecd4;
+    }
+    #other, .other #android {
+        display: none;
+    }
+    .other #other {
+        display: block;
+    }
+</style>
+</head>
+<body>
+<script>if (!/Android/.test(navigator.userAgent)) document.body.className = 'other';</script>
+<main id="android">
+    <h1>Update Android System WebView to play</h1>
+    <p>The game runs in <strong>Android System WebView</strong>, and the version on this device is too old for it.</p>
+    <p>Open Google Play, update <strong>Android System WebView</strong> and <strong>Google Chrome</strong>, then
+        close the game and open it again.</p>
+</main>
+<main id="other">
+    <h1>The game could not start</h1>
+    <p>Close the game and open it again.</p>
+</main>
+</body>
+</html>

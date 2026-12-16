@@ -1,0 +1,54 @@
+@inject MetaplayClientService Service
+@inject StoreAppUpdate StoreApp
+@implements IDisposable
+
+@* The store app's dialog for a client the server refuses as too old, in an app that does not update its client
+   (Services/StoreAppUpdate.cs). It takes the place of the connection overlay's, whose Reload would start the same client
+   again, and sends the player to the store. Like the overlay's, the player cannot dismiss it, and back does nothing in it. *@
+@if (_takes)
+{
+    <GameDialog Topmost="true" role="alertdialog" aria-labelledby="ll-store-update-title" aria-describedby="ll-store-update-body">
+        <div class="ll-modal" tabindex="-1">
+            <h2 id="ll-store-update-title">Update the app</h2>
+            <p id="ll-store-update-body">The game has been updated, and this version of the app can no longer play it. Update the app to keep playing.</p>
+            <div class="ll-modal__buttons">
+                <button type="button" class="ll-btn ll-btn--gold" @onclick="OpenStoreAsync">Update</button>
+            </div>
+        </div>
+    </GameDialog>
+}
+
+@code {
+    /// <summary>Whether the dialog shows, so the state changes in between render nothing.</summary>
+    bool _takes;
+
+    protected override void OnInitialized()
+    {
+        Service.OnStateChanged += OnStateChanged;
+        OnStateChanged();
+    }
+
+    void OnStateChanged()
+    {
+        bool takes = StoreApp.TakesLoss(Service.ConnectionLost);
+        if (takes == _takes)
+            return;
+        _takes = takes;
+        InvokeAsync(StateHasChanged);
+    }
+
+    async Task OpenStoreAsync()
+    {
+        try
+        {
+            await StoreApp.OpenStoreAsync();
+        }
+        catch (Exception ex)
+        {
+            // The dialog stays for the player to try again.
+            Console.WriteLine($"[{nameof(StoreUpdateDialog)}] Opening the store failed: {ex.Message}");
+        }
+    }
+
+    public void Dispose() => Service.OnStateChanged -= OnStateChanged;
+}

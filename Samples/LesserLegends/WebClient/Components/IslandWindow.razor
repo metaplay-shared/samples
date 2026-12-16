@@ -1,0 +1,282 @@
+@using Game.Logic
+@using Metaplay.Core
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@* The window of an island clicked on the Sea Chart: a dialog in the comic print over the home screen. Its head is the
+   island's name, the level that opens it and what the island is. Below are
+   the kinds of foe its waves bring, each with a popover of its stats, then the battles on the island: first the ones
+   that wait for a second player, each with a Join button, then the ones under way. Its foot is the two ways to play
+   there, Play solo and Play with others. A locked island's window is barred by a veil with a stamp that names the
+   level that opens it, and its buttons are disabled. The window follows the chart as it changes,
+   and its countdowns move each half second. It is a Modal: Escape, the close button, Android's back button and a press
+   on the dimmed screen close it. *@
+
+<Modal @ref="_modal" Class="ll-island" BackdropClass="ll-island-backdrop" LabelledBy="ll-island-title" TestId="island-window" OnClose="OnClose" OnPanelClick="CloseTip">
+    <h2 id="ll-island-title">@Info.Name</h2>
+    <button type="button" class="ll-island__close" aria-label="Close" data-back @onclick="OnClose">×</button>
+    <div class="ll-island__scroll">
+        <div class="ll-island__tag">Level @(Info.RequiredLevel)+</div>
+
+        @if (!string.IsNullOrEmpty(Info.Blurb))
+        {
+            <p class="ll-island__blurb">@Info.Blurb</p>
+        }
+
+        @if (Foes.Count > 0)
+        {
+            <section style="--foes: @Foes.Count">
+                <h3 class="ll-island__heading">Foes</h3>
+                @* Each kind of foe the waves bring, as its standee and name. A mouse pointing at one, or a press on it,
+                   shows its stats and what sets it apart in a popover over what lies under the row, with a notch toward
+                   it. A click anywhere else in the window but the popover closes it. *@
+                <div class="ll-island__foes" @onpointerleave="@(pointer => Point(pointer, null))">
+                    @for (int index = 0; index < Foes.Count; index++)
+                    {
+                        EnemyInfo enemy = Foes[index];
+                        <button type="button" class="ll-island__foe @(Tipped == enemy ? "ll-island__foe--tipped" : "")"
+                                aria-expanded="@(Tipped == enemy ? "true" : "false")" aria-controls="ll-island-foe-tip"
+                                data-testid="island-foe" @onpointerenter="@(pointer => Point(pointer, enemy))"
+                                @onclick="@(() => Press(enemy))" @onclick:stopPropagation="true">
+                            <img src="art/@(BoardFigure.ArtOf(enemy.ArtKey, enemy.Id.ToString())).png" alt="" />
+                            <span>@enemy.Name</span>
+                        </button>
+                    }
+                </div>
+                @if (Tipped != null)
+                {
+                    EnemyInfo tip = Tipped;
+                    <div @ref="_tipElement" class="ll-island__tip" id="ll-island-foe-tip" @onclick:stopPropagation="true" role="status" data-testid="island-foe-tip" style="--at: @Foes.IndexOf(tip)">
+                        <b class="ll-island__tip-name">@tip.Name</b>
+                        <div class="ll-foe__stats">
+                            <span class="ll-island__tip-hp" role="img" aria-label="Health @tip.Hp">♥ @tip.Hp</span>
+                            <span class="ll-foe__stat ll-foe__stat--move" role="img" aria-label="Move @tip.Move">@CardSymbols.Sticker(StepOp.Move)<b>@tip.Move</b></span>
+                            <span class="ll-foe__stat ll-foe__stat--attack" role="img" aria-label="Attack @tip.Attack">@CardSymbols.Sticker(StepOp.Attack)<b>@tip.Attack</b></span>
+                            <span class="ll-foe__range" role="img" aria-label="Range @tip.Range">@CardSymbols.ModifierIcon(CardText.Modifier.Range)@tip.Range</span>
+                        </div>
+                        @if (!string.IsNullOrEmpty(tip.Text))
+                        {
+                            <p class="ll-island__tip-text">@tip.Text</p>
+                        }
+                        <p class="ll-island__muted">Initiative @tip.Init, lower acts first · worth @tip.Score score when felled</p>
+                    </div>
+                }
+            </section>
+        }
+
+        <section class="ll-island__now">
+            <h3 class="ll-island__heading">Ongoing battles</h3>
+            @if (Waiting.Count == 0 && Battles.Count == 0)
+            {
+                <p class="ll-island__muted">No battles here now.</p>
+            }
+            else
+            {
+                <ul class="ll-island__list">
+                    @foreach (ChartShip ship in Waiting)
+                    {
+                        bool mine = ship.PlayerId == MyShip?.PlayerId;
+                        <li class="ll-island__battle ll-island__battle--open @(mine ? "ll-island__battle--mine" : "")" data-testid="island-open-battle">
+                            <div class="ll-island__who">@(mine ? $"You ({HeroName(ship.Hero)})" : $"{ship.Name} ({HeroName(ship.Hero)}, level {ship.Level})")</div>
+                            @* Only the countdowns move between the chart's changes, so only they render each tick. *@
+                            <div class="ll-island__progress">Waiting for a second player · <Ticker>@Countdown(ship)</Ticker> left</div>
+                            @* Join is a search for a partner, which the queue pairs with the player who has waited
+                               longest at any island, so only that player's row has it. *@
+                            @if (ship.PlayerId == _nextPartner && CanJoin)
+                            {
+                                <button type="button" class="ll-btn ll-btn--gold ll-island__join" data-testid="island-join" @onclick="@(() => OnPlay.InvokeAsync((Island, false)))">Join</button>
+                            }
+                        </li>
+                    }
+                    @foreach (ChartBattle battle in Battles)
+                    {
+                        <li class="ll-island__battle @(MyShip?.State == ShipState.Battle && MyShip.Battle == battle.Id ? "ll-island__battle--mine" : "")" data-tier="@battle.Progress.Tier">
+                            <div class="ll-island__who">@Party(battle)</div>
+                            <div class="ll-island__progress">@Progress(battle)</div>
+                            @if (battle.Progress.Boss && !battle.Progress.Ended)
+                            {
+                                <div class="ll-island__muted">King Braggas is on the island</div>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+    </div>
+
+    <div class="ll-island__foot">
+        <button type="button" class="ll-btn" data-testid="chart-play-solo" disabled="@Locked" @onclick="@(() => OnPlay.InvokeAsync((Island, true)))">Play solo</button>
+        <button type="button" class="ll-btn ll-btn--gold ll-island__play-main" data-testid="chart-play" disabled="@Locked" @onclick="@(() => OnPlay.InvokeAsync((Island, false)))">Play with others</button>
+    </div>
+
+    @if (Locked)
+    {
+        @* A locked island is barred: a veil over the whole window, under its name, with a red stamp across its middle.
+           It catches the pointer, so the foes and buttons under it do not react. *@
+        <div class="ll-island__lock" data-testid="island-locked">
+            <div class="ll-island__lock-stamp">
+                @CardSymbols.Padlock
+                <b>Locked</b>
+                <span>Reach level @Info.RequiredLevel</span>
+            </div>
+        </div>
+    }
+</Modal>
+
+@code {
+    [Parameter, EditorRequired] public MetaplayClientService Service { get; set; }
+    /// <summary>The island shown.</summary>
+    [Parameter, EditorRequired] public IslandId Island { get; set; }
+    /// <summary>The level of the player's selected hero, which decides whether the island is open.</summary>
+    [Parameter] public int Level { get; set; } = 1;
+    /// <summary>The player pressed Play with others (or Join) or Play solo.</summary>
+    [Parameter] public EventCallback<(IslandId Island, bool Solo)> OnPlay { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    Modal _modal;
+    /// <summary>The island the foes were worked out for.</summary>
+    IslandId _workedOutFor;
+    /// <summary>
+    /// The foe under a mouse or a hovering pen, and the foe pressed, shown while no foe is hovered and until the next click
+    /// elsewhere in the window.
+    /// </summary>
+    EnemyInfo _hovered;
+    EnemyInfo _pinned;
+    EnemyInfo Tipped => _hovered ?? _pinned;
+    /// <summary>The popover, and whether a press has just opened it, to scroll it into view once it is drawn.</summary>
+    ElementReference    _tipElement;
+    bool                _revealTip;
+    IJSObjectReference  _tipModule;
+    bool                _disposed;
+
+    SharedGameConfig Config  => Service.PlayerModel.GameConfig;
+    IslandInfo       Info    => Config.Islands[Island];
+    bool             Locked  => !Info.IsOpenAt(Level);
+    /// <summary>Whether the player can join a player who waits here: the island is open and the player is not searching.</summary>
+    bool             CanJoin => !Locked && MyShip?.State != ShipState.Searching;
+
+    // What the window shows: what changes only with the island (OnParametersSet), and what goes on there now (Refresh,
+    // on each change of the chart).
+    List<EnemyInfo>                  Foes;
+    ChartShip                        MyShip;
+    /// <summary>The ships that wait here for a second player, the player's own among them, longest waiting first.</summary>
+    List<ChartShip>                  Waiting;
+    /// <summary>The player the queue pairs the player's next search for a partner with, or None.</summary>
+    EntityId                         _nextPartner;
+    List<ChartBattle>                Battles;
+
+    protected override void OnInitialized() => Service.Chart.OnChanged += OnChartChanged;
+
+    protected override void OnParametersSet()
+    {
+        if (_workedOutFor != Island)
+        {
+            _workedOutFor = Island;
+            _hovered      = _pinned = null;
+            Foes          = IslandWindowModel.Foes(Info.WaveFor, Info.Waves.Count, Config.Global.RoundCap)
+                .Where(enemy => Config.Enemies.ContainsKey(enemy))
+                .Select(enemy => Config.Enemies[enemy])
+                .ToList();
+        }
+        Refresh();
+    }
+
+    /// <summary>Work out again what goes on at the island now.</summary>
+    void Refresh()
+    {
+        SeaChartModel chart = Service.Chart.Model;
+        EntityId      me    = Service.PlayerId ?? EntityId.None;
+        MyShip          = chart != null && chart.Ships.TryGetValue(me, out ChartShip ship) ? ship : null;
+        Waiting         = chart == null ? new List<ChartShip>() : IslandWindowModel.WaitingAt(chart.Ships.Values, Island);
+        _nextPartner    = chart == null ? EntityId.None : IslandWindowModel.NextPartner(chart.Ships.Values, me)?.PlayerId ?? EntityId.None;
+        Battles         = chart == null ? new List<ChartBattle>() : IslandWindowModel.BattlesOn(chart.Battles.Values, Island);
+    }
+
+    /// <summary>
+    /// A mouse or a pen pointing at a foe shows its popover, until the pointer leaves the row: crossing the gap between two
+    /// foes does not hide it. A finger's touch is a press, not pointing.
+    /// </summary>
+    void Point(PointerEventArgs pointer, EnemyInfo enemy)
+    {
+        if (pointer.PointerType != "touch")
+            _hovered = enemy;
+    }
+
+    /// <summary>A click anywhere in the window but on a foe or the popover closes the popover, and renders only then.</summary>
+    void CloseTip()
+    {
+        if (Tipped == null)
+            return;
+        _hovered = _pinned = null;
+        StateHasChanged();
+    }
+
+    /// <summary>A press on a foe shows its popover until the next press anywhere in the window, and a second press on it hides it.</summary>
+    void Press(EnemyInfo enemy)
+    {
+        bool hide = _pinned == enemy;
+        _pinned  = hide ? null : enemy;
+        _hovered = hide ? null : _hovered;
+        _revealTip = !hide;
+    }
+
+    /// <summary>
+    /// A popover a press opened, by a tap or a click, scrolls into view by as little as it takes: on a short screen, such as
+    /// a phone held sideways, the window's column scrolls and the popover can open below what it shows. Pointing does not
+    /// scroll, so the foe stays under the pointer.
+    /// </summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        bool reveal = _revealTip;
+        _revealTip = false;
+        if (!reveal || Tipped == null)
+            return;
+        _tipModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./tip.js");
+        // The window may have closed, or the popover gone, while the module loaded.
+        if (_disposed || Tipped == null)
+            return;
+        await _tipModule.InvokeVoidAsync("reveal", _tipElement);
+    }
+
+    void OnChartChanged() => _ = InvokeAsync(() =>
+    {
+        Refresh();
+        StateHasChanged();
+    });
+
+    string HeroName(HeroId hero) => hero != null && Config.Heroes.TryGetValue(hero, out HeroInfo info) ? info.Name : "Hero";
+
+    string Countdown(ChartShip ship) => CardText.Clock(SeaChartState.SecondsLeft(ship.SearchEndsAt, Service.Chart.Now));
+
+    /// <summary>A battle's party: each member's name and hero, with who is the sidekick and who is down.</summary>
+    string Party(ChartBattle battle)
+        => string.Join(" & ", battle.Party.Select((member, index) =>
+        {
+            List<string> notes = new List<string> { HeroName(member.Hero) };
+            if (!member.PlayerId.IsValid)
+                notes.Add("sidekick");
+            if ((battle.Progress.DownMask & (1 << index)) != 0)
+                notes.Add("down");
+            return $"{member.Name} ({string.Join(", ", notes)})";
+        }));
+
+    static string Progress(ChartBattle battle)
+        => battle.Progress.Ended
+            ? $"Ended in round {battle.Progress.Round} · {battle.Progress.Score} · {CardText.Tier(battle.Progress.Tier)}"
+            : $"Round {battle.Progress.Round} · {battle.Progress.Score} · {CardText.Tier(battle.Progress.Tier)} so far";
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        Service.Chart.OnChanged -= OnChartChanged;
+        IJSObjectReference module = _tipModule;
+        _tipModule = null;
+        try
+        {
+            if (module != null)
+                await module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+}

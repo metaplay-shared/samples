@@ -1,0 +1,114 @@
+@page "/"
+@inherits GamePageBase
+@using Game.Logic
+@using WebClient.Testing
+@inject IJSRuntime JS
+
+<PageTitle>Lesser Legends</PageTitle>
+
+@* The startup splash stands in until the first session has a player to draw. Connection trouble after that is the
+   connection overlay's to show (WebClientBase/App), so this page does not check the connection.
+   The page shows the battle while one is attached to the session, and otherwise the home or deck screen. A battle that
+   ends a search waits to take the screen while the search shows the partner it found and while the battle's entrance
+   flies the chart in and closes its cover (BattleEntry). The cover stands over whichever screen shows, so it stays
+   closed while the battle screen opens under it, and opens once the board has drawn. *@
+<StartupSplash IsReady="Player != null">
+    @if (Screen == GameScreen.Battle)
+    {
+        <BattleScreen Service="MetaplayService" />
+    }
+    else if (Screen == GameScreen.Deck)
+    {
+        <DeckScreen Service="MetaplayService" OnBack="@(() => _showDeck = false)" />
+    }
+    else
+    {
+        <HomeScreen Service="MetaplayService" OnOpenDeck="@(() => _showDeck = true)" />
+    }
+</StartupSplash>
+
+@if (Entry.Stage != EntryStage.None)
+{
+    @* The cover of the battle's entrance: an ink iris that closes on the battle's island and opens on its board, where
+       the chart's camera took the island (app.css, .ll-cover). Its stage is data-stage, for tests and the video capture. *@
+    <div class="ll-cover ll-cover--@Entry.Stage.ToString().ToLowerInvariant()" data-testid="battle-cover"
+         data-stage="@Entry.Stage.ToString().ToLowerInvariant()" aria-hidden="true"></div>
+}
+
+@code {
+    PlayerModel Player => MetaplayService.PlayerModel;
+    BattleEntry Entry  => MetaplayService.Entry;
+
+    /// <summary>board-bridge.js, which says when the battle's board has drawn its first frame under the entrance's cover.</summary>
+    IJSObjectReference _board;
+    /// <summary>Whether the closed cover is waiting for the board already.</summary>
+    bool _awaitingBoard;
+
+    /// <summary>The player asked for the deck screen, from the home screen, and has not left it.</summary>
+    bool _showDeck;
+
+    GameScreen Screen
+    {
+        get
+        {
+            bool battleShown = MetaplayService.Battle.IsAttached && !MetaplayService.HoldsBattleBack;
+            (GameScreen screen, bool deckRequested) = ScreenChoice.Choose(battleShown, _showDeck);
+            _showDeck = deckRequested;
+            TestStateHook.Screen = screen.ToString().ToLowerInvariant();
+            return screen;
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        ReadQuery();
+    }
+
+    /// <summary>
+    /// <c>?speed=0.1</c> scales the board's playback, so tests can run a battle quickly. <c>?transition=0</c> leaves out
+    /// the battle's entrance, so tests do not wait it out.
+    /// </summary>
+    void ReadQuery()
+    {
+        if (StartQuery.ReadNumber("speed", value => value >= 0) is double speed)
+            BattlePresenter.Speed = speed;
+        if (StartQuery.ReadNumber("transition", value => value == 0) is double)
+            Entry.Enabled = false;
+    }
+
+    /// <summary>Once the cover has closed and the battle screen has opened under it, open the cover when the board has drawn.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (Entry.Stage != EntryStage.Covered || _awaitingBoard)
+            return;
+        _awaitingBoard = true;
+        try
+        {
+            _board ??= await JS.InvokeAsync<IJSObjectReference>("import", "./board-bridge.js");
+            await _board.InvokeVoidAsync("firstFrame", (int)BattleEntry.BoardWait.TotalMilliseconds);
+            Entry.OnBoardDrawn(DateTime.UtcNow);
+            StateHasChanged();
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or JSException or TaskCanceledException)
+        {
+            // BattleEntry opens the cover by itself after BoardWait.
+        }
+        finally
+        {
+            _awaitingBoard = false;
+        }
+    }
+
+    protected override async ValueTask DisposePageAsync()
+    {
+        try
+        {
+            if (_board != null)
+                await _board.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+}

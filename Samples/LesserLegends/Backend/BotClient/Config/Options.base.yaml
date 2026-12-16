@@ -1,0 +1,7 @@
+
+Bot:
+  MaxBots:                  1
+  SpawnRate:                10
+  # Long enough for a few battles at a person's pace (BotPlay): a bot whose session ends leaves its battle.
+  ExpectedSessionDuration:  00:30:00
+  #ForceConflictingPlayerId: true

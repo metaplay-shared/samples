@@ -1,0 +1,145 @@
+@using System.Globalization
+@using Game.Logic
+@* One ability card, drawn as a comic cover: the card's art in a thin band of the hero's color; a corner box with the
+   hero's emblem, or for a card that names a wind, the wind by color and direction; stars under it for an upgrade's
+   tier; the name as a masthead; down the left edge a sticker for each step in play order, its shape and color saying
+   what the step does and its number how much, with the step's modifiers as chips beside it; and at the bottom a
+   caption with the same steps in words. On the card in play, the step being resolved stands out and the steps before
+   it are stamped done (StepAt). A card that exhausts has a "One shot!" burst and a strip under the caption. An
+   upgrade has its archetype as a tag on the caption. A number the hero's bonuses raise (Steps) is drawn in gold.
+   Every length inside the card is relative to its width (app.css), so the card draws the same at every size. *@
+
+<div class="ll-card @(Selected != null ? "ll-card--selected" : "") @(Dim ? "ll-card--dim" : "") @(Playable ? "ll-card--playable" : "") @(Card.IsUpgrade ? $"ll-card--upgrade ll-card--t{Card.Tier}" : "") @(Shown.Count > 2 ? "ll-card--three" : "") @CssClass"
+     data-testid="@(TestId ?? $"card-{Card.Id}")" data-hero="@Card.Hero">
+    <div class="ll-card__frame"></div>
+    <div class="ll-card__art">
+        <img src="art/cards/@(Card.BaseId).webp" alt="" draggable="false" decoding="async" />
+    </div>
+    @if (Card.Tier >= 2)
+    {
+        <div class="ll-card__foil"></div>
+    }
+
+    @if (CardText.Wind(Card.Wind) is string wind)
+    {
+        <div class="ll-card__corner" data-wind="@wind" title="@wind wind">
+            <span style="rotate: @(CardSymbols.WindTurn(Card.Wind))deg">@CardSymbols.WindArrow</span>
+        </div>
+    }
+    else
+    {
+        <div class="ll-card__corner">@CardSymbols.HeroEmblem(Card.Hero)</div>
+    }
+    @if (Card.Tier > 0)
+    {
+        <div class="ll-card__stars" title="Tier @Card.Tier">
+            @for (int ndx = 0; ndx < Card.Tier; ndx++)
+            {
+                @CardSymbols.Star
+            }
+        </div>
+    }
+
+    <div class="ll-card__title" style="--title-size: @CardTitleFit.FontSize(Card.Name).ToString(CultureInfo.InvariantCulture)">@Card.Name</div>
+
+    <div class="ll-card__spine">
+        @for (int ndx = 0; ndx < Shown.Count; ndx++)
+        {
+            ActionStep step    = Shown[ndx];
+            ActionStep printed = ndx < Card.Steps.Count && Card.Steps[ndx].Op == step.Op ? Card.Steps[ndx] : step;
+            int        boost   = step.Amount - printed.Amount;
+            string     state   = StepState(ndx);
+            <div class="ll-card__step @(state != null ? $"ll-card__step--{state}" : "")">
+                <div class="ll-card__sticker ll-card__sticker--@Op(step) @(boost > 0 ? "ll-card__sticker--boosted" : "")" data-boost="@(boost > 0 ? $"{boost}" : null)">
+                    @CardSymbols.Sticker(step.Op)
+                    <b>@step.Amount</b>
+                </div>
+                @if (state == "done")
+                {
+                    <i class="ll-card__done" aria-label="Done">@CardSymbols.Check</i>
+                }
+                @{ List<CardText.Modifier> modifiers = CardText.Modifiers(step); }
+                @if (modifiers.Count > 0)
+                {
+                    <div class="ll-card__chips">
+                        @foreach (CardText.Modifier modifier in modifiers)
+                        {
+                            <span class="ll-card__chip @(CardText.Value(step, modifier) > CardText.Value(printed, modifier) ? "ll-card__chip--boosted" : "")">@CardSymbols.ModifierIcon(modifier)@ChipText(step, modifier)</span>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
+    @if (Card.Exhaust)
+    {
+        <div class="ll-card__burst">@CardSymbols.OneShot<span>One<br />shot!</span></div>
+    }
+
+    <div class="ll-card__caption">
+        @if (Card.IsUpgrade && !string.IsNullOrEmpty(Card.Archetype))
+        {
+            <span class="ll-card__arch">@Card.Archetype</span>
+        }
+        @for (int ndx = 0; ndx < Shown.Count; ndx++)
+        {
+            ActionStep step = Shown[ndx];
+            List<CardText.Modifier> modifiers = CardText.Modifiers(step);
+            string state = StepState(ndx);
+            <div class="ll-card__line ll-card__line--@Op(step) @(state != null ? $"ll-card__line--{state}" : "")">
+                @CardSymbols.Sticker(step.Op)
+                <span><b>@Unbroken(CardText.Head(step))</b>@if (modifiers.Count > 0)
+                    {
+                        <small> · @string.Join(" · ", modifiers.Select(modifier => Unbroken(CardText.Words(step, modifier))))</small>
+                    }</span>
+            </div>
+        }
+        @if (Card.Exhaust)
+        {
+            <div class="ll-card__exhaust" title="Playing it removes the card for the rest of the battle">
+                @CardSymbols.Flame<span>EXHAUST</span>
+            </div>
+        }
+    </div>
+
+    @if (Selected != null)
+    {
+        <div class="ll-card__badge">@Selected</div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public CardInfo Card { get; set; }
+
+    /// <summary>The steps to show instead of the printed ones, such as the steps with the hero's bonuses added. A number that differs from the printed one is drawn in gold.</summary>
+    [Parameter] public List<ActionStep> Steps { get; set; }
+
+    /// <summary>A badge on the card, such as "In play"; null for none. A card with a badge is drawn as selected.</summary>
+    [Parameter] public string Selected { get; set; }
+    /// <summary>The step being resolved, on the card in play, or null. The steps before it are done.</summary>
+    [Parameter] public int? StepAt { get; set; }
+    [Parameter] public bool Dim { get; set; }
+    /// <summary>Drawn with a gold rim that breathes: the hero can play it now.</summary>
+    [Parameter] public bool Playable { get; set; }
+    [Parameter] public string CssClass { get; set; }
+    [Parameter] public string TestId { get; set; }
+
+    List<ActionStep> Shown => Steps ?? Card.Steps;
+
+    static string Op(ActionStep step) => step.Op.ToString().ToLowerInvariant();
+
+    /// <summary>Where step <paramref name="ndx"/> stands against <see cref="StepAt"/>: "done", "now" or null.</summary>
+    string StepState(int ndx) => ndx < StepAt ? "done" : ndx == StepAt ? "now" : null;
+
+    /// <summary>A phrase of the caption that does not break across lines, so a number stays with its word ("2 targets", not "2" at the end of one line and "targets" on the next).</summary>
+    static string Unbroken(string phrase) => phrase.Replace(' ', '\u00A0');
+
+    /// <summary>The number on a modifier's chip: a range or push as it is, a number of targets as ×2; none for the rest.</summary>
+    static string ChipText(ActionStep step, CardText.Modifier modifier) => modifier switch
+    {
+        CardText.Modifier.Range or CardText.Modifier.Push => CardText.Value(step, modifier).ToString(CultureInfo.InvariantCulture),
+        CardText.Modifier.Targets                         => $"×{step.Targets}",
+        _                                                 => "",
+    };
+}

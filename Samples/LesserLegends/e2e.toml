@@ -1,0 +1,34 @@
+# The browser test stack, run by run_e2e.py next to this file: `python3 run_e2e.py`.
+
+# One build of this solution builds the game server, the web client and the test assembly. List only projects the
+# run starts or tests: the harness starts the outputs of this build with --no-build.
+build = "tools/e2e-stack.slnx"
+
+[server]
+project = "Backend/Server"
+# No turn deadline: the tests play at whatever pace the machine allows, with boards drawn in software on most hosts, and a lapsed deadline
+# would hand a hero's turn to the sidekick under the test's feet. The unit tests cover the deadline.
+# A 6-second fill wait in place of 20: LonePlayer_GetsTheSidekickAfterTheWait waits it out. It stays longer than the
+# waits CoopTests makes inside a search, so a slow step fails as a timeout, not as a battle formed with the sidekick: Search_ShowsCountdown_AndCancelReturnsHome sends its
+# cancel within 3 seconds of the search (CoopTests.CancelWithinMs), BackButtonTests presses back as soon, and
+# LonePlayer_GetsTheSidekickAfterTheWait waits at most 5 seconds for the countdown, and
+# SeaChartTests.AWaitingPlayer_IsJoinedAtTheirIslandFromTheChart at most 5 seconds for the waiting player to show on
+# the other player's chart.
+# The sidekick decides every 0.1 seconds in place of every 1.4, and does not wait for the boards to play back what came
+# before, so a round waiting for a sidekick-played seat (TwoPlayers_ShareABattle_AndOneLeaves, after B leaves) is not
+# paced for a person to watch.
+# Lanes on: each co-op test searches in a queue lane of its own (CoopTests.CoopLane, the page's ?lane=), so tests that
+# search at the same time are not paired with each other. Off, the server ignores the lane, as it does for players.
+# The Sea Chart sends its changes every 0.2 seconds in place of every two, so SeaChartTests waits less for each one,
+# and takes a closed client's ship off after half a second in place of 5.
+testArgs = ["--Battle:TurnDuration=00:00:00", "--Battle:SidekickDelay=00:00:00.100", "--Battle:BoardPlaybackPerEvent=00:00:00", "--Matchmaking:FillWait=00:00:06", "--Matchmaking:AllowLanes=true", "--SeaChart:FlushInterval=00:00:00.200", "--SeaChart:ClientAwayWait=00:00:00.500"]
+
+[client]
+project = "WebClient/WebClient.csproj"
+framework = "net10.0-browser"
+
+[[phases]]
+name = "WebClient.Tests"
+command = ["dotnet", "test", "WebClient.Tests/WebClient.Tests.csproj", "--no-build"]
+nunitWorkers = true
+playwright = "WebClient.Tests/bin/Debug/net10.0"

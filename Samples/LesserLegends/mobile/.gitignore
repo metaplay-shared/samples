@@ -1,0 +1,4 @@
+# The bundled web client, written by bundle.py.
+/www/
+# The web client that bundle.py publishes, before it copies it into www.
+/publish/

@@ -1,0 +1,41 @@
+{
+  "id": "/",
+  "name": "Lesser Legends",
+  "short_name": "Lesser Legends",
+  "description": "Co-op hex tactics: two heroes against the bandits of the islands.",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["games"],
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0f1024",
+  "theme_color": "#0f1024",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

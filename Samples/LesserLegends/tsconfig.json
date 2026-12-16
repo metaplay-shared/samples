@@ -1,0 +1,21 @@
+{
+  "include": [
+    "board/**/*.ts",
+    "board/**/*.js",
+    "WebClient/scripts/**/*.ts",
+    "vite.config.ts",
+    "vite.scripts.config.ts"
+  ],
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
+    "noEmit": true
+  }
+}

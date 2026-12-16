@@ -1,0 +1,43 @@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+@* A modal dialog: render it only while it is open. The dialog element covers and dims the window, and the child
+   content is the panel. docs/web-client.md, "Dialogs", describes how it behaves. *@
+<dialog @ref="_dialog" class="mp-dialog @Class" @attributes="Attributes">@ChildContent</dialog>
+
+@code {
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>Whether the dialog stays above the dialogs that open after it, as the connection dialog does.</summary>
+    [Parameter] public bool Topmost { get; set; }
+
+    /// <summary>Classes added to the dialog element, which covers the window.</summary>
+    [Parameter] public string? Class { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Other attributes of the dialog element, such as role, aria-labelledby or data-testid.</summary>
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Attributes { get; set; }
+
+    private ElementReference _dialog;
+    private DotNetObjectReference<GameDialog>? _self;
+
+    // The script is wwwroot/js/game-dialog.js, which WebClientBase.lib.module.js loads at startup.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        _self = OnClose.HasDelegate ? DotNetObjectReference.Create(this) : null;
+        await JS.InvokeVoidAsync("mpGameDialog.show", _dialog, _self, Topmost);
+    }
+
+    [JSInvokable]
+    public Task Close() => OnClose.InvokeAsync();
+
+    public async ValueTask DisposeAsync()
+    {
+        await JS.InvokeVoidAsync("mpGameDialog.release", _dialog);
+        _self?.Dispose();
+    }
+}

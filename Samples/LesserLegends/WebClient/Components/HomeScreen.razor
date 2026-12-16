@@ -1,0 +1,532 @@
+@using Game.Logic
+@inject IJSRuntime JS
+@inject InstallService Install
+@implements IAsyncDisposable
+@* The title screen. The Sea Chart fills it: the port, the islands, every online player's ship and every running battle,
+   so the game is plainly inhabited from the first moment (SeaChartView). A panel down the left side holds everything
+   to do here, and the chart frames the sea in the rest of the screen. Down the side of a landscape screen the panel
+   never scrolls: the shelf takes the height the rest leaves it. The player's name and the History of past battles are in the game menu (GameMenu), since
+   they are rarely needed. In the panel the player's heroes stand on a shelf with the selected one in the middle: clicking one, dragging the shelf or the arrow keys select
+   another. Each hero is a 3D cardboard standee, as on the board, drawn by the board bundle's hero showcase. Its flat
+   picture shows until the standee is drawn, and stays if 3D is not available. One panel under the shelf says who the
+   selected hero is and what their power does, with their health, their gold and a gear that opens the deck screen. The
+   Play button at the bottom right of the screen is the first thing to press. The hero and the deck are saved in the
+   player's account, so changing them is optional: Play looks for a partner with what is saved, on any island. The chart
+   is where an island is picked and solo play starts: clicking an island or its name plate opens its window
+   (IslandWindow), whose two buttons start the battle there. Installing the game is in the game menu too, where this browser can add the game to
+   the home screen: it is done once, so it takes no room from the panel.
+   While a co-op search runs, a panel over the foot of the side panel shows the party being formed,
+   the countdown and Cancel, and leaves the chart in view: the chart frames the player's ship as it sails to wait at its
+   island. When the search has found its battle, the open seat turns into the partner for a moment
+   (SearchStage.PartnerFound), and the chart shows the partner's ship sail to meet. Then the battle's entrance flies the
+   chart in to the island (BattleEntry), and the panel stays until its cover has closed. *@
+
+@* From the press of Play until the battle arrives, and while a failed search's message is up, the whole screen is
+   inert: the battle is set up from the hero, deck and island the server reads at the press, so nothing here may change
+   (SearchFlow.CanChangeLoadout). The search's dialogs stand outside it, so they take input. *@
+<section class="ll-home" inert="@(!Search.CanChangeLoadout || Entry.HoldsHome)">
+    @* Under the screen's own dialogs the screen is inert, so the keyboard's focus stays in the dialog. *@
+    <div class="ll-home__under" inert="@(_island != null || _showHistory || _showInstall)">
+    <GameMenu Service="Service" CanReset="true" OnHistory="@(() => _showHistory = true)" OnInstall="@(CanInstall ? EventCallback.Factory.Create(this, OnInstall) : default)" />
+    <div class="ll-home__art" aria-hidden="true"></div>
+    <SeaChartView Service="Service" Covers=".ll-home__side, .ll-home__go" Own="ChartOwn" OnOpenIsland="@(island => _island = island)" OnPlay="PlayOn" OnJoin="Join" />
+
+    <aside class="ll-home__side" data-testid="home-panel">
+        <h1 class="ll-sr-only">Lesser Legends</h1>
+        <div class="ll-home__heroes">
+            @* A shelf of heroes with the selected one in the middle. Clicking a hero, dragging the shelf, or the arrow keys
+               pick another, and the shelf slides to bring it to the middle. Every hero has the same slot, so picking one
+               moves only the shelf, never the rest of the screen. *@
+            <div class="ll-home__lineup" role="group" aria-label="Heroes" data-testid="hero-shelf" @ref="_shelf" @onkeydown="OnShelfKey">
+                <div class="ll-home__track" style="--index: @HeroIndex(Hero.Id)">
+                @foreach (HeroInfo hero in Config.Heroes.Values)
+                {
+                    HeroInfo shown    = hero;
+                    bool     selected = shown.Id == Hero.Id;
+                    <button type="button" class="ll-hero @(selected ? "ll-hero--selected" : "")" @key="shown.Id" data-testid="hero-@shown.Id"
+                            aria-pressed="@(selected ? "true" : "false")" title="@(selected ? shown.Name : $"Play as {shown.Name}")"
+                            @onclick="@(() => SelectHero(shown.Id))">
+                        <span class="ll-hero__stage">
+                            <canvas class="ll-hero__canvas" @ref="_canvases[shown.Id]"></canvas>
+                            <img class="ll-hero__art" src="art/@(shown.Id).png" alt="" />
+                        </span>
+                        <span class="ll-hero__head">
+                            @* The ring around the level fills as the hero earns Renown toward the next level. *@
+                            <span class="ll-hero__ring" style="--fill: @((int)(LevelBar(shown.Id).Fill * 100))" title="@LevelBar(shown.Id).Text">
+                                <span class="ll-hero__level" data-testid="@(selected ? "hero-level" : $"level-{shown.Id}")">@Player.LevelOf(shown.Id)</span>
+                            </span>
+                            <span class="ll-hero__names">
+                                <span class="ll-hero__name">@shown.Name</span>
+                                <span class="ll-hero__title">@shown.Title</span>
+                            </span>
+                        </span>
+                    </button>
+                }
+                </div>
+            </div>
+
+            @* The selected hero's details, in one panel of fixed size under the shelf: who the hero is, their power in
+               plain words (the exact rule is its tooltip), their health and gold, and the gear into their deck, upgrades and
+               Deeds. The
+               hero's Renown is not repeated here: the ring around their level on the shelf shows their progress to the
+               next level, and the gear's dot the upgrade points there are to spend. Its contents change with the
+               selection, its place and size do not. It is keyed by the hero, so a new hero rebuilds it, and once the hero
+               has changed on this screen its entrance animation shows it. *@
+            <section class="ll-hero-panel @(HeroChanged ? "ll-hero-panel--changed" : "")" @key="Hero.Id" data-testid="hero-panel" aria-label="@Hero.Name">
+                <div class="ll-hero-panel__about">
+                    <p class="ll-hero-panel__blurb">@Hero.Blurb</p>
+                    <p class="ll-hero-panel__power" title="@Hero.TraitText">
+                        <span class="ll-label ll-hero-panel__power-name">@($"{Hero.Trait} ")</span><span data-testid="hero-power">@Hero.TraitSummary</span>
+                    </p>
+                </div>
+                <div class="ll-hero-panel__stats">
+                    <span class="ll-hero-panel__stat" title="Health" role="img" aria-label="Health @Hero.Hp">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3 4.5 6.6 4.5c2.1 0 3.6 1.2 4.4 2.6h2c.8-1.4 2.3-2.6 4.4-2.6 3.6 0 5.7 3.7 4.2 7.2C19.5 16.4 12 21 12 21z"/></svg>
+                        <b>@Hero.Hp</b>
+                    </span>
+                    <span class="ll-hero-panel__stat ll-hero-panel__stat--gold" title="Gold, looted from felled bandits, for this hero's upgrades" role="img" aria-label="Gold @Progress.Gold">
+                        @CardSymbols.Coin
+                        <b data-testid="hero-gold">@Progress.Gold</b>
+                    </span>
+                </div>
+                @* The way into the hero's deck and upgrades. Its dot shows the upgrade points there are to spend. *@
+                <button type="button" class="ll-deck-button" data-testid="open-deck" title="Deck and upgrades"
+                        aria-label="@(Progress.UpgradePoints > 0 ? $"Deck and upgrades, {Progress.UpgradePoints} upgrade points to spend" : "Deck and upgrades")"
+                        @onclick="OpenDeck">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M9.66 3.93 10.28 1.14 13.72 1.14 14.34 3.93 16.05 4.64 18.47 3.10 20.90 5.53 19.36 7.95 20.07 9.66 22.86 10.28 22.86 13.72 20.07 14.34 19.36 16.05 20.90 18.47 18.47 20.90 16.05 19.36 14.34 20.07 13.72 22.86 10.28 22.86 9.66 20.07 7.95 19.36 5.53 20.90 3.10 18.47 4.64 16.05 3.93 14.34 1.14 13.72 1.14 10.28 3.93 9.66 4.64 7.95 3.10 5.53 5.53 3.10 7.95 4.64ZM8.6 12a3.4 3.4 0 1 0 6.8 0a3.4 3.4 0 1 0 -6.8 0Z"/></svg>
+                    @if (Progress.UpgradePoints > 0)
+                    {
+                        <span class="ll-deck-button__dot" title="Upgrade points to spend">@Progress.UpgradePoints</span>
+                    }
+                </button>
+            </section>
+        </div>
+
+    </aside>
+
+    @* Play, the first thing to press, at the foot of the screen's right side, where the chart leaves it room. *@
+    @* While the search panel shows, Play is hidden: the screen is inert, and the panel's Cancel is the one thing to press. *@
+    <div class="ll-home__go" hidden="@ShowsSearchPanel">
+        <button type="button" class="ll-play" data-testid="play-coop"
+                title="Play @Hero.Name with another player, or with a computer partner if nobody joins in time"
+                @onclick="@(() => { _island = null; FindBattle(solo: false, null); })">
+            @(Search.IsStartingSolo || Entry.HoldsHome ? "Starting..." : "Play")
+        </button>
+    </div>
+    </div>
+
+    @if (_island != null && Config.Islands.ContainsKey(_island))
+    {
+        <IslandWindow Service="Service" Island="_island" Level="Level" OnPlay="PlayOn" OnClose="@(() => _island = null)" />
+    }
+
+    @if (_showHistory)
+    {
+        <Modal Class="ll-history-dialog" LabelledBy="ll-history-title" OnClose="@(() => _showHistory = false)">
+            <h2 id="ll-history-title">History</h2>
+            @if (Player.History.Count == 0)
+            {
+                <p>No battles yet.</p>
+            }
+            else
+            {
+                <ul class="ll-history" data-testid="history">
+                    @foreach (BattleRecord record in Player.History)
+                    {
+                        <li class="ll-history__item">
+                            <div class="ll-history__top">
+                                <span>@Heroes(record) on @IslandName(record.Result.Island)</span>
+                                <span class="ll-history__tier ll-history__tier--@record.Result.Tier.ToString().ToLowerInvariant()">@CardText.Tier(record.Result.Tier)</span>
+                            </div>
+                            <div class="ll-muted">
+                                @CardText.Outcome(record.Result.Outcome) · score @record.Result.FinalScore · +@record.Result.Renown Renown · +@record.Result.Gold gold
+                                · @(record.OtherHeroes.Count > 0 ? "solo" : record.WithSidekick ? "with the sidekick" : $"with {record.PartnerName}")
+                                @if (record.LevelAfter > record.LevelBefore)
+                                {
+                                    <span class="ll-history__levelup"> · @HeroName(record.Hero) reached level @record.LevelAfter</span>
+                                }
+                                @foreach (RecordedHero other in record.OtherHeroes.Where(h => h.LevelAfter > h.LevelBefore))
+                                {
+                                    <span class="ll-history__levelup"> · @HeroName(other.Hero) reached level @other.LevelAfter</span>
+                                }
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+            <button type="button" class="ll-btn" data-testid="close-history" data-back @onclick="@(() => _showHistory = false)">Close</button>
+        </Modal>
+    }
+
+    @if (_showInstall)
+    {
+        @* Safari, and the other browsers on an iPad, have no install prompt to show, so this says where their own command is. *@
+        <Modal Class="ll-install" LabelledBy="ll-install-title" TestId="install-help" OnClose="@(() => _showInstall = false)">
+            <h2 id="ll-install-title">Install Lesser Legends</h2>
+            @if (Install.Route == InstallRoute.Dock)
+            {
+                <p>In Safari's menu bar, choose <b>File</b>, then <b>Add to Dock</b>. This needs macOS Sonoma or later.</p>
+            }
+            else
+            {
+                <p>Open the browser's <b>Share</b> menu, then choose <b>Add to Home Screen</b>.</p>
+                <p class="ll-muted">Safari has its Share button in the toolbar, and Chrome in the address bar.</p>
+            }
+            <p>The game then opens from its own icon, without the browser around it.</p>
+            @if (Service.Handover.ArmedTimeLeft is TimeSpan window && Install.Route == InstallRoute.Dock)
+            {
+                <p class="ll-muted">Open it within @MinutesText(window) and it continues as this guest, with your heroes.</p>
+            }
+            else if (Service.Handover.ArmedTimeLeft is TimeSpan homeWindow)
+            {
+                <p class="ll-muted">Added from Safari and opened within @MinutesText(homeWindow), it continues as this guest, with
+                    your heroes. On iOS or iPadOS before 17.2 it starts as a new guest.</p>
+            }
+            else
+            {
+                <p class="ll-muted">The installed game starts as a new guest, without the heroes you have in this browser.</p>
+            }
+            <button type="button" class="ll-btn" data-testid="close-install" data-back @onclick="@(() => _showInstall = false)">Close</button>
+        </Modal>
+    }
+</section>
+
+@if (ShowsSearchPanel)
+{
+    string stage = PanelStage;
+    @* The partner search, over the foot of the side panel. Every part has a fixed size and the status is two lines
+       tall whatever it says, so the panel keeps its shape as its words change. It stands outside the
+       inert screen, so Cancel takes input, and Android's back button presses Cancel (data-back). *@
+    <div class="ll-search ll-search--@stage" role="region" aria-label="Partner search" data-testid="search-panel" data-stage="@stage">
+        <h2 class="ll-search__title">@(_partner != null ? "Partner found" : "Finding a partner")</h2>
+        @* The party being formed: the player's hero in one seat, and the open seat sending out pings, with a signal
+           running between them. Once the partner is found, the open seat holds the partner's hero and name. *@
+        <div class="ll-search__party">
+            <div class="ll-search__seat ll-search__seat--mine" data-testid="search-seat-mine">
+                <img src="art/@(Hero.Id).png" alt="" />
+                <span>@Hero.Name</span>
+            </div>
+            <div class="ll-search__signal" aria-hidden="true"><i></i><i></i><i></i></div>
+            @if (_partner == null)
+            {
+                <div class="ll-search__seat ll-search__seat--open" data-testid="search-partner" data-partner="open" aria-hidden="true">
+                    <span class="ll-search__ping"></span>
+                    <span class="ll-search__ping"></span>
+                    <span class="ll-search__sweep"></span>
+                    <b>?</b>
+                    <span>Partner</span>
+                </div>
+            }
+            else
+            {
+                <div class="ll-search__seat ll-search__seat--found" data-testid="search-partner" data-partner="@(_partner.Sidekick ? "sidekick" : "player")"
+                     style="--seat-color: var(--hero-@_partner.Hero.Id)">
+                    <img src="art/@(_partner.Hero.Id).png" alt="" />
+                    <span data-testid="search-partner-name">@_partner.Name</span>
+                </div>
+            }
+        </div>
+        <div class="ll-search__foot">
+            <Ticker>
+                <p class="ll-search__status" data-testid="search-status" role="status">
+                    @if (_partner != null)
+                    {
+                        @(_partner.Sidekick ? $"{_partner.Hero.Name} joins as the sidekick" : $"{_partner.Name} joins with {_partner.Hero.Name}")
+                    }
+                    else if (Search.Stage == SearchStage.AwaitingBattle)
+                    {
+                        @("Setting sail...")
+                    }
+                    else if (SecondsToSidekick is int seconds)
+                    {
+                        <span>The sidekick joins in <b data-testid="search-countdown" aria-live="off">@CardText.Clock(seconds)</b></span>
+                    }
+                    else
+                    {
+                        @("Asking for a battle...")
+                    }
+                </p>
+            </Ticker>
+            <div class="ll-search__buttons">
+                <button type="button" class="ll-btn" data-testid="search-cancel" data-back disabled="@(Search.Stage != SearchStage.Queued)" @onclick="Service.CancelSearch">
+                    @(Search.Stage == SearchStage.Cancelling ? "Cancelling..." : "Cancel")
+                </button>
+                @* Start now stops waiting for a player: the sidekick takes the second seat at once. *@
+                <button type="button" class="ll-btn ll-btn--gold" data-testid="search-start-now" disabled="@(Search.Stage != SearchStage.Queued)" @onclick="Service.StartSearchNow">Start now</button>
+            </div>
+        </div>
+    </div>
+}
+@if (Search.Stage == SearchStage.Failed)
+{
+    <Modal LabelledBy="ll-search-failed-title" TestId="search-failed">
+        <h2 id="ll-search-failed-title">No battle this time</h2>
+        <p>The search was turned down, the battle could not be set up, or the server did not answer in time. Try again in a moment.</p>
+        <button type="button" class="ll-btn ll-btn--gold" data-testid="search-failed-ok" data-back @onclick="Service.AcknowledgeSearchFailure">OK</button>
+    </Modal>
+}
+
+@code {
+    [Parameter, EditorRequired] public MetaplayClientService Service { get; set; }
+    [Parameter] public EventCallback OnOpenDeck { get; set; }
+
+    bool _showHistory;
+    bool _showInstall;
+    /// <summary>The island whose window is open, or null.</summary>
+    IslandId _island;
+    /// <summary>Each hero's canvas for its 3D standee, and the hero the standees last showed as selected.</summary>
+    readonly Dictionary<HeroId, ElementReference> _canvases = new Dictionary<HeroId, ElementReference>();
+    IJSObjectReference _showcase;
+    ElementReference   _shelf;
+    /// <summary>Set when the screen closes, so 3D setup that finishes later stops instead of starting.</summary>
+    bool               _disposed;
+    DotNetObjectReference<HomeScreen> _self;
+    HeroId             _shownSelected;
+    /// <summary>The hero selected when the screen opened, and whether another has been selected since.</summary>
+    HeroId             _openedWith;
+    bool               _heroChanged;
+
+    PlayerModel      Player    => Service.PlayerModel;
+    SharedGameConfig Config    => Player.GameConfig;
+    /// <summary>The selected hero. A new player always has one, so this falls back to the first hero only defensively.</summary>
+    HeroInfo         Hero      => Player.SelectedHero != null && Config.Heroes.TryGetValue(Player.SelectedHero, out HeroInfo hero) ? hero : Config.Heroes.Values.First();
+    HeroProgress     Progress  => Player.Heroes.TryGetValue(Hero.Id, out HeroProgress progress) ? progress : new HeroProgress();
+    int              Level     => Player.LevelOf(Hero.Id);
+    bool             HeroChanged => _heroChanged |= Hero.Id != _openedWith;
+
+    protected override void OnInitialized()
+    {
+        _openedWith = Hero.Id;
+        _backIsland = Service.TakeLeftIsland();
+        // The menu's Install appears once the browser has said how it installs the game, while the standees load.
+        Install.OnChanged += OnInstallChanged;
+        _ = Install.StartAsync();
+    }
+
+    void OnInstallChanged() => InvokeAsync(StateHasChanged);
+
+    /// <summary>A hero's level bar, the same as the post-battle tally's once its Renown has poured in.</summary>
+    LevelBarState LevelBar(HeroId hero)
+        => TallyMath.LevelBar(BattleTally.LevelTotalsOf(Config), Player.Heroes.TryGetValue(hero, out HeroProgress progress) ? progress.TotalRenown : 0, 0, 1);
+
+    BattleEntry Entry => Service.Entry;
+
+    /// <summary>The partner a search found, as the search panel shows them, from their reveal until the battle takes the screen.</summary>
+    sealed record PartnerShown(string Name, HeroInfo Hero, bool Sidekick);
+
+    /// <summary>The partner on show, kept through the battle's entrance after the search itself has ended.</summary>
+    PartnerShown _partner;
+
+    /// <summary>The island the player's search asks for, as this screen started it: null for any, or for a search started elsewhere.</summary>
+    IslandId _searchIsland;
+
+    /// <summary>The island of the battle this screen opened after, which the chart pulls back out from.</summary>
+    IslandId _backIsland;
+
+    /// <summary>Whether the search panel is up: while a co-op search runs, and while the partner it found is on show.</summary>
+    bool ShowsSearchPanel => Search.ShowsSearch || (_partner != null && Entry.HoldsHome);
+
+    /// <summary>The panel's stage, as its class and data-stage: asking, searching, cancelling, sailing or found.</summary>
+    string PanelStage => _partner != null ? "found" : Search.Stage switch
+    {
+        SearchStage.PartnerFound   => "found",
+        SearchStage.Cancelling     => "cancelling",
+        SearchStage.AwaitingBattle => "sailing",
+        _                          => Search.SidekickAt != null ? "searching" : "asking",
+    };
+
+    /// <summary>The partner in the battle that has attached, or null when it has none: the seat this player does not hold.</summary>
+    PartnerShown PartnerOf(BattleModel battle)
+    {
+        for (int seatIndex = 0; seatIndex < battle.Seats.Count; seatIndex++)
+        {
+            BattleSeat seat = battle.Seats[seatIndex];
+            if (Service.Battle.MySeats.Contains(seatIndex) || !Config.Heroes.TryGetValue(seat.Hero, out HeroInfo hero))
+                continue;
+            bool sidekick = seat.Kind == SeatKind.Sidekick;
+            return new PartnerShown(sidekick ? "Sidekick" : seat.Name ?? "", hero, sidekick);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// What the chart is told of the player's own search ahead of its own reports: that it runs and for which island, the
+    /// battle it found (the partner's ship sails to meet), the island the battle's entrance flies in to, and the island
+    /// of the battle this screen opened after. With them, the selected hero's level and the island their Play asks for,
+    /// which the islands' pins show.
+    /// </summary>
+    SeaChartOwn ChartOwn
+    {
+        get
+        {
+            BattleModel battle      = Service.Battle.IsAttached ? Service.Battle.LiveModel : null;
+            SeaChartMeeting meeting = battle != null && (Search.RevealsPartner || _partner != null) ? SeaChartState.MeetingOf(battle) : null;
+            string enter            = battle != null && Entry.HoldsHome ? SeaChartState.IslandOf(battle)?.ToString() : null;
+            return new SeaChartOwn(ShowsSearchPanel, _searchIsland?.ToString(), meeting, enter, _backIsland?.ToString(), Level);
+        }
+    }
+
+    protected override void OnParametersSet()
+    {
+        // The partner is read from the battle once it has attached, and kept until the battle takes the screen.
+        if (Search.RevealsPartner && _partner == null && Service.Battle.LiveModel is BattleModel battle)
+            _partner = PartnerOf(battle);
+        else if (!Service.HoldsBattleBack)
+            _partner = null;
+    }
+
+    /// <summary>Ask for a battle, remembering the island asked for, which the chart frames while the search runs.</summary>
+    void FindBattle(bool solo, IslandId island)
+    {
+        if (!Search.CanChangeLoadout)
+            return;
+        _searchIsland = Player.IslandToAskFor(Hero.Id, island);
+        Service.FindBattle(solo, island);
+    }
+
+    int? SecondsToSidekick => Search.SidekickAt is DateTime endsAt
+        ? (int)Math.Max(0, Math.Ceiling((endsAt - DateTime.UtcNow).TotalSeconds))
+        : null;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (firstRender)
+            {
+                IJSObjectReference showcase = await JS.InvokeAsync<IJSObjectReference>("import", "./showcase-bridge.js");
+                // The screen may have closed while the module loaded. Its canvases are gone, so nothing is drawn.
+                if (_disposed)
+                {
+                    await showcase.DisposeAsync();
+                    return;
+                }
+                _showcase = showcase;
+                _self = DotNetObjectReference.Create(this);
+                await _showcase.InvokeVoidAsync("watchShelf", _shelf, _self);
+                _shownSelected = Hero.Id;
+                // Every hero loads at once. Each starts at its own point in the sway, by its place on the shelf.
+                await Task.WhenAll(_canvases.Select(entry => _showcase.InvokeAsync<bool>(
+                    "mount", entry.Value, entry.Key.Value, entry.Key == Hero.Id, HeroIndex(entry.Key) * 2.1).AsTask()));
+            }
+            else if (_showcase != null && _shownSelected != Hero.Id)
+            {
+                _shownSelected = Hero.Id;
+                await Task.WhenAll(_canvases.Select(entry => _showcase.InvokeVoidAsync("setSelected", entry.Value, entry.Key == Hero.Id).AsTask()));
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
+    SearchFlow Search => Service.Search;
+
+    void OpenDeck()
+    {
+        if (Search.CanChangeLoadout)
+            OnOpenDeck.InvokeAsync();
+    }
+
+    /// <summary>
+    /// Play solo or Play with others on an island's window: a battle that asks for that island. The window closes, as the
+    /// search or the battle takes the screen.
+    /// </summary>
+    void PlayOn((IslandId Island, bool Solo) pick)
+    {
+        _island = null;
+        FindBattle(pick.Solo, pick.Island);
+    }
+
+    /// <summary>
+    /// Join on the chart's notice of a player who waits for a partner: a search for a partner that asks for the island
+    /// they wait at.
+    /// </summary>
+    void Join(IslandId island)
+    {
+        // A window left open would stay over the screen while the search makes it inert.
+        _island = null;
+        FindBattle(solo: false, island);
+    }
+
+    /// <summary>Whether this browser can add the game to the home screen, from a prompt or by the steps the dialog shows.</summary>
+    bool CanInstall => Install.Route is InstallRoute.Prompt or InstallRoute.HomeScreen or InstallRoute.Dock;
+
+    async Task OnInstall()
+    {
+        if (Install.Route == InstallRoute.Prompt)
+            await Install.PromptAsync();
+        else
+        {
+            _showInstall = true;
+            // The player is about to install from this tab, which an earlier install may already have spent the code of.
+            // The dialog renders at this await, and again once the mint has answered, which can change what it says
+            // about continuing as this guest.
+            await Service.Handover.ArmAsync(deliberate: true);
+        }
+    }
+
+    /// <summary>A code's lifetime as the install instructions say it: whole minutes, at least one.</summary>
+    static string MinutesText(TimeSpan window)
+    {
+        int minutes = Math.Max(1, (int)window.TotalMinutes);
+        return minutes == 1 ? "a minute" : $"{minutes} minutes";
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        Install.OnChanged -= OnInstallChanged;
+        IJSObjectReference showcase = _showcase;
+        _showcase = null;
+        try
+        {
+            if (showcase != null)
+            {
+                await showcase.InvokeVoidAsync("disposeDetached");
+                await showcase.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        finally
+        {
+            _self?.Dispose();
+        }
+    }
+
+    /// <summary>The heroes in shelf order, from the left: the order of the Heroes sheet.</summary>
+    List<HeroId> HeroOrder => Config.Heroes.Keys.ToList();
+
+    /// <summary>Where a hero stands on the shelf, counting from the left.</summary>
+    int HeroIndex(HeroId hero) => HeroOrder.IndexOf(hero);
+
+    /// <summary>The shelf was dragged and let go over this slot: pick the hero there.</summary>
+    [JSInvokable]
+    public void OnShelfDragged(int index)
+    {
+        List<HeroId> heroes = HeroOrder;
+        SelectHero(heroes[Math.Clamp(index, 0, heroes.Count - 1)]);
+        StateHasChanged();
+    }
+
+    void OnShelfKey(KeyboardEventArgs e)
+    {
+        int step = e.Key switch { "ArrowLeft" => -1, "ArrowRight" => 1, _ => 0 };
+        if (step != 0)
+            OnShelfDragged(HeroIndex(Hero.Id) + step);
+    }
+
+    void SelectHero(HeroId hero)
+    {
+        if (Search.CanChangeLoadout && hero != Player.SelectedHero)
+            Service.ExecuteAction(new PlayerSelectHero(hero));
+    }
+
+    /// <summary>The heroes of a record: its hero, and the player's other heroes in a solo battle.</summary>
+    string Heroes(BattleRecord record) => string.Join(" and ", record.OtherHeroes.Select(h => HeroName(h.Hero)).Prepend(HeroName(record.Hero)));
+
+    string HeroName(HeroId hero) => hero != null && Config.Heroes.TryGetValue(hero, out HeroInfo info) ? info.Name : "?";
+    string IslandName(IslandId island) => island != null && Config.Islands.TryGetValue(island, out IslandInfo info) ? info.Name : "no island";
+}

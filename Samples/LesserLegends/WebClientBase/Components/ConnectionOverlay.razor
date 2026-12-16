@@ -1,0 +1,89 @@
+@using ConnectionLostEvent = Metaplay.Core.Session.ConnectionLostEvent
+@using ConnectionLostReason = Metaplay.Core.Session.ConnectionLostReason
+@inject IMetaplayConnectionService MetaplayService
+@inject NavigationManager NavigationManager
+@implements IDisposable
+
+@* Mounted once, in App.razor, over every page, so no page checks the connection itself. A lost session is a dialog
+   the player cannot dismiss, so they do not play on while actions cannot reach the server. What it says and offers
+   comes from the SDK's ConnectionLostEvent: its Reason, and whether reconnecting can help (CanReconnect). *@
+@if (_lost != null || _reconnecting)
+{
+    <GameDialog Class="mp-conn-dialog" Topmost="true" role="alertdialog" aria-labelledby="mp-conn-title" aria-describedby="mp-conn-body">
+        <div class="mp-conn-dialog__panel">
+            @if (_lost != null)
+            {
+                bool startFailed = ClientStartException.IsCauseOf(_lost);
+                <h2 id="mp-conn-title" class="font-display">@(startFailed ? "Could not start" : Title(_lost.Reason))</h2>
+                <p id="mp-conn-body">@(startFailed ? "The game could not start. Reload to try again." : _lost.EnglishLocalizedReason)</p>
+                @if (startFailed || _lost.Reason == ConnectionLostReason.ClientVersionTooOld)
+                {
+                    <div class="mp-conn-dialog__actions">
+                        <button type="button" class="mp-button" @onclick="Reload">Reload</button>
+                    </div>
+                }
+                else if (MetaplayService.CanReconnect)
+                {
+                    <div class="mp-conn-dialog__actions">
+                        <button type="button" class="mp-button" @onclick="MetaplayService.Reconnect">
+                            @(_lost.Reason == ConnectionLostReason.LoggedInElsewhere ? "Play here" : "Reconnect")
+                        </button>
+                    </div>
+                }
+            }
+            else
+            {
+                <div class="mp-spinner" aria-hidden="true"></div>
+                <h2 id="mp-conn-title" class="font-display">Reconnecting…</h2>
+                <p id="mp-conn-body">Getting you back into the game.</p>
+            }
+        </div>
+    </GameDialog>
+}
+
+@code {
+    /// <summary>What was last rendered, so the frames in between skip the render.</summary>
+    private ConnectionLostEvent? _lost;
+    private bool _reconnecting;
+
+    /// <summary>
+    /// Reconnecting after a session was lost. Before the first session, the page's startup splash shows the
+    /// connection instead.
+    /// </summary>
+    private bool IsReconnecting => MetaplayService.ConnectionStatus == ConnectionStatus.Connecting && MetaplayService.PlayerId != null;
+
+    private static string Title(ConnectionLostReason reason) => reason switch
+    {
+        ConnectionLostReason.LoggedInElsewhere      => "Playing elsewhere",
+        ConnectionLostReason.ServerMaintenance      => "Down for maintenance",
+        ConnectionLostReason.ClientVersionTooOld    => "Game updated",
+        ConnectionLostReason.PlayerIsBanned         => "Account banned",
+
+        // ConnectionLost, the generic reason, and any other, including reasons later SDK versions add.
+        _                                           => "Disconnected",
+    };
+
+    private void Reload() => StartPage.Reload(NavigationManager);
+
+    protected override void OnInitialized()
+    {
+        _lost = MetaplayService.ConnectionLost;
+        _reconnecting = IsReconnecting;
+        MetaplayService.OnStateChanged += OnStateChanged;
+    }
+
+    private void OnStateChanged()
+    {
+        if (MetaplayService.ConnectionLost == _lost && IsReconnecting == _reconnecting)
+            return;
+
+        _lost = MetaplayService.ConnectionLost;
+        _reconnecting = IsReconnecting;
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        MetaplayService.OnStateChanged -= OnStateChanged;
+    }
+}

@@ -1,0 +1,56 @@
+# Configure schema to use.
+# yaml-language-server: $schema=MetaplaySDK/projectConfigSchema.json
+$schema: "MetaplaySDK/projectConfigSchema.json"
+
+# Configure project.
+projectID: every-snakes-brush
+buildRootDir: .
+sdkRootDir: MetaplaySDK
+backendDir: Backend
+sharedCodeDir: SharedCode
+unityProjectDir: . # No Unity client; Metaplay CLI versions before 1.26.0 require this field
+
+# Specify .NET runtime version to build project for, only '<major>.<minor>'.
+dotnetRuntimeVersion: "10.0"
+
+# Specify Helm chart versions to use for server and bot deployments.
+serverChartVersion: 0.12.0
+botClientChartVersion: 0.4.2
+
+# Customize Metaplay features used in the game.
+features:
+  # Configure LiveOps Dashboard.
+  dashboard:
+    useCustom: false
+    rootDir:
+# Web clients that 'metaplay deploy webclient' uploads to an environment's CDN. Publish the client first,
+# see WebClient/README.md. The deploy writes metaplay-endpoints.json next to it with the game server's
+# address, as far as the environment reports it; the client reads it at startup.
+webClients:
+  - name: webclient
+    sourceDir: WebClient/bin/Release/net10.0-browser/publish/wwwroot
+    preset: blazor
+    files:
+      # The store app's live update manifest, which the publish writes with a gzip copy and no Brotli one: uploaded
+      # gzip-compressed, since the app reads it with its own HTTP client, which decodes gzip on Android and not Brotli.
+      - match: live-update.json.gz
+        stripSuffix: .gz
+        contentEncoding: gzip
+    objects:
+      # The 3D board's art, which its build names by a content hash, as the publish does the framework files: cached
+      # forever, and uploaded before board.js and board/preload.js, which name it.
+      - matchRegex: '^board/assets/[^/]+-[A-Za-z0-9_-]{8}\.[a-z0-9]+$'
+        cacheControl: public, max-age=31536000, immutable
+        uploadOrder: -1
+      # The store app's live update manifest, which the publish writes and which names every other file: uploaded
+      # last, after index.html (the preset's 3), and revalidated on each fetch (the default no-cache).
+      - match: live-update.json
+        uploadOrder: 4
+
+# Project environments.
+environments:
+  - name: Develop
+    hostingType: metaplay-hosted
+    humanId: every-snakes-brush-quickly
+    type: development
+    stackDomain: p2-eu.metaplay.dev

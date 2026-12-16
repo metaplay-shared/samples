@@ -1,0 +1,10 @@
+@inherits LayoutComponentBase
+@* The layout of every page in Pages/ (Pages/_Imports.razor): WebClientBase's MainLayout, and the store app's own dialog
+   for a client too old, which takes the place of the connection overlay's on these pages
+   (MetaplayClientService's IMetaplayConnectionService.ConnectionLost). *@
+
+<main class="mp-screen">
+    @Body
+</main>
+
+<StoreUpdateDialog />

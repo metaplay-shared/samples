@@ -1,0 +1,20 @@
+Member,Value
+// Rules numbers for a battle. Durations are not here: the battle host supplies them.
+DeckSize,7
+HandSize,5
+RoundCap,6
+EarliestRetreatRound,2
+MaxMomentum,3
+WipeKeepPercent,50
+DownLossPercent,20
+HealthScorePercent,30
+RenownNoTier,10
+RenownFootnote,20
+RenownSong,35
+RenownLegend,55
+TestDriveDiscountPercent,30
+PointsPerLevel,1
+HistoryLength,20
+CardsPerTurn,2
+MaxHandSize,10
+CollisionDamage,1

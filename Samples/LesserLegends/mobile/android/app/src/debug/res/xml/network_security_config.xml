@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The debug build's: plain http and ws to any host, since a local game server is reached at the emulator's
+     10.0.2.2 or at a LAN address that differs between machines (src/debug/AndroidManifest.xml). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

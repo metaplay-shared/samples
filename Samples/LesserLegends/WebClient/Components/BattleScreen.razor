@@ -1,0 +1,708 @@
+@using System.Diagnostics.CodeAnalysis
+@using Game.Logic
+@using Metaplay.Core
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+@* The battle. The 3D board fills the screen behind the HUD panels: the hero plaques with the card in play under
+   them on the left, and the hand along the bottom edge, partly below it, with the draw, discard and exhausted piles
+   side by side to its left, the step being chosen above it, and to its right End turn in the corner with the round on
+   it and the retreat above it. The top edge is left to the board, apart from the game menu's button in the corner and,
+   under it, the plaque of an enemy the player inspects on the board. Nothing draws a band behind the hand, so the board shows down to the screen's edge. The board is
+   mounted once the island is known, and after a render it is sent the presenter's state if that changed. Everything is
+   drawn from the battle as the board shows it, not from the model, which runs ahead while the presenter plays
+   events back. The screen takes no battle input while an event that holds input plays back; the partner's play
+   does not, and meanwhile the controls for this player's hero read the model. *@
+
+<div class="ll-battle ll-battle--@Model.Phase.ToString().ToLowerInvariant()" data-testid="battle" @ref="_root" data-phase="@Model.Phase"
+     data-tab-switches="@(_watchingSeatKeys ? "true" : "false")" @onclick="@(() => _hand?.Lower())">
+    <div class="ll-board" @ref="_board"></div>
+    @if (Model.Phase != BattlePhase.Muster && !Presenter.Ended)
+    {
+        @* A name tag over the hero of each seat that is not this player's, so the figure the partner moves is plain.
+           board-bridge.js keeps it over the figure as the board draws it. *@
+        @foreach (int seat in Hud.OtherSeats())
+        {
+            <div class="ll-board-tag" data-figure="@seat" data-hero="@Model.Seats[seat].Hero" data-testid="board-tag-@seat" aria-hidden="true">
+                <span>@Hud.TagName(seat)</span>
+            </div>
+        }
+        @* The speech balloons of pings, over the heroes who pinged. speech.js fills it; Blazor renders it empty. *@
+        <div class="ll-speech-layer" aria-hidden="true"></div>
+    }
+    <GameMenu Service="Service" />
+    @if (Battle.CanSignal && !Presenter.Ended)
+    {
+        @* Arms one ping: the next hex picked on the board is pinged for the partner instead of acted on (docs/design/pings-and-signals.md). *@
+        <button type="button" class="ll-signal-button @(SignalArmed ? "ll-signal-button--armed" : null)" data-testid="signal"
+                aria-label="Signal your partner" aria-pressed="@(SignalArmed ? "true" : "false")"
+                title="Signal your partner: pick a hex next. Alt-click a hex to signal it at once."
+                @onclick="@(() => _signalArmed = !SignalArmed)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5z" /><path d="M12 7.5v6" /><circle cx="12" cy="16.6" r="0.6" /></svg>
+        </button>
+    }
+
+    @if (Presenter.Banner != null)
+    {
+        <div @key="Presenter.BannerId" class="ll-banner" data-testid="banner">@Presenter.Banner</div>
+    }
+
+    @if (CardText.Refusal(Battle.LastRefusal) is string refusal)
+    {
+        <div class="ll-refusal" data-testid="refusal">@refusal</div>
+    }
+
+    @if (Model.Phase == BattlePhase.Muster)
+    {
+        <MusterPanel Service="Service" />
+    }
+    else if (Presenter.Ended && Model.Result != null && TallyFor() is BattleTally tally)
+    {
+        <BattleTallyView Tally="tally" OnDone="@(() => Battle.Dismiss())" />
+    }
+    else
+    {
+        <aside class="ll-side ll-side--left">
+            @for (int seatIndex = 0; seatIndex < Model.Seats.Count && seatIndex < Model.Heroes.Count; seatIndex++)
+            {
+                @Plaque(seatIndex)
+            }
+            @InPlay()
+        </aside>
+
+        @foreach (int seat in Hud.OtherSeats())
+        {
+            <RaisedCard Battle="Battle" Seat="seat" Who="@Hud.ActorName(seat, startsSentence: true)" />
+        }
+
+        @FoePlaque()
+
+        <footer class="ll-tray">
+            @if (Model.IsEnded)
+            {
+                <div class="ll-tray__prompt">The battle is over.</div>
+            }
+            else
+            {
+                @HandTray()
+            }
+        </footer>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public MetaplayClientService Service { get; set; }
+
+    /// <summary>The turn's deadline as a burning rope over the hand.</summary>
+    readonly RopeFuse                        _rope = new RopeFuse();
+
+    /// <summary>The element the board's canvas is shown in (board-bridge.js).</summary>
+    ElementReference                         _board;
+    /// <summary>The screen's root, where the hand's motion runs (hand-motion.js, attached through board-bridge.js).</summary>
+    ElementReference                         _root;
+    bool                                     _handAttached;
+    IJSObjectReference                       _module;
+    DotNetObjectReference<BattleScreen>      _self;
+    IslandId                                 _mountedIsland;
+    bool                                     _mounting;
+    /// <summary>Whether the bridge sends Tab to <see cref="OnSwitchSeat"/>: the player plays both heroes.</summary>
+    bool                                     _watchingSeatKeys;
+    bool                                     _disposed;
+
+    /// <summary>How long a hand takes to slide off the screen, matching <c>ll-fan-leave</c> in app.css.</summary>
+    const int HandLeaveMs = 170;
+    /// <summary>The seat whose hand the tray shows. It trails the controlled seat while that hand slides out.</summary>
+    int                                      _handSeat = BattleSeats.None;
+    /// <summary>The hand shown is sliding out, to make room for the controlled hero's.</summary>
+    bool                                     _handLeaving;
+    /// <summary>The hand shown took another hand's place, so it slides up into the tray.</summary>
+    bool                                     _handEntered;
+    /// <summary>The hand in the tray, which a tap anywhere else on the screen tells to lower the card a touch raised.</summary>
+    HandFan                                  _hand;
+    /// <summary>Whether the card in play shows without the play motion.</summary>
+    readonly StillCardInPlay                 _stillInPlay = new StillCardInPlay();
+
+    /// <summary>The figure the player inspects on the board (board-bridge.js), or -1: its plaque is marked, or shown for an enemy.</summary>
+    int                                      _inspected = -1;
+    /// <summary>The inspected figure stands where an enemy's plaque usually goes, so the plaque stands aside.</summary>
+    bool                                     _inspectedAside;
+
+    // The presenter's state version the board was last sent.
+    int                                      _pushedVersion = -1;
+
+    /// <summary>The tally of the ended battle, built once from the battle as shown and the player's account.</summary>
+    BattleTally                              _tally;
+    EntityId                                 _tallyFor;
+
+    BattleTally TallyFor()
+    {
+        EntityId battleId = Model.EntityId;
+        if (_tally == null || _tallyFor != battleId)
+        {
+            _tally    = BattleTally.Build(Model, battleId, Service.PlayerModel, Battle.MySeats);
+            _tallyFor = battleId;
+        }
+        return _tally;
+    }
+
+    BattleService   Battle    => Service.Battle;
+    // Everything here is drawn from the battle as the board shows it; see BattlePresenter.Shown.
+    BattleModel     Model     => Battle.Shown;
+    BattlePresenter Presenter => Battle.Presenter;
+    int             Seat      => Battle.Seat;
+    /// <summary>Whether the controls take input, which battle they read, and what they send: every control goes through it.</summary>
+    BattleInput     Input     => Battle.Input;
+    /// <summary>The battle the controls for this player's hero read (<see cref="BattleInput.Controls"/>).</summary>
+    BattleModel     Mine      => Input.Controls;
+    HeroState       MyHero    => Input.Hero;
+    BattleModel     ModelFor(int seat) => Input.ModelFor(seat);
+    /// <summary>What the screen says and decides around the board, from the battle as shown and the battle the controls read.</summary>
+    BattleHud       Hud       => new BattleHud(Model, Mine, Seat, Battle.MySeats, Presenter.Playing, Presenter.HoldsInput);
+
+    #region Board
+
+    /// <summary>The signal button is armed: the next hex picked is pinged.</summary>
+    bool _signalArmed;
+    /// <summary>The hand's card a mouse rests on or drags, and the one a touch raised, or null: the partner sees one.</summary>
+    CardId _hoveredCard, _touchRaisedCard;
+    bool SignalArmed => _signalArmed && Battle.CanSignal;
+
+    protected override void OnInitialized() => Battle.OnSignal += OnSignal;
+
+    /// <summary>
+    /// The partner signalled: send the board its new state. A raised card renders only its own component
+    /// (<see cref="RaisedCard"/>), and nothing else on the screen shows signals.
+    /// </summary>
+    void OnSignal(BattleSignalKind kind)
+    {
+        if (kind != BattleSignalKind.Card)
+            _ = InvokeAsync(PushStateAsync);
+    }
+
+    // The terrain reaches the board through JS interop, which serializes it by reflection: its properties are kept
+    // in the trimmed client. The board measures the panels around it itself (board-bridge.js).
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicProperties, typeof(BoardCell))]
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_disposed)
+            return;
+        if (_handSeat == BattleSeats.None)
+            _handSeat = Seat;
+        else if (_handSeat != Seat && !_handLeaving)
+            _ = SwitchHandAsync();
+        try
+        {
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./board-bridge.js");
+            // The screen may have been disposed while the module loaded. Then nothing is mounted, and the
+            // module is released here, because DisposeAsync found none to release.
+            if (_disposed)
+            {
+                await ReleaseJsAsync();
+                return;
+            }
+            _self ??= DotNetObjectReference.Create(this);
+            if (!_handAttached)
+            {
+                _handAttached = true;
+                await _module.InvokeVoidAsync("holdPinch", _root);
+                await _module.InvokeVoidAsync("attachHand", _root, _self);
+            }
+            if (Battle.CanSwitchSeat != _watchingSeatKeys)
+            {
+                _watchingSeatKeys = Battle.CanSwitchSeat;
+                await _module.InvokeVoidAsync("watchSeatKeys", _watchingSeatKeys ? _self : null);
+                // Render again, so the page shows that Tab now switches heroes (data-tab-switches).
+                StateHasChanged();
+            }
+
+            IslandId island = Presenter.Island;
+            if (island != null && island != _mountedIsland && !_mounting && Model.Content.Islands.ContainsKey(island))
+            {
+                _mounting = true;
+                try
+                {
+                    _mountedIsland = island;
+                    _pushedVersion = -1;
+                    await _module.InvokeAsync<bool>("mount", _board, BoardCell.Of(Model.Content.Islands[island].Map), _self);
+                }
+                finally
+                {
+                    _mounting = false;
+                }
+            }
+            await PushStateAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (TaskCanceledException)
+        {
+        }
+    }
+
+    /// <summary>Send the board the presenter's state with the choices this player can click, if it changed since the last send.</summary>
+    async Task PushStateAsync()
+    {
+        if (_module == null || _mountedIsland == null || _disposed || !Battle.IsAttached)
+            return;
+        Presenter.SetHighlights(Input.Choices().Highlights);
+        // A hero's figure id is its seat. The board marks the hero controlled for the whole battle, while it stands.
+        Presenter.SetControlled(Seat >= 0 ? Seat : null);
+        if (Presenter.Version == _pushedVersion)
+            return;
+        _pushedVersion = Presenter.Version;
+        try
+        {
+            await _module.InvokeVoidAsync("setState", Presenter.ToJson());
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
+    /// <summary>
+    /// A hex on the board was clicked: ping if the signal button is armed, or if the click held a modifier key
+    /// (<paramref name="signal"/>) and there is a partner to signal. A ping goes to <paramref name="pingQ"/>,
+    /// <paramref name="pingR"/>: the hex of the figure whose standee was clicked, else the hex clicked. Otherwise pick
+    /// the hex clicked for the current step, or control the hero on it (<see cref="BattleInput.Click"/>). A ping never
+    /// also acts. Returns whether the click did something: a tap that did nothing inspects the figure tapped.
+    /// </summary>
+    [JSInvokable]
+    public Task<bool> OnHexClicked(int q, int r, bool signal, int pingQ, int pingR)
+    {
+        if (_disposed || !Battle.IsAttached)
+            return Task.FromResult(false);
+        if ((signal && Battle.CanSignal) || SignalArmed)
+        {
+            _signalArmed = false;
+            Battle.Ping(new Hex(pingQ, pingR));
+            StateHasChanged();
+            return Task.FromResult(true);
+        }
+        HexClick click = Input.Click(new Hex(q, r));
+        StateHasChanged();
+        return Task.FromResult(click.Kind != HexClickKind.None);
+    }
+
+    /// <summary>
+    /// The player inspects a figure on the board, by hovering, holding or tapping it, or none with -1 (board-bridge.js).
+    /// <paramref name="aside"/> says the figure stands where an enemy's plaque usually goes.
+    /// </summary>
+    [JSInvokable]
+    public Task OnFigureInspected(int figureId, bool aside)
+    {
+        if (_disposed || !Battle.IsAttached || (_inspected == figureId && _inspectedAside == aside))
+            return Task.CompletedTask;
+        _inspected      = figureId;
+        _inspectedAside = aside;
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    /// <summary>The mouse came to rest on a hex (<paramref name="onBoard"/>), or left the board. The partner sees where.</summary>
+    [JSInvokable]
+    public Task OnPointerAt(bool onBoard, int q, int r)
+    {
+        if (!_disposed && Battle.IsAttached)
+            Battle.PointAt(onBoard ? new Hex(q, r) : null);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>The card in the hand a mouse rests on or drags, or null (hand-motion.js). The partner sees it.</summary>
+    [JSInvokable]
+    public Task OnCardRaised(string card)
+    {
+        if (!_disposed && Battle.IsAttached)
+        {
+            _hoveredCard = MyHero?.Hand.FirstOrDefault(inHand => inHand.ToString() == card);
+            SendRaised();
+        }
+        return Task.CompletedTask;
+    }
+
+    /// <summary>The card a touch raised in the hand (<see cref="HandFan"/>), or null. The partner sees it.</summary>
+    void OnTouchRaised(CardId card)
+    {
+        _touchRaisedCard = card;
+        SendRaised();
+    }
+
+    /// <summary>Show the partner the card a mouse rests on or a finger drags, else the one a touch raised.</summary>
+    void SendRaised() => Battle.RaiseCard(_hoveredCard ?? _touchRaisedCard);
+
+    /// <summary>A card dragged out of the hand and let go above it (hand-motion.js).</summary>
+    [JSInvokable]
+    public async Task<bool> OnCardDropped(string card)
+    {
+        if (_disposed || !Battle.IsAttached || _hand == null)
+            return false;
+        bool sent = await _hand.PlayDropped(card);
+        // A refused drop lowered any raised card, which only a render shows.
+        StateHasChanged();
+        return sent;
+    }
+
+    /// <summary>Tab was pressed while the player plays both heroes: control the other one.</summary>
+    [JSInvokable]
+    public Task OnSwitchSeat()
+    {
+        if (_disposed || !Battle.IsAttached)
+            return Task.CompletedTask;
+        Battle.SelectNextSeat();
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    #endregion
+
+    #region Hand
+
+    /// <summary>Slide the hand shown off the screen, then show the hand of the hero controlled by then.</summary>
+    async Task SwitchHandAsync()
+    {
+        _handLeaving = true;
+        StateHasChanged();
+        await Task.Delay(HandLeaveMs);
+        if (_disposed)
+            return;
+        _handLeaving = false;
+        _handEntered = true;
+        _handSeat    = Seat;
+        StateHasChanged();
+    }
+
+    /// <summary>The retreat: call one, answer the partner's call, or take this player's own back. It stands above End
+    /// turn, in the bottom right corner.</summary>
+    RenderFragment Retreat() => __builder =>
+    {
+        // A retreat call or answer of this player's emits no event when taken back, so the panel reads the battle the
+        // controls read, like the buttons in it.
+        BattleModel battle = Mine;
+        @if (BattleRules.CanRetreat(battle) || battle.RetreatCalledBy != BattleSeats.None)
+        {
+            <div class="ll-panel ll-retreat" data-testid="retreat">
+                <h3>Retreat</h3>
+                @if (battle.RetreatCalledBy == Seat)
+                {
+                    <p>Waiting for your partner.</p>
+                    <button type="button" class="ll-btn ll-btn--small" data-testid="retreat-cancel" disabled="@(!Input.Allows(new RetreatIntent(false)))"
+                            @onclick="@(() => Input.TrySend(new RetreatIntent(false)))">Take it back</button>
+                }
+                else if (battle.RetreatCalledBy != BattleSeats.None)
+                {
+                    <p>@battle.Seats[battle.RetreatCalledBy].Name calls a retreat.</p>
+                    <button type="button" class="ll-btn ll-btn--small ll-btn--gold" data-testid="retreat-agree" disabled="@(!Input.Allows(new RetreatAnswerIntent(true)))"
+                            @onclick="@(() => Input.TrySend(new RetreatAnswerIntent(true)))">Agree</button>
+                    <button type="button" class="ll-btn ll-btn--small" data-testid="retreat-veto" disabled="@(!Input.Allows(new RetreatAnswerIntent(false)))"
+                            @onclick="@(() => Input.TrySend(new RetreatAnswerIntent(false)))">Hold the line</button>
+                }
+                else
+                {
+                    @if (battle.RetreatVetoUsed)
+                    {
+                        <p class="ll-muted">The veto is spent.</p>
+                    }
+                    <button type="button" class="ll-btn ll-btn--small" data-testid="retreat-call" disabled="@(!Input.Allows(new RetreatIntent(true)))"
+                            @onclick="@(() => Input.TrySend(new RetreatIntent(true)))">Call retreat</button>
+                }
+            </div>
+        }
+    };
+
+    RenderFragment HandTray() => __builder =>
+    {
+        // Until the first render has settled, the hand shown is the controlled hero's.
+        int handSeat  = _handSeat == BattleSeats.None ? Seat : _handSeat;
+        <Ticker>
+            @if (RopeStyle() is string rope)
+            {
+                <div @key="_rope.Deadline" class="ll-rope @(Battle.SecondsLeft <= 10 ? "ll-rope--late" : "")" data-testid="turn-rope"
+                     title="Time left in the turn">
+                    <div class="ll-rope__fuse" style="@rope"></div>
+                </div>
+            }
+        </Ticker>
+        @Piles()
+        <div class="ll-tray__hand">
+            @StepBanner()
+            <HandFan @key="handSeat" @ref="_hand" Model="Mine" Seat="handSeat" CanAct="@(Input.CanAct && handSeat == Seat)" HoldsInput="Presenter.HoldsInput"
+                     Leaving="_handLeaving" Entering="_handEntered" OnPlay="@(card => Input.TrySend(new PlayCardIntent(card)))" OnRaised="OnTouchRaised" />
+        </div>
+        <div class="ll-tray__controls">
+            @Retreat()
+            @* End turn stands for the whole battle, disabled while the player cannot end the turn, with the round on a
+               sticker over its top edge. Disabled, its title says why: what the banner over the hand says. The sticker is not part of the button, so a tap to read the round ends no turn. *@
+            <div class="ll-endturn @(Hud.EndTurnReady(CanPressEndTurn) ? "ll-endturn--ready" : "")">
+                <button type="button" class="ll-endturn__button" data-testid="end-turn" disabled="@(!CanPressEndTurn)" title="@Hud.EndTurnTitle(CanPressEndTurn)"
+                        @onclick="@(() => Input.TrySend(new EndTurnIntent()))">End turn</button>
+                @{
+                    int  roundCap  = Model.Content.Global.RoundCap;
+                    bool lastRound = Model.Round >= roundCap;
+                }
+                <div @key="Model.Round" class="ll-endturn__round @(lastRound ? "ll-endturn__round--last" : "")"
+                     title="@(lastRound ? "The last round" : $"Round {Model.Round} of {roundCap}")">
+                    Round <b data-testid="hud-round">@Model.Round</b><span>/ @roundCap</span>
+                </div>
+            </div>
+        </div>
+    };
+
+    /// <summary>The rope's animation timing, while a hero of this player is acting against the turn's deadline (<see cref="RopeFuse"/>). Otherwise null.</summary>
+    string RopeStyle()
+    {
+        BattleModel live = Battle.LiveModel;
+        bool turnDeadline = live != null && live.Pacing.DeadlineKind == BattleDeadlineKind.Turn && BattleRules.IsPlayerActing(live, Seat);
+        return _rope.StyleFor(turnDeadline ? live.Pacing.DeadlineAt : null, Battle.MillisecondsLeft);
+    }
+
+    /// <summary>
+    /// The banner above the hand. While this player's hero has a step of its card in play to choose, it names the step
+    /// prominently, with Skip step. Otherwise it says, more quietly, what the battle waits for.
+    /// </summary>
+    RenderFragment StepBanner() => __builder =>
+    {
+        BattleHud hud  = Hud;
+        string    text = hud.ActPrompt;
+        if (text == "")
+            return;
+        bool choosing = Input.CanAct && hud.StepPrompt != "";
+        // The step is lettered in its own color, as the card's sticker for it is.
+        string op = choosing && BattleRules.CurrentStep(Mine, Seat) is ActionStep step ? step.Op.ToString().ToLowerInvariant() : null;
+        <div class="ll-step @(choosing ? "ll-step--choose" : "")" data-op="@op">
+            @if (choosing && MyHero.ActiveCard is CardId card)
+            {
+                <span class="ll-step__card">@hud.HeroName(Seat) · @Mine.Content.Cards[card].Name</span>
+            }
+            <span class="ll-step__text" data-testid="act-prompt">@text</span>
+            @if (choosing)
+            {
+                <button type="button" class="ll-btn ll-btn--small" data-testid="skip-step" disabled="@(!Input.Allows(new SkipStepIntent()))"
+                        @onclick="@(() => Input.TrySend(new SkipStepIntent()))">Skip step</button>
+            }
+        </div>
+    };
+
+    /// <summary>Whether End turn can be pressed: the player can end the turn now, and the battle would accept it.</summary>
+    bool CanPressEndTurn => Input.CanEndTurn && Input.Allows(new EndTurnIntent());
+
+    #endregion
+
+    #region Panels
+
+    RenderFragment Plaque(int seat) => __builder =>
+    {
+        BattleSeat roster = Model.Seats[seat];
+        HeroState  hero   = Model.Heroes[seat];
+        HeroInfo   info   = Model.Content.Heroes[roster.Hero];
+        BoardFigure shown = Presenter.State.Figs.FirstOrDefault(f => f.Id == seat);
+        int hp    = shown?.Hp ?? Model.HeroFigure(seat).Hp;
+        int maxHp = shown?.MaxHp ?? Model.HeroFigure(seat).MaxHp;
+        bool down = shown != null ? !shown.Alive : !Model.HeroFigure(seat).Alive;
+        bool mine = Battle.MySeats.Contains(seat);
+        SeatPresence presence = BattleSeatRules.PresenceOf(roster);
+        int plays     = Model.Content.Global.CardsPerTurn;
+        int playsLeft = BattleRules.CardsLeft(ModelFor(seat), seat);
+        // A tap on another hero's plaque of this player's switches to that hero.
+        bool switches = mine && Battle.CanSwitchSeat && seat != Seat;
+        (string Kind, string Text)? status = Model.Phase == BattlePhase.Heroes && !down ? Hud.HeroStatus(seat) : null;
+        <div class="ll-plaque @(seat == Seat ? "ll-plaque--me" : "") @(down ? "ll-plaque--down" : "") @(mine && Battle.CanSwitchSeat ? "ll-plaque--switch" : "") @(_inspected == seat ? "ll-plaque--inspected" : "")"
+             data-testid="plaque-@seat" data-hero="@roster.Hero" title="@(switches ? "Click or press Tab to control this hero" : null)" data-tap="@switches"
+             style="anchor-name: --ll-plaque-@seat"
+             @onclick="@(() => Battle.SelectSeat(seat))">
+            <div class="ll-plaque__portrait"><span><img src="art/@(roster.Hero).png" alt="" draggable="false" /></span></div>
+            <div class="ll-plaque__name">@info.Name</div>
+            <div class="ll-plaque__player">
+                @if (presence != SeatPresence.Sidekick)
+                {
+                    <span class="ll-presence @(presence == SeatPresence.Connected ? "ll-presence--on" : "ll-presence--off")"
+                          data-testid="plaque-presence-@seat" title="@BattleSeatRules.PresenceLabel(presence)"></span>
+                }
+                @roster.Name@(mine ? " (you)" : "")@(presence is SeatPresence.Sidekick or SeatPresence.Covered ? " · sidekick" : "")
+            </div>
+            <div class="ll-hp" title="Health">
+                <div class="ll-hp__lag" style="width: @(maxHp > 0 ? hp * 100 / maxHp : 0)%"></div>
+                <div class="ll-hp__bar" style="width: @(maxHp > 0 ? hp * 100 / maxHp : 0)%"></div>
+                <span class="ll-hp__text" data-testid="plaque-hp-@seat">@hp / @maxHp</span>
+                @if (hero.Shield > 0)
+                {
+                    <span class="ll-plaque__shield" data-testid="plaque-shield-@seat" role="img" title="Shield @hero.Shield: absorbs that much damage from enemy attacks until the next round" aria-label="Shield @hero.Shield">
+                        @CardSymbols.Sticker(StepOp.Shield)<b>@hero.Shield</b>
+                    </span>
+                }
+            </div>
+            <div class="ll-plaque__tray">
+                <span class="ll-plays" data-testid="plaque-plays-@seat" data-left="@playsLeft" role="img" aria-label="@playsLeft of @plays cards left"
+                      title="Cards this hero may still play this turn">
+                    @for (int play = 0; play < plays; play++)
+                    {
+                        <span class="ll-plays__card @(play < playsLeft ? "ll-plays__card--full" : "")">@CardSymbols.Play</span>
+                    }
+                </span>
+                @if (info.Trait == HeroTrait.Momentum)
+                {
+                    int momentum    = hero.Momentum;
+                    int maxMomentum = Model.Content.Global.MaxMomentum;
+                    <span class="ll-momentum" role="img" aria-label="Momentum @momentum of @maxMomentum"
+                          title="Momentum @momentum of @maxMomentum: stored move points, added to the next attack's damage">
+                        @for (int pip = 0; pip < maxMomentum; pip++)
+                        {
+                            <span class="ll-momentum__pip @(pip < momentum ? "ll-momentum__pip--full" : "")">@CardSymbols.Chevron</span>
+                        }
+                    </span>
+                }
+                @* What the hero is doing, as a sticker pasted over the tray's right end and the plaque's edge, so the plaque
+                   keeps its size with or without it. *@
+                @if (status is (string kind, string text))
+                {
+                    <div @key="text" class="ll-plaque__status ll-plaque__status--@kind" data-testid="plaque-status-@seat" title="@text">
+                        @if (kind == "ready")
+                        {
+                            @CardSymbols.Check
+                        }
+                        @text
+                    </div>
+                }
+            </div>
+            @if (hero.Deeds.Count > 0)
+            {
+                <div class="ll-plaque__deeds">
+                    @foreach (DeedId deed in hero.Deeds)
+                    {
+                        <span class="ll-plaque__deed" title="@Model.Content.Deeds[deed].Text">@Model.Content.Deeds[deed].Name</span>
+                    }
+                </div>
+            }
+        </div>
+    };
+
+    /// <summary>
+    /// The plaque of the enemy the player inspects, while it stands, under the game menu's button, or left of there when
+    /// the enemy stands under that corner. It shows what a hero
+    /// plaque shows of a hero that an enemy has: the picture, the name and the health, then the numbers it acts by and the sentence on what sets its type apart. The
+    /// band takes the rim the board draws an elite or a boss with.
+    /// </summary>
+    RenderFragment FoePlaque() => __builder =>
+    {
+        if (_inspected < 0)
+            return;
+        BoardFigure shown  = Presenter.State.Figs.FirstOrDefault(f => f.Id == _inspected);
+        Figure      figure = Model.Figures.FirstOrDefault(f => f.Id == _inspected);
+        if (shown == null || !shown.Alive || figure == null || figure.IsHero || !Model.Content.Enemies.TryGetValue(figure.Enemy, out EnemyInfo info))
+            return;
+        <aside @key="shown.Id" class="ll-plaque ll-plaque--foe @(_inspectedAside ? "ll-plaque--aside" : "")" data-testid="foe-plaque" data-figure="@shown.Id" data-art="@shown.Art" style="@(shown.Rim != null ? $"--foe: {shown.Rim}" : null)">
+            <div class="ll-plaque__portrait"><span><img src="art/@(shown.Art).png" alt="" draggable="false" /></span></div>
+            <div class="ll-plaque__name">@info.Name</div>
+            <div class="ll-hp">
+                <div class="ll-hp__lag" style="width: @(shown.MaxHp > 0 ? shown.Hp * 100 / shown.MaxHp : 0)%"></div>
+                <div class="ll-hp__bar" style="width: @(shown.MaxHp > 0 ? shown.Hp * 100 / shown.MaxHp : 0)%"></div>
+                <span class="ll-hp__text" data-testid="foe-hp">@shown.Hp / @shown.MaxHp</span>
+            </div>
+            <div class="ll-foe__stats">
+                <span class="ll-foe__stat ll-foe__stat--move" role="img" aria-label="Move @info.Move">@CardSymbols.Sticker(StepOp.Move)<b>@info.Move</b></span>
+                <span class="ll-foe__stat ll-foe__stat--attack" role="img" aria-label="Attack @figure.Attack">@CardSymbols.Sticker(StepOp.Attack)<b>@figure.Attack</b></span>
+                <span class="ll-foe__range" role="img" aria-label="Range @info.Range">@CardSymbols.ModifierIcon(CardText.Modifier.Range)@info.Range</span>
+            </div>
+            <div class="ll-foe__init">Initiative @info.Init <small>· lower acts first</small></div>
+            @if (!string.IsNullOrEmpty(info.Text))
+            {
+                <div class="ll-foe__text" data-testid="foe-text">@info.Text</div>
+            }
+        </aside>
+    };
+
+    /// <summary>
+    /// The controlled hero's piles side by side at the bottom, left of the hand: the draw pile, the discard pile and the
+    /// exhausted pile, each a symbol with its count, named in its title. A card leaving play, under the plaques, has a
+    /// short flight down to its pile.
+    /// </summary>
+    RenderFragment Piles() => __builder =>
+    {
+        HeroState hero = MyHero;
+        <div class="ll-piles">
+            <div class="ll-pile ll-pile--draw" data-testid="draw-pile" data-seat="@Seat" title="Draw pile: cards left to draw">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2.5" width="12" height="16" rx="2" /><rect x="4" y="5.5" width="12" height="16" rx="2" /></svg>
+                <b>@hero.DrawPile.Count</b>
+            </div>
+            <div class="ll-pile ll-pile--discard" data-testid="discard-pile" title="Discard pile: played cards, shuffled back in when the draw pile runs out">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="12" height="16" rx="2" transform="rotate(-12 12 12)" /><path class="ll-pile__mark" d="M9.5 11.5a3 3 0 1 1 1 3.2M9.2 9.2v2.6h2.6" /></svg>
+                <b>@hero.Discard.Count</b>
+            </div>
+            <div class="ll-pile ll-pile--exhausted" data-testid="exhausted-pile" title="Exhausted: cards gone for the rest of the battle">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.8 3.6 5.5 6 5.5 11a5.5 5.5 0 0 1-11 0c0-2.8 1.6-4.4 2.4-6.6 1.3 1.1 1.9 2.4 2 3.9 1.3-2.2 1.6-5 1.1-8.3z" /></svg>
+                <b>@hero.Exhausted.Count</b>
+            </div>
+        </div>
+    };
+
+    /// <summary>
+    /// The card in play under the plaques: the controlled hero's, else the one the board shows being played, else another
+    /// hero's. Drawn larger than the hand's cards, with the hero who plays it and the step it is resolving.
+    /// </summary>
+    RenderFragment InPlay() => __builder =>
+    {
+        BattleHud hud = Hud;
+        (int Seat, CardId Card)? inPlay = hud.CardInPlay();
+        string key = inPlay is (int keySeat, CardId keyCard) ? $"{keySeat}/{keyCard}" : null;
+        bool still = _stillInPlay.IsStill(Seat, key);
+        if (inPlay is not (int playSeat, CardId playCard))
+            return;
+        BattleModel from = ModelFor(playSeat);
+        CardInfo    info = from.Content.Cards[playCard];
+        <div @key="key" class="ll-inplay ll-inplay--seat@(playSeat) @(still ? "ll-inplay--still" : "")" data-testid="in-play"
+             data-card="@playCard">
+            <div class="ll-inplay__who" data-testid="in-play-who">@hud.ActorName(playSeat, startsSentence: true) plays</div>
+            <div class="ll-inplay__card">
+                @* A comic impact burst behind the card as it lands (hand-motion.js sets data-landed). *@
+                <span class="ll-burst" aria-hidden="true">@CardSymbols.OneShot</span>
+                <CardView Card="info" Selected="In play" TestId="@($"active-{playCard}")" Steps="@BattleRules.EffectiveSteps(from, playSeat, info)"
+                          StepAt="@(from.Heroes[playSeat].ActiveCard == playCard ? from.Heroes[playSeat].StepIndex : null)" />
+            </div>
+        </div>
+    };
+
+    #endregion
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        Battle.OnSignal -= OnSignal;
+        await ReleaseJsAsync();
+    }
+
+    /// <summary>Unmount the board and release the module and the .NET reference, even when the JS call fails.</summary>
+    async Task ReleaseJsAsync()
+    {
+        IJSObjectReference module = _module;
+        _module = null;
+        try
+        {
+            if (module != null)
+            {
+                await module.InvokeVoidAsync("releasePinch", _root);
+                await module.InvokeVoidAsync("watchSeatKeys", null);
+                await module.InvokeVoidAsync("detachHand");
+                await module.InvokeVoidAsync("dispose");
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException ex)
+        {
+            Console.Error.WriteLine($"Unmounting the board failed: {ex.Message}");
+        }
+        finally
+        {
+            try
+            {
+                if (module != null)
+                    await module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+            _self?.Dispose();
+            _self = null;
+        }
+    }
+}

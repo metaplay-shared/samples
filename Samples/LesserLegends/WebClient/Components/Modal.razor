@@ -1,0 +1,44 @@
+@implements IHandleEvent
+@* A dialog over the screen: WebClientBase's GameDialog, dimmed (.mp-dialog), with a panel in the comic print
+   (.ll-modal), which takes the keyboard's focus as it opens (autofocus). Android's back button answers it from inside
+   (data-back-scope, native-shell.js): it presses the control in it marked data-back, so a dialog the player may dismiss
+   marks its close or cancel control so. Such a dialog (OnClose) also closes on Escape and on a press on the dimmed
+   screen, as GameDialog does. *@
+
+<GameDialog Class="@BackdropClass" OnClose="OnClose" aria-labelledby="@LabelledBy" data-back-scope>
+    <div class="ll-modal @Class" tabindex="-1" autofocus data-testid="@TestId" @ref="_panel" @onclick="@(() => OnPanelClick?.Invoke())">
+        @ChildContent
+    </div>
+</GameDialog>
+
+@code {
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; }
+    /// <summary>Closes the dialog. Without it the dialog must be answered from inside.</summary>
+    [Parameter] public EventCallback OnClose { get; set; }
+    /// <summary>
+    /// A click anywhere in the panel that its target let through, as for closing a popover in it. A swipe that scrolls
+    /// the panel is not a click. It is a plain callback, so the dialog renders only if the callback asks to.
+    /// </summary>
+    [Parameter] public Action OnPanelClick { get; set; }
+    /// <summary>Classes added to the panel, after ll-modal.</summary>
+    [Parameter] public string Class { get; set; }
+    /// <summary>Classes added to the dimmed screen, which is the dialog element.</summary>
+    [Parameter] public string BackdropClass { get; set; }
+    /// <summary>The id of the element that names the dialog, usually its heading.</summary>
+    [Parameter] public string LabelledBy { get; set; }
+    [Parameter] public string TestId { get; set; }
+
+    ElementReference _panel;
+
+    /// <summary>
+    /// Give the panel the focus, as when the control that had it goes away: without the focus in the dialog, Escape does
+    /// not reach it.
+    /// </summary>
+    public Task FocusAsync() => _panel.FocusAsync(preventScroll: true).AsTask();
+
+    /// <summary>
+    /// The panel's clicks change nothing it draws, so they render nothing: a click in a dialog does not draw its contents
+    /// again.
+    /// </summary>
+    Task IHandleEvent.HandleEventAsync(EventCallbackWorkItem item, object arg) => item.InvokeAsync(arg);
+}

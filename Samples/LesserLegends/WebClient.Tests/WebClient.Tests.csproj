@@ -1,0 +1,95 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <!-- The Playwright settings, for every dotnet test of this project: the E2E harness's, a hand-started one's
+         and an IDE's. -->
+    <RunSettingsFilePath>$(MSBuildProjectDirectory)/playwright.runsettings</RunSettingsFilePath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="4.14.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="Microsoft.Playwright.NUnit" Version="1.64.1" />
+    <PackageReference Include="NUnit" Version="4.3.2" />
+    <PackageReference Include="NUnit.Analyzers" Version="4.7.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="5.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- A raw page evaluation has no time limit, so a frozen page would hold the run. .editorconfig makes it an error. -->
+    <AdditionalFiles Include="BannedSymbols.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="NUnit.Framework" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- WebClientBase targets the browser only, so the unit tests compile in the files they test. -->
+    <ProjectReference Include="$(MetaplaySDKPath)\Dotnet\Client\Metaplay.Client.csproj" />
+    <Compile Include="..\WebClientBase\Services\ReconnectRules.cs" Link="Shared\ReconnectRules.cs" />
+    <Compile Include="..\WebClientBase\Services\QueryParameters.cs" Link="Shared\QueryParameters.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- What the client sends the 3D board, with the game's types it names (BoardProtocolTests). -->
+    <ProjectReference Include="..\SharedCode\SharedCode.Client.csproj" />
+    <Compile Include="..\WebClient\Services\BoardProtocol.cs" Link="Shared\BoardProtocol.cs" />
+    <Compile Include="..\WebClient\Services\SeaChartState.cs" Link="Shared\SeaChartState.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The client's test state, which the tests read from the page (GamePageTest.TestStateAsync). -->
+    <Compile Include="..\WebClient\Testing\TestState.cs" Link="Shared\TestState.cs" />
+    <!-- The hand fan's layout, which needs no browser (HandFanTests). -->
+    <Compile Include="..\WebClient\Components\HandFanGeometry.cs" Link="Shared\HandFanGeometry.cs" />
+    <!-- What an island's window works out: its foes, its battles and who waits (IslandWindowModelTests). -->
+    <Compile Include="..\WebClient\Components\IslandWindowModel.cs" Link="Shared\IslandWindowModel.cs" />
+    <!-- The size of a card's name, picked from the name (CardTitleFitTests). -->
+    <Compile Include="..\WebClient\Components\CardTitleFit.cs" Link="Shared\CardTitleFit.cs" />
+    <!-- The post-battle tally's counters and level bar (TallyMathTests). -->
+    <Compile Include="..\WebClient\Services\TallyMath.cs" Link="Shared\TallyMath.cs" />
+    <!-- The battle screen's playback pace (PlaybackPaceTests). -->
+    <Compile Include="..\WebClient\Services\PlaybackPace.cs" Link="Shared\PlaybackPace.cs" />
+    <!-- SignalPacerTests: how the pointer and the raised card are paced. -->
+    <Compile Include="..\WebClient\Services\SignalPacer.cs" Link="Shared\SignalPacer.cs" />
+    <!-- How a browser installs the game, from what it says about itself (PwaPlatformTests). -->
+    <Compile Include="..\WebClient\Services\PwaPlatform.cs" Link="Shared\PwaPlatform.cs" />
+    <!-- The search for a battle, from the press of Play until the battle attaches (SearchFlowTests). -->
+    <Compile Include="..\WebClient\Services\SearchFlow.cs" Link="Shared\SearchFlow.cs" />
+    <!-- The way into a battle: the chart's flight and the cover (BattleEntryTests). -->
+    <Compile Include="..\WebClient\Services\BattleEntry.cs" Link="Shared\BattleEntry.cs" />
+    <!-- Which screen the page shows (ScreenChoiceTests). -->
+    <Compile Include="..\WebClient\Components\Pages\ScreenChoice.cs" Link="Shared\ScreenChoice.cs" />
+    <!-- The battle screen's input decisions, which need no browser (BattleInputRulesTests), with the shared game code
+         they decide over. -->
+    <ProjectReference Include="..\SharedCode\SharedCode.Client.csproj" />
+    <Compile Include="..\WebClient\Services\BattleInputRules.cs" Link="Shared\BattleInputRules.cs" />
+    <!-- The presenter, which plays the battle's events back on the board (BattlePresenterTests), with what it names.
+         It runs on real battles: the shared tests' helper builds them, and ClientGameConfig sets up the SDK's core and
+         the game config. -->
+    <Compile Include="..\WebClient\Services\BattlePresenter.cs" Link="Shared\BattlePresenter.cs" />
+    <Compile Include="..\WebClient\Components\CardText.cs" Link="Shared\CardText.cs" />
+    <Compile Include="..\Backend\SharedCode.Tests\Battle\BattleTestHelper.cs" Link="Shared\BattleTestHelper.cs" />
+    <!-- What the battle service decides from the battle and the seat alone (BattleSeatRulesTests). -->
+    <Compile Include="..\WebClient\Services\BattleSeatRules.cs" Link="Shared\BattleSeatRules.cs" />
+    <!-- What the battle screen says and decides around the board (BattleHudTests). -->
+    <Compile Include="..\WebClient\Components\BattleHud.cs" Link="Shared\BattleHud.cs" />
+    <!-- The guest handover's decisions, which need no browser (GuestHandoverRulesTests). -->
+    <Compile Include="..\WebClient\Services\GuestHandoverRules.cs" Link="Shared\GuestHandoverRules.cs" />
+    <!-- The live update's manifest, which the client's publish writes (LiveUpdateManifestTests). -->
+    <Compile Include="..\tools\LiveUpdate\LiveUpdateManifest.cs" Link="Shared\LiveUpdateManifest.cs" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <!-- Leaves the MSBuild task out of LiveUpdateManifest.cs, which then needs none of MSBuild's assemblies. -->
+    <DefineConstants>$(DefineConstants);LIVE_UPDATE_MANIFEST_TESTS</DefineConstants>
+  </PropertyGroup>
+
+</Project>

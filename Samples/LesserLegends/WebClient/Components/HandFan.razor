@@ -1,0 +1,176 @@
+@using Game.Logic
+@* The controlled hero's hand, held as a fan along the bottom of the screen, partly below its edge. The card in play
+   is shown by the battle screen, under the plaques. The motion between renders, the drag, the tilt toward the pointer
+   and the flights of cards drawn, played and spent, is hand-motion.js's.
+
+   Each card's place on the arc comes from HandFanGeometry. The card under the pointer straightens, rises and grows
+   wholly into view, so its steps can be read without a click. Cards the hero can play now are haloed and take a click;
+   the rest are dimmed. A touch has no pointer to hold over a card, so the first tap on a card raises it the same way
+   and a second tap plays it. A raised card comes down when another card is tapped, when it is tapped again and
+   cannot be played, or when the screen calls Lower for a tap outside the hand. A card drawn slides in from the draw
+   pile once the board has caught up with the action that drew it. The flight starts when its class is first set. The lift and the motion are local feedback and change no game state. The battle screen
+   keys this component by seat, so switching heroes or reloading shows the hand as it is, without the motion. On a
+   switch the screen slides the whole fan down off the screen (Leaving), and the other hero's fan up into place
+   (Entering). *@
+
+<div class="ll-fan @(Leaving ? "ll-fan--leaving" : Entering ? "ll-fan--entering" : "")" data-testid="hand" data-seat="@Seat" data-count="@Hero.Hand.Count">
+    <div class="ll-fan__room">
+    <div class="ll-fan__arc" style="@_arcStyle">
+        @for (int ndx = 0; ndx < Hero.Hand.Count; ndx++)
+        {
+            CardId   id       = Hero.Hand[ndx];
+            CardInfo card     = Model.Content.Cards[id];
+            bool     playable = CanAct && BattleRules.CanPlayCard(Model, Seat, id);
+            <div @key="id" class="ll-fan__slot @(id == _raised ? "ll-fan__slot--raised" : "") @(playable ? "ll-fan__slot--playable" : "")"
+                 style="@_slotStyles[ndx]" data-tap data-card="@id"
+                 @onpointerdown="TrackPress" @onclick="@TapHandler(id)" @onclick:stopPropagation="true">
+                <div class="ll-fan__lift">
+                    <div class="ll-fan__motion @DrawMotion(id)">
+                        <CardView Card="card" Playable="playable" Dim="@(!playable)" CssClass="@(playable ? "ll-card--clickable" : "")"
+                                  Steps="@BattleRules.EffectiveSteps(Model, Seat, card)" />
+                        @* The light on the card: a glare where the pointer rests, and a sheen now and then over a card
+                           that can be played. *@
+                        <span class="ll-fan__glare" aria-hidden="true"></span>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public BattleModel Model { get; set; }
+    [Parameter] public int Seat { get; set; }
+    /// <summary>Whether the screen takes input for the seat now. Without it no card is playable.</summary>
+    [Parameter] public bool CanAct { get; set; }
+    [Parameter] public EventCallback<CardId> OnPlay { get; set; }
+    /// <summary>Whether the board is still playing back events that hold this player's input. A card drawn meanwhile waits unseen.</summary>
+    [Parameter] public bool HoldsInput { get; set; }
+    /// <summary>The fan is sliding down off the screen, to make room for another hero's hand.</summary>
+    [Parameter] public bool Leaving { get; set; }
+    /// <summary>The fan took another hero's place, so it slides up into the tray.</summary>
+    [Parameter] public bool Entering { get; set; }
+    /// <summary>Told the card a touch raised, or null once it is lowered, after the render that shows it.</summary>
+    [Parameter] public Action<CardId> OnRaised { get; set; }
+
+    HeroState Hero => Model.Heroes[Seat];
+
+    /// <summary>The cards in the hand when it was first shown, which appear without a draw motion. A card leaves the set when it leaves the hand.</summary>
+    HashSet<CardId> _opening;
+    /// <summary>The cards drawn since, whose draw has been shown: they keep showing, even while input is held.</summary>
+    HashSet<CardId> _drawnShown = new HashSet<CardId>();
+    /// <summary>Each slot's place on the arc as an inline style, rebuilt only when the hand's size changes.</summary>
+    List<string>    _slotStyles = new List<string>();
+    string          _arcStyle   = "";
+    /// <summary>The card a touch raised out of the fan to be read, or null.</summary>
+    CardId          _raised;
+    /// <summary>The raised card as last told to <see cref="OnRaised"/>.</summary>
+    CardId          _raisedTold;
+    /// <summary>Whether the last press on a card was a touch or a pen, which raises a card before it plays it.</summary>
+    bool            _touched;
+    /// <summary>
+    /// One click handler per card in the hand, so a render hands Blazor the same delegates and it keeps the handlers it
+    /// has. A card's handler is dropped when the card leaves the hand.
+    /// </summary>
+    Dictionary<CardId, Func<Task>> _taps = new Dictionary<CardId, Func<Task>>();
+
+    protected override void OnParametersSet()
+    {
+        if (_opening == null)
+            _opening = new HashSet<CardId>(Hero.Hand);
+        else
+        {
+            _opening.IntersectWith(Hero.Hand);
+            _drawnShown.IntersectWith(Hero.Hand);
+            if (_raised != null && !Hero.Hand.Contains(_raised))
+                _raised = null;
+            foreach (CardId gone in _taps.Keys.Where(id => !Hero.Hand.Contains(id)).ToList())
+                _taps.Remove(gone);
+        }
+
+        if (_slotStyles.Count != Hero.Hand.Count)
+        {
+            int                count      = Hero.Hand.Count;
+            List<FanPlacement> placements = HandFanGeometry.Layout(count);
+            double             centre     = (count - 1) / 2.0;
+            _slotStyles = new List<string>(count);
+            for (int ndx = 0; ndx < count; ndx++)
+            {
+                FanPlacement place = placements[ndx];
+                _slotStyles.Add($"--fan-i: {Num(ndx - centre)}; --fan-y: {Num(place.OffsetY)}; --fan-rot: {Num(place.RotationDeg)}deg; z-index: {ndx + 1};");
+            }
+            _arcStyle = $"--fan-step-max: {Num(HandFanGeometry.Step(count))}; --fan-count: {Math.Max(count, 1)}; --fan-gaps: {Math.Max(count - 1, 1)};";
+        }
+    }
+
+    void TrackPress(PointerEventArgs press) => _touched = press.PointerType != "mouse";
+
+    /// <summary>The card's click handler, made once while the card is in the hand.</summary>
+    Func<Task> TapHandler(CardId id)
+    {
+        if (!_taps.TryGetValue(id, out Func<Task> handler))
+        {
+            handler = () => Tap(id);
+            _taps.Add(id, handler);
+        }
+        return handler;
+    }
+
+    /// <summary>A card was clicked or tapped: a touch raises it first, and a click, or a tap on the raised card, plays it if it can be played.</summary>
+    Task Tap(CardId id)
+    {
+        if (_touched && _raised != id)
+        {
+            _raised = id;
+            return Task.CompletedTask;
+        }
+        return Play(id);
+    }
+
+    /// <summary>A card dragged out of the fan and let go above it (hand-motion.js): played, if it can be. Whether it was.</summary>
+    public async Task<bool> PlayDropped(string card)
+    {
+        CardId id = Hero.Hand.FirstOrDefault(inHand => inHand.ToString() == card);
+        if (id == null)
+            return false;
+        return await Play(id);
+    }
+
+    /// <summary>Lower any raised card and play this one, if the hero may play it now. Whether it was played.</summary>
+    async Task<bool> Play(CardId id)
+    {
+        _raised = null;
+        if (!CanAct || !BattleRules.CanPlayCard(Model, Seat, id))
+            return false;
+        await OnPlay.InvokeAsync(id);
+        return true;
+    }
+
+    /// <summary>Put the raised card back in the fan, for a tap outside the hand.</summary>
+    public void Lower()
+    {
+        if (_raised == null)
+            return;
+        _raised = null;
+        StateHasChanged();
+    }
+
+    /// <summary>The motion class of a hand card: none for the opening hand, and a draw that waits for the board to catch up.</summary>
+    string DrawMotion(CardId id)
+        => _opening.Contains(id) ? "" : HoldsInput && !_drawnShown.Contains(id) ? "ll-fan__motion--pending" : "ll-fan__motion--drawn";
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        // A card drawn while nothing held input has now been shown drawn.
+        if (!HoldsInput)
+            _drawnShown.UnionWith(Hero.Hand.Where(id => !_opening.Contains(id)));
+        if (_raised != _raisedTold)
+        {
+            _raisedTold = _raised;
+            OnRaised?.Invoke(_raised);
+        }
+    }
+
+    static string Num(double value) => value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+}

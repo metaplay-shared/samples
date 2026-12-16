@@ -1,0 +1,41 @@
+// Every method of Playwright's that evaluates a script on the page: in Playwright 1.64 none of them has a time limit.
+// Each is listed in its generic and its non-generic form. A form a method does not have matches nothing.
+
+M:Microsoft.Playwright.IElementHandle.EvalOnSelectorAllAsync(System.String,System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IElementHandle.EvalOnSelectorAllAsync``1(System.String,System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IElementHandle.EvalOnSelectorAsync(System.String,System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IElementHandle.EvalOnSelectorAsync``1(System.String,System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IFrame.EvalOnSelectorAllAsync(System.String,System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IFrame.EvalOnSelectorAllAsync``1(System.String,System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IFrame.EvalOnSelectorAsync(System.String,System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IFrame.EvalOnSelectorAsync(System.String,System.String,System.Object,Microsoft.Playwright.FrameEvalOnSelectorOptions);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IFrame.EvalOnSelectorAsync``1(System.String,System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IFrame.EvalOnSelectorAsync``1(System.String,System.String,System.Object,Microsoft.Playwright.FrameEvalOnSelectorOptions);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IFrame.EvaluateAsync(System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IFrame.EvaluateAsync``1(System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IFrame.EvaluateHandleAsync(System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IFrame.EvaluateHandleAsync``1(System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IJSHandle.EvaluateAsync(System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IJSHandle.EvaluateAsync``1(System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IJSHandle.EvaluateHandleAsync(System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IJSHandle.EvaluateHandleAsync``1(System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.ILocator.EvaluateAllAsync(System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.ILocator.EvaluateAllAsync``1(System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.ILocator.EvaluateAsync(System.String,System.Object,Microsoft.Playwright.LocatorEvaluateOptions);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.ILocator.EvaluateAsync``1(System.String,System.Object,Microsoft.Playwright.LocatorEvaluateOptions);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.ILocator.EvaluateHandleAsync(System.String,System.Object,Microsoft.Playwright.LocatorEvaluateHandleOptions);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.ILocator.EvaluateHandleAsync``1(System.String,System.Object,Microsoft.Playwright.LocatorEvaluateHandleOptions);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IPage.EvalOnSelectorAllAsync(System.String,System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IPage.EvalOnSelectorAllAsync``1(System.String,System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IPage.EvalOnSelectorAsync(System.String,System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IPage.EvalOnSelectorAsync(System.String,System.String,System.Object,Microsoft.Playwright.PageEvalOnSelectorOptions);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IPage.EvalOnSelectorAsync``1(System.String,System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IPage.EvalOnSelectorAsync``1(System.String,System.String,System.Object,Microsoft.Playwright.PageEvalOnSelectorOptions);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IPage.EvaluateAsync(System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IPage.EvaluateAsync``1(System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IPage.EvaluateHandleAsync(System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IPage.EvaluateHandleAsync``1(System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IWorker.EvaluateAsync(System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IWorker.EvaluateAsync``1(System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IWorker.EvaluateHandleAsync(System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync
+M:Microsoft.Playwright.IWorker.EvaluateHandleAsync``1(System.String,System.Object);Playwright puts no limit on an evaluation: use GamePageTest.ReadPageAsync or RunOnPageAsync

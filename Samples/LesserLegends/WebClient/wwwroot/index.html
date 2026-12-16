@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <!-- No zoom, and viewport-fit=cover draws the page under a tablet's status bar and around its rounded corners. The
+         panels keep clear of those areas by the safe-area insets (app.css, --safe-*). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f1024" />
+    <!-- PWA manifest: makes the client installable as a standalone (chrome-free) app. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- Added to an iPad's home screen, the page opens full screen, draws under the status bar, and takes this name
+         and icon. The icon is fully opaque, since iOS puts transparent areas on black, and its path is absolute, so a
+         client route cannot resolve it to the app page. -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Lesser Legends" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+    <!-- Marks the page for app.css, before it is first drawn.
+         data-device-portrait: the device itself is held upright, which covers the game with the prompt to turn it
+         (.ll-turn). It asks the screen, not the window: an iPad in landscape running the game in Split View or Stage
+         Manager has a portrait-shaped window, and is still held sideways. screen.orientation answers on Android and
+         from iOS 16.4. Before that iOS has window.orientation: 0 or 180 upright, 90 or -90 sideways. screen.width and
+         screen.height cannot answer on iOS, where they stay in portrait terms whichever way the device is held. Where
+         neither exists, the window's shape is all there is to go by.
+         --home-scale: how far the home screen's panel scales down to fit a window shorter than the 560 px it is laid out
+         for (.ll-home__side). -->
+    <script>
+        (function () {
+            var root = document.documentElement;
+            function devicePortrait() {
+                if (screen.orientation && screen.orientation.type) return screen.orientation.type.indexOf('portrait') === 0;
+                if (typeof window.orientation === 'number') return Math.abs(window.orientation) !== 90;
+                return matchMedia('(orientation: portrait)').matches;
+            }
+            function update() {
+                root.toggleAttribute('data-device-portrait', devicePortrait());
+                root.style.setProperty('--home-scale', String(Math.min(1, window.innerHeight / 560)));
+            }
+            update();
+            if (screen.orientation) screen.orientation.addEventListener('change', update);
+            window.addEventListener('orientationchange', update);
+            window.addEventListener('resize', update);
+        })();
+    </script>
+    <base href="/" />
+    <!-- Starts the fetch of the endpoints file, which the SDK waits for before .NET starts. The empty one in wwwroot/
+         connects a local page to the local game server, and 'metaplay deploy webclient' replaces it. -->
+    <link rel="preload" href="metaplay-endpoints.json" as="fetch" crossorigin />
+    <!-- Starts the download of the home screen's 3D views while .NET starts: the board's script and the art the Sea Chart
+         and the hero showcases need. Written by the board's build (board/build/vite-plugin.ts). -->
+    <script src="board/preload.js" async></script>
+    <!-- The styles and the display font are served with the client, not from another origin. -->
+    <link rel="stylesheet" href="_content/WebClientBase/css/app-base.css" />
+    <link rel="stylesheet" href="app.css" />
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <!-- Replaced by appTitle at startup. -->
+    <title>Lesser Legends</title>
+</head>
+
+<body>
+    <div id="app">
+        <!-- The startup screen, with StartupSplash's parts, so the splash art, the wordmark (app.css) and the spinner stay
+             in place when it takes over. The wordmark's entrance plays here only, once its picture has loaded: it waits
+             hidden until then. -->
+        <div class="mp-startup ll-startup-wait" role="status">
+            <div class="mp-spinner" aria-hidden="true"></div>
+            <p class="mp-startup__text">Loading…</p>
+            <div class="mp-startup__bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"></div>
+        </div>
+        <script>
+            (function () {
+                var splash = document.currentScript.previousElementSibling;
+                var wordmark = new Image();
+                wordmark.onload = wordmark.onerror = function () { splash.classList.replace('ll-startup-wait', 'll-startup-first'); };
+                wordmark.src = 'art/wordmark.webp';
+            })();
+        </script>
+    </div>
+
+    <!-- Covers the page on a touch device held upright (app.css, .ll-turn): the game is laid out for a wide screen, and
+         an iPad ignores the manifest's orientation. Outside #app, so it shows while the client loads too. It is an open
+         popover, so it stays over the game's dialogs, which reshow open popovers above themselves (GameDialog). -->
+    <div class="ll-turn" role="status" data-testid="turn-device" popover="manual">
+        <svg class="ll-turn__tablet" viewBox="0 0 64 64" aria-hidden="true">
+            <rect x="18" y="6" width="28" height="44" rx="4" />
+            <circle cx="32" cy="45" r="1.6" />
+        </svg>
+        <p class="ll-turn__title">Turn your tablet sideways</p>
+        <p class="ll-turn__text">Lesser Legends is played in landscape.</p>
+    </div>
+
+    <dialog id="blazor-error-ui" data-nosnippet>
+        An unhandled error has occurred.
+        <a href="." class="reload" onclick="location.assign(startPageUrl); return false;">Reload</a>
+        <button type="button" class="dismiss" aria-label="Dismiss">×</button>
+    </dialog>
+
+    <script>
+        document.querySelector('.ll-turn').showPopover();
+        // Blazor shows and hides the error bar by setting its display. The bar opens as a modal dialog, so it stays
+        // above a game dialog that is open, which would otherwise leave its Reload out of reach.
+        (function () {
+            var bar = document.getElementById('blazor-error-ui');
+            new MutationObserver(function () {
+                var shown = bar.style.display !== '' && bar.style.display !== 'none';
+                if (shown && !bar.open) bar.showModal();
+                else if (!shown && bar.open) bar.close();
+            }).observe(bar, { attributes: true, attributeFilter: ['style'] });
+        })();
+        // Where the error bar's Reload goes: the app root, with the query the page was loaded with, as
+        // WebClientBase's StartPage.Reload does. This one works after Blazor has failed.
+        var startPageUrl = new URL(location.search, document.baseURI).href;
+    </script>
+    <!-- Suppress the browser's context menu, from a right-click or a long-press (CSS can't block this), and the page's
+         pinch zoom in Safari, which ignores user-scalable=no: it zooms unless the pinch's gesture events are cancelled.
+         The battle screen also cancels two-finger touch moves (board-bridge.js, holdPinch). -->
+    <script>
+        window.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+        function keepPinch(e) { e.preventDefault(); }
+        document.addEventListener('gesturestart', keepPinch);
+        document.addEventListener('gesturechange', keepPinch);
+    </script>
+    <!-- A tap shows the hint a mouse reads by hovering (an element's title). -->
+    <script type="module" src="touch-hints.js"></script>
+    <!-- Inside the store app only: tells the live update's plugin that this copy of the client has started, at once,
+         so that its own check, which goes back to the copy before a newly switched one that never reports, never
+         applies (live-update.js). -->
+    <script>
+        if (window.Capacitor && typeof Capacitor.isNativePlatform === 'function' && Capacitor.isNativePlatform()
+            && Capacitor.Plugins && Capacitor.Plugins.CapacitorUpdater) {
+            Capacitor.Plugins.CapacitorUpdater.notifyAppReady().catch(function (e) { console.error('[live-update]', e); });
+        }
+    </script>
+    <!-- Inside the store app only: takes Android's back button and updates the client. -->
+    <script type="module" src="native-shell.js"></script>
+    <!-- Keeps the browser's install prompt for the home screen's Install link. It can arrive before Blazor starts. -->
+    <script type="module" src="pwa-install.js"></script>
+    <!-- Started at once in a browser. Inside the store app, native-shell.js first brings the client up to date. Then
+         the Sea Chart is built while .NET starts (prepare() in chart-bridge.js), after Blazor's start so that it does
+         not hold it up. SeaChartView imports the same module, which runs once a page. -->
+    <script src="_content/WebClientBase/js/startup-progress.js"></script>
+    <script src="_framework/blazor.webassembly.js" autostart="false"></script>
+    <script>
+        function startClient() {
+            Blazor.start();
+            import('./chart-bridge.js').then(function (m) { m.prepare(); });
+        }
+        if (window.Capacitor && typeof Capacitor.isNativePlatform === 'function' && Capacitor.isNativePlatform()) {
+            import('./native-shell.js')
+                .then(function (m) { return m.beforeStart(); })
+                .catch(function (e) { console.error('[live-update]', e); })
+                .then(startClient);
+        } else {
+            startClient();
+        }
+    </script>
+</body>
+
+</html>

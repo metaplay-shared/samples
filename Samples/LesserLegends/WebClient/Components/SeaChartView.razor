@@ -1,0 +1,190 @@
+@using Game.Logic
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+@* The Sea Chart in 3D (board/chart.ts), with the ships' names and the battles' banners drawn over it by
+   chart-bridge.js. It fills its container, and frames the sea in the part the panels selected by Covers leave free. The
+   chart is sent its state as JSON when the chart changes, and once a second while a ship counts down a search. Without
+   a chart, as in offline mode, it shows the islands and an empty sea. Only islands are picked: a click on one is
+   reported (OnOpenIsland), and the screen opens the island's window (IslandWindow). What the client knows of the
+   player's own search and the battle it found reaches the chart ahead of the chart's own reports (Own): the chart frames
+   the search, shows the partner's ship sail to meet, flies in to the battle's island and pulls back out from the last
+   one. The markup never changes, so it renders once. *@
+
+<div class="ll-chart" data-testid="sea-chart">
+    <div class="ll-chart__canvas" @ref="_host"></div>
+    <div class="ll-chart__overlay" @ref="_overlay"></div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public MetaplayClientService Service { get; set; }
+    /// <summary>A CSS selector of the panels laid over the chart, which it frames the sea around.</summary>
+    [Parameter] public string Covers { get; set; } = "";
+    /// <summary>The player clicked an island on the chart.</summary>
+    [Parameter] public EventCallback<IslandId> OnOpenIsland { get; set; }
+
+    /// <summary>A battle is started on an island from the chart's hook (window.lesserLegendsChart.play), as browser tests do.</summary>
+    [Parameter] public EventCallback<(IslandId Island, bool Solo)> OnPlay { get; set; }
+
+    /// <summary>The player joins a player who waits for a partner at the island given, or at none.</summary>
+    [Parameter] public EventCallback<IslandId> OnJoin { get; set; }
+
+    /// <summary>The player's own search and battle, as this client knows them ahead of the chart (SeaChartState.Build).</summary>
+    [Parameter] public SeaChartOwn Own { get; set; }
+
+    /// <summary>How often a running search countdown is checked for a new second.</summary>
+    const int CountdownCheckMs = 500;
+
+    /// <summary>The element the chart's canvas is shown in (chart-bridge.js).</summary>
+    ElementReference   _host;
+    ElementReference   _overlay;
+    IJSObjectReference _module;
+    bool               _mounted;
+    /// <summary>Set when the view closes, so a chart that finishes loading later is freed instead of kept.</summary>
+    bool               _disposed;
+    bool               _counting;
+    /// <summary>The state last sent, as JSON: the chart is sent only a state that changed.</summary>
+    string             _sent;
+    DotNetObjectReference<SeaChartView> _self;
+
+    SeaChartService Chart => Service.Chart;
+
+    protected override void OnInitialized() => Chart.OnChanged += OnChartChanged;
+
+    protected override bool ShouldRender() => false;
+
+    /// <summary>The <see cref="Own"/> last sent to the chart.</summary>
+    SeaChartOwn _own;
+
+    protected override void OnParametersSet()
+    {
+        if (Equals(Own, _own))
+            return;
+        _own = Own;
+        _ = PushAsync();
+    }
+
+    string BuildJson()
+        => SeaChartState.ToJson(SeaChartState.Build(Chart.Model, Service.PlayerId, Service.PlayerModel.GameConfig, Chart.Now, Own));
+
+    /// <summary>The player clicked an island on the chart (chart-bridge.js).</summary>
+    [JSInvokable]
+    public Task OpenIsland(string island) => OnOpenIsland.InvokeAsync(IslandId.FromString(island));
+
+    /// <summary>A battle is started on an island from the chart's hook (chart-bridge.js).</summary>
+    [JSInvokable]
+    public Task PlayIsland(string island, bool solo) => OnPlay.InvokeAsync((IslandId.FromString(island), solo));
+
+    /// <summary>
+    /// The player pressed Join on the chart's notice of a player who waits for a partner (chart-bridge.js).
+    /// <paramref name="island"/> is the island that player waits at, or empty when they asked for any.
+    /// </summary>
+    [JSInvokable]
+    public Task JoinPartner(string island) => OnJoin.InvokeAsync(island == "" ? null : IslandId.FromString(island));
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+        try
+        {
+            IJSObjectReference module = await JS.InvokeAsync<IJSObjectReference>("import", "./chart-bridge.js");
+            // The view may have closed while the module loaded: then nothing is mounted.
+            if (_disposed)
+            {
+                await module.DisposeAsync();
+                return;
+            }
+            _module = module;
+            _sent   = BuildJson();
+            _self   = DotNetObjectReference.Create(this);
+            _mounted = await _module.InvokeAsync<bool>("mount", _host, _overlay, Covers, _sent, _self);
+            if (_disposed)
+                return;
+            // A battle's entrance flies the camera in only where the chart is drawn in motion.
+            bool moves = _mounted && await _module.InvokeAsync<bool>("moves");
+            if (_disposed)
+                return;
+            Service.ChartFlies = moves;
+            // The chart may have changed while it loaded.
+            await PushAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (TaskCanceledException)
+        {
+        }
+        catch (JSException ex)
+        {
+            // The chart failed to load or to mount: the screen's backdrop shows instead.
+            Console.Error.WriteLine($"The sea chart could not be mounted: {ex.Message}");
+        }
+    }
+
+    void OnChartChanged() => _ = InvokeAsync(PushAsync);
+
+    /// <summary>Send the chart its state, if it changed since the last send, and keep the countdowns running while a ship searches.</summary>
+    async Task PushAsync()
+    {
+        if (_module == null || !_mounted || _disposed)
+            return;
+        if (!_counting && SeaChartState.AnySearching(Chart.Model))
+        {
+            _counting = true;
+            _ = CountDownAsync();
+        }
+        string json = BuildJson();
+        if (json == _sent)
+            return;
+        _sent = json;
+        try
+        {
+            await _module.InvokeVoidAsync("setState", json);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
+    /// <summary>Rebuild the state every so often while some ship is searching, so its countdown moves.</summary>
+    async Task CountDownAsync()
+    {
+        try
+        {
+            while (!_disposed && SeaChartState.AnySearching(Chart.Model))
+            {
+                await Task.Delay(CountdownCheckMs);
+                await PushAsync();
+            }
+        }
+        finally
+        {
+            _counting = false;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        Service.ChartFlies = false;
+        Chart.OnChanged -= OnChartChanged;
+        IJSObjectReference module = _module;
+        _module = null;
+        try
+        {
+            // The chart lets go of this view before the view's reference is disposed, so no press can reach it after.
+            if (module != null)
+            {
+                await module.InvokeVoidAsync("dispose");
+                await module.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        finally
+        {
+            _self?.Dispose();
+        }
+    }
+}

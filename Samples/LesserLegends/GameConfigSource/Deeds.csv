@@ -1,0 +1,13 @@
+Id #key,Hero,UnlockLevel,Name,Text,AttackBonus,RangeBonus,MoveBonus,HealBonus,PushBonus,Armor,KillSplash
+// Thessa
+doorholds,thessa,1,The Door Holds,Every hit on you deals 1 less damage.,,,,,,1,
+bellcracked,thessa,3,The Bell Cracked,"When you fell an enemy, every enemy next to it takes 1 damage.",,,,,,,1
+nextvalley,thessa,7,Heard in the Next Valley,+1 push on all your attacks that push.,,,,,1,,
+nowall,thessa,9,No Wall Holds Her,+1 to all your moves.,,,1,,,,
+// Evadne
+westwind,evadne,1,The West Wind Carries,+1 range on all your ranged attacks and heals.,,1,,,,,
+mendingword,evadne,3,The Mending Word,+1 to all your heals.,,,,1,,,
+eastwind,evadne,7,The East Wind Answers,+1 to all your moves.,,,1,,,,
+skyfalls,evadne,9,The Sky Falls Twice,"When you fell an enemy, every enemy next to it takes 1 damage.",,,,,,,1
+// Every hero
+heavyhand,,5,The Heavy Hand,+1 to all your attacks.,1,,,,,,

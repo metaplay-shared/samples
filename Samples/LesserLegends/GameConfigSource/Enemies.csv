@@ -1,0 +1,5 @@
+Id #key,Name,Hp,Move,Attack,Range,Init,Score,ArtKey,Scale,Gold,Skirmish,Rally,Cleave,Text
+guard,Bandit Guard,4,3,2,1,45,10,,100,2,,,,
+slinger,Bandit Slinger,3,3,1,3,25,12,,100,2,true,,,Keeps his distance: he shoots from as far away as he can.
+captain,Bandit Captain,8,3,3,1,55,30,guard,122,5,,1,,Bandits next to him hit 1 harder.
+boss,King Braggas,20,3,4,2,65,80,guard,145,15,,,true,Hits every hero within his reach.

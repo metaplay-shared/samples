@@ -1,0 +1,808 @@
+@using Game.Logic
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@* The loadout of the selected hero: what the hero brings to every battle, and the upgrades of its cards. The account
+   keeps all of it.
+
+   Two tabs split the screen. The Deck page has the deck, the seven cards in a row of slots, with a profile that counts
+   its cards by what they do, and under it the tray of cards not in the deck. The Deeds page has the hero's Deed
+   sockets, with the next socket to open shown locked, and under them the Deeds not equipped. A card dragged onto
+   another trades places with it: a tray card goes into the deck in the place of the card it is dropped on, and two
+   deck cards change places. A Deed dragged onto a socket fills it, or trades with the Deed in it, and a Deed dragged
+   from a socket to the tray comes off (deck-drag.js runs the drag). Every drag has a press to do the same, for a
+   finger that would rather tap and for the keyboard: a tray Deed's press puts it in a free socket, or asks which to
+   replace, and the inspector's swap button asks which card to trade with.
+
+   On the Deck page, the inspector beside the cards shows the card picked last, with its upgrade path: the card the
+   player owns, the upgrades that can replace it, and those further on. A step on the path shows in full when
+   pressed, with what it costs, Buy and Test drive. On a window too small to keep it beside the cards it opens over
+   the screen when a card is picked. *@
+
+@{
+    // Read once per render: each is built from the player's state, and the markup uses them many times.
+    List<DeedId>   equipped    = Equipped;
+    List<DeedInfo> trayDeeds   = TrayDeedsOf(equipped);
+    int            freeSockets = Math.Max(0, DeedSlots - equipped.Count);
+    List<CardInfo> poolCards   = PoolCards;
+}
+<section class="ll-deck ll-deck--@(_tab == DeckTab.Deck ? "cards" : "deeds") @(_inspecting ? "ll-deck--inspecting" : "")" data-testid="deck-screen" @ref="_root"
+         @onkeydown="OnScreenKey">
+    <GameMenu Service="Service" />
+    <header class="ll-deck__header">
+        <button type="button" class="ll-btn" data-testid="deck-back" data-back="@(!Swapping && !_inspecting ? "" : null)" @onclick="OnBack">Back</button>
+        <h1 class="ll-deck__title" style="--hero: var(--hero-@Hero.Id)">
+            <span class="ll-deck__emblem" aria-hidden="true">@CardSymbols.HeroEmblem(Hero.Id)</span>
+            <span>@Hero.Name</span>
+        </h1>
+        <div class="ll-deck__tabs" role="tablist" aria-label="Loadout">
+            <button type="button" role="tab" class="ll-deck__tab" data-testid="tab-deck" aria-selected="@(_tab == DeckTab.Deck ? "true" : "false")"
+                    @onclick="@(() => ShowTab(DeckTab.Deck))">Deck</button>
+            <button type="button" role="tab" class="ll-deck__tab" data-testid="tab-deeds" aria-selected="@(_tab == DeckTab.Deeds ? "true" : "false")"
+                    @onclick="@(() => ShowTab(DeckTab.Deeds))">
+                Deeds <b>@equipped.Count/@DeedSlots</b>
+                @if (freeSockets > 0 && trayDeeds.Any(UnlockedDeed))
+                {
+                    <i class="ll-deck__dot" title="A Deed slot is free"></i>
+                }
+            </button>
+        </div>
+        <div class="ll-deck__numbers">
+            <span class="ll-deck__stat" title="The hero's level. Leveling up opens cards, Deeds and upgrades.">Level <b @key="Level" class="@Bump(Level, _opened.Level)" data-testid="deck-level">@Level</b></span>
+            <span class="ll-deck__stat" title="Earned by leveling. Each upgrade costs points.">Points <b @key="Progress.UpgradePoints" class="@Bump(Progress.UpgradePoints, _opened.Points)" data-testid="deck-points">@Progress.UpgradePoints</b></span>
+            <span class="ll-deck__stat ll-deck__stat--gold" title="Looted from felled bandits in this hero's battles. Each upgrade costs gold.">Gold <b @key="Progress.Gold" class="@Bump(Progress.Gold, _opened.Gold)" data-testid="deck-gold">@Progress.Gold</b></span>
+        </div>
+    </header>
+
+    <div class="ll-deck__body">
+        <div class="ll-deck__main">
+            @if (_tab == DeckTab.Deck)
+            {
+                <div class="ll-loadout">
+                    <span class="ll-loadout__label">In the deck</span>
+                    <div class="ll-loadout__profile" aria-label="What the deck's cards do" data-testid="deck-profile">
+                        @foreach ((StepOp op, int count) in Profile)
+                        {
+                            <span class="ll-profile ll-profile--@op.ToString().ToLowerInvariant() @(count == 0 ? "ll-profile--none" : "")"
+                                  title="@ProfileTitle(op, count)" data-testid="profile-@op.ToString().ToLowerInvariant()">
+                                @CardSymbols.Sticker(op)<b>@count</b>
+                            </span>
+                        }
+                    </div>
+                </div>
+
+                <div class="ll-deck__row" role="list" aria-label="Deck" data-testid="deck-row">
+                    @foreach (CardId baseId in Progress.Deck)
+                    {
+                        CardId   baseCard = baseId;
+                        CardInfo shown    = Config.Cards[Progress.VersionOf(baseCard)];
+                        bool     target   = _swapCard != null && !Progress.Deck.Contains(_swapCard);
+                        string   trial    = TestDriveOf(baseCard) != null ? "Test drive" : null;
+                        <div class="ll-slot @(baseCard == _picked ? "ll-slot--picked" : "") @(target ? "ll-slot--target" : "") @Bought(shown.Id)" role="listitem"
+                             data-drag="card:@baseCard" data-side="deck" data-drop="card:@baseCard" data-flip="card-@baseCard" data-tap>
+                            @Fanfare(shown.Id)
+                            <div class="ll-slot__press" role="button" tabindex="0" aria-pressed="@(baseCard == _picked ? "true" : "false")"
+                                 aria-label="@shown.Name, in the deck" @onclick="@(() => OnCardClick(baseCard))"
+                                 @onkeydown="@(key => OnActivateKey(key, () => OnCardClick(baseCard)))">
+                                <CardView Card="shown" TestId="@($"deck-card-{baseCard}")" Selected="@trial" />
+                            </div>
+                            @UpgradeMark(baseCard)
+                        </div>
+                    }
+                </div>
+
+                <div class="ll-stock">
+                    <div class="ll-stock__head">
+                        <h2 class="ll-stock__title">Not in the deck <b>@poolCards.Count</b></h2>
+                        @StatusLine
+                    </div>
+                    <div class="ll-stock__items" role="list" aria-label="Cards not in the deck" data-scrolls data-testid="card-tray">
+                        @foreach (CardInfo card in poolCards)
+                        {
+                            CardId   baseCard = card.Id;
+                            bool     locked   = card.UnlockLevel > Level;
+                            CardInfo shown    = Config.Cards[Progress.VersionOf(baseCard)];
+                            bool     target   = !locked && _swapCard != null && Progress.Deck.Contains(_swapCard);
+                            <div class="ll-slot @(locked ? "ll-slot--locked" : "") @(baseCard == _picked ? "ll-slot--picked" : "") @(target ? "ll-slot--target" : "") @Bought(shown.Id)"
+                                 role="listitem" data-flip="card-@baseCard" data-tap
+                                 data-drag="@(locked ? null : $"card:{baseCard}")" data-side="pool" data-drop="@(locked ? null : $"card:{baseCard}")">
+                                @Fanfare(shown.Id)
+                                <div class="ll-slot__press" role="button" tabindex="0" aria-pressed="@(baseCard == _picked ? "true" : "false")"
+                                     aria-label="@(locked ? $"{shown.Name}, unlocks at level {card.UnlockLevel}" : shown.Name)"
+                                     @onclick="@(() => OnCardClick(baseCard))" @onkeydown="@(key => OnActivateKey(key, () => OnCardClick(baseCard)))">
+                                    <CardView Card="shown" TestId="@($"pool-card-{baseCard}")" Dim="locked" />
+                                </div>
+                                @if (locked)
+                                {
+                                    <span class="ll-slot__lock" data-testid="lock-@baseCard">Level @card.UnlockLevel</span>
+                                }
+                                else
+                                {
+                                    @UpgradeMark(baseCard)
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="ll-loadout">
+                    <span class="ll-loadout__label">Equipped</span>
+                </div>
+                <div class="ll-sockets" role="group" aria-label="Equipped Deeds">
+                    @for (int ndx = 0; ndx < DeedSlots; ndx++)
+                    {
+                        int socket = ndx;
+                        DeedInfo deed = socket < equipped.Count ? Config.Deeds[equipped[socket]] : null;
+                        bool target = _swapDeed != null;
+                        if (deed != null)
+                        {
+                            <div class="ll-socket ll-socket--full @(target ? "ll-socket--target" : "")" data-testid="deed-socket-@socket"
+                                 data-drag="deed:@deed.Id" data-side="socket" data-drop="socket:@socket" data-flip="deed-@deed.Id"
+                                 title="@deed.Text" data-tap
+                                 role="@(target ? "button" : null)" tabindex="@(target ? "0" : null)"
+                                 @onclick="@(() => OnSocketClick(socket))" @onkeydown="@(key => OnActivateKey(key, () => OnSocketClick(socket)))">
+                                <span class="ll-socket__name" data-testid="equipped-@deed.Id">@deed.Name</span>
+                                <span class="ll-socket__text">@deed.Text</span>
+                                <button type="button" class="ll-socket__off" data-nodrag data-testid="deed-off-@deed.Id" aria-label="Take off @deed.Name"
+                                        title="Take it off" @onclick="@(() => TakeOff(deed.Id))" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">×</button>
+                            </div>
+                        }
+                        else
+                        {
+                            @* An empty slot takes a press only while a Deed waits for one; otherwise a Deed is dragged here, or pressed. *@
+                            <div class="ll-socket ll-socket--empty @(target ? "ll-socket--target" : "")" data-testid="deed-socket-@socket"
+                                 data-drop="socket:@socket" role="@(target ? "button" : null)" tabindex="@(target ? "0" : null)"
+                                 @onclick="@(() => OnSocketClick(socket))" @onkeydown="@(key => OnActivateKey(key, () => OnSocketClick(socket)))">
+                                <span class="ll-socket__plus" aria-hidden="true">+</span>
+                                <span>
+                                    <span class="ll-socket__name">Empty slot</span>
+                                    <span class="ll-socket__text">Drag a Deed here, or press one below</span>
+                                </span>
+                            </div>
+                        }
+                    }
+                    @if (Config.NextDeedSlotLevel(Level) is int nextSlot)
+                    {
+                        <div class="ll-socket ll-socket--locked" data-testid="deed-socket-locked" title="Another Deed slot opens at level @nextSlot">
+                            <span class="ll-socket__name">Level @nextSlot</span>
+                            <span class="ll-socket__text">Another slot</span>
+                        </div>
+                    }
+                </div>
+
+                <div class="ll-stock">
+                    <div class="ll-stock__head">
+                        <h2 class="ll-stock__title">Not equipped <b>@trayDeeds.Count</b></h2>
+                        @StatusLine
+                    </div>
+                    <div class="ll-stock__items ll-stock__items--deeds" role="list" aria-label="Deeds not equipped" data-scrolls data-drop="tray:deeds" data-testid="deed-tray">
+                        @foreach (DeedInfo deed in trayDeeds)
+                        {
+                            DeedId id     = deed.Id;
+                            bool   locked = !UnlockedDeed(deed);
+                            bool   picked = _swapDeed == id;
+                            <div class="ll-deed @(locked ? "ll-deed--locked" : "") @(picked ? "ll-deed--picked" : "")" role="listitem"
+                                 data-drag="@(locked ? null : $"deed:{id}")" data-side="tray" data-flip="deed-@id" data-tap>
+                                <button type="button" class="ll-deed__press" data-testid="deed-@id" disabled="@locked"
+                                        title="@(locked ? $"Unlocks at level {deed.UnlockLevel}" : freeSockets > 0 ? "Equip it" : "Equip it in place of another")"
+                                        @onclick="@(() => OnTrayDeedClick(id))">
+                                    <span class="ll-deed__name">@deed.Name</span>
+                                    <span class="ll-deed__text">@deed.Text</span>
+                                </button>
+                                @if (locked)
+                                {
+                                    <span class="ll-deed__tag">Level @deed.UnlockLevel</span>
+                                }
+                            </div>
+                        }
+                        @if (trayDeeds.Count == 0)
+                        {
+                            <p class="ll-stock__empty">Every one of @(Hero.Name)'s Deeds is equipped.</p>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+
+        <aside class="ll-inspect" aria-label="Card" data-testid="inspector">
+            @* The inspector serves the Deck page only. *@
+            @if (_tab == DeckTab.Deck && PickedBase is CardInfo baseInfo)
+            {
+                CardInfo owned   = Config.Cards[Progress.VersionOf(baseInfo.Id)];
+                CardInfo preview = PreviewCard ?? owned;
+                PathState state  = StateOf(preview, owned);
+                bool     inDeck  = Progress.Deck.Contains(baseInfo.Id);
+                bool     locked  = baseInfo.UnlockLevel > Level;
+                <div class="ll-inspect__head">
+                    <h2 class="ll-inspect__title">@preview.Name</h2>
+                    <button type="button" class="ll-inspect__close" aria-label="Close" data-testid="inspect-close" data-back="@(_inspecting && !Swapping ? "" : null)"
+                            @onclick="CloseInspector">×</button>
+                </div>
+                <div class="ll-inspect__scroll">
+                    <div class="ll-inspect__card @Bought(preview.Id)">
+                        @Fanfare(preview.Id)
+                        <CardView Card="preview" TestId="detail-card" Dim="@(state is PathState.Closed or PathState.LevelLocked or PathState.Later)"
+                                  Selected="@(Player.TestDrive == preview.Id ? "Test drive" : null)" />
+                    </div>
+                    <div class="ll-inspect__side">
+                        <p class="ll-inspect__state ll-inspect__state--@state.ToString().ToLowerInvariant()" data-testid="detail-state">@StateText(preview, owned, state)</p>
+
+                        @if (state == PathState.Available)
+                        {
+                            int  cost        = Player.GoldCost(preview);
+                            bool testDriving = Player.TestDrive == preview.Id;
+                            <div class="ll-price" data-testid="price-@preview.Id">
+                                <span class="ll-price__points @(Progress.UpgradePoints < preview.PointCost ? "ll-price--short" : "")"><b>@preview.PointCost</b> @(preview.PointCost == 1 ? "point" : "points")</span>
+                                <span class="ll-price__gold @(Progress.Gold < cost ? "ll-price--short" : "")">
+                                    @if (cost < preview.GoldCost)
+                                    {
+                                        <s>@preview.GoldCost</s>
+                                    }
+                                    <b>@cost</b> gold
+                                </span>
+                            </div>
+                            <div class="ll-inspect__buttons">
+                                <button type="button" class="ll-btn ll-btn--gold" data-testid="buy-@preview.Id"
+                                        disabled="@(!Service.CanExecute(new PlayerUpgradeCard(preview.Id)))"
+                                        title="@BuyTitle(preview, cost)"
+                                        @onclick="@(() => Buy(preview.Id))">Buy</button>
+                                <button type="button" class="ll-btn" data-testid="testdrive-@preview.Id"
+                                        disabled="@(!Service.CanExecute(new PlayerSetTestDrive(testDriving ? null : preview.Id)))"
+                                        title="Try it in the next battle with @Hero.Name. It then costs less gold to buy."
+                                        @onclick="@(() => Service.ExecuteAction(new PlayerSetTestDrive(testDriving ? null : preview.Id)))">
+                                    @(testDriving ? "Stop test drive" : "Test drive")
+                                </button>
+                            </div>
+                        }
+
+                        @if (preview.Id == owned.Id && !locked)
+                        {
+                            bool swapping = _swapCard == baseInfo.Id;
+                            <button type="button" class="ll-btn ll-inspect__swap" data-testid="swap-start" aria-pressed="@(swapping ? "true" : "false")"
+                                    @onclick="@(() => StartCardSwap(baseInfo.Id))">
+                                @(swapping ? "Cancel swap" : inDeck ? "Swap out…" : "Put in the deck…")
+                            </button>
+                        }
+                    </div>
+
+                    <section class="ll-path" aria-label="Upgrade path" data-testid="upgrade-path">
+                        <h3 class="ll-path__heading">Upgrades</h3>
+                        @{ List<CardInfo> forks = Config.UpgradesOf(baseInfo.Id); }
+                        @PathNode(baseInfo, owned, root: true)
+                        @if (forks.Count == 0)
+                        {
+                            <p class="ll-path__none">This card has no upgrades.</p>
+                        }
+                        else
+                        {
+                            <div class="ll-path__forks" style="--forks: @forks.Count">
+                                @foreach (CardInfo fork in forks)
+                                {
+                                    <div class="ll-path__branch">
+                                        @foreach (CardInfo step in Branch(fork))
+                                        {
+                                            @PathNode(step, owned, root: false)
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </section>
+                </div>
+            }
+        </aside>
+        <div class="ll-inspect-scrim" @onclick="CloseInspector"></div>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public MetaplayClientService Service { get; set; }
+    [Parameter] public EventCallback OnBack { get; set; }
+
+    /// <summary>The screen's two pages: the deck with the cards not in it, and the Deeds equipped with those not.</summary>
+    enum DeckTab { Deck, Deeds }
+
+    /// <summary>Where a card stands on its base card's upgrade path, for the player.</summary>
+    enum PathState
+    {
+        /// <summary>The version the player owns.</summary>
+        Owned,
+        /// <summary>An earlier version on the way to the one owned.</summary>
+        Passed,
+        /// <summary>The next upgrade, which the player can buy.</summary>
+        Available,
+        /// <summary>The next upgrade, but the hero's level is too low.</summary>
+        LevelLocked,
+        /// <summary>Further on the path from the one owned: an upgrade in between comes first.</summary>
+        Later,
+        /// <summary>On the other side of a fork that the player has already taken.</summary>
+        Closed,
+    }
+
+    /// <summary>The base card picked last, in the deck or the tray. The screen opens with the first card of the deck.</summary>
+    CardId   _picked;
+    /// <summary>The step of the picked card's upgrade path shown in the inspector, or null for the version owned.</summary>
+    CardId   _preview;
+    DeckTab  _tab;
+    /// <summary>A swap started by a press, waiting for the press on what to trade with: the card to trade, or the Deed to put in a socket.</summary>
+    CardId   _swapCard;
+    DeedId   _swapDeed;
+    /// <summary>The upgrade bought last, hailed with a burst behind it until the next press on a card or a step.</summary>
+    CardId   _bought;
+    /// <summary>The inspector is open over the screen, on a window too small to keep it beside the loadout.</summary>
+    bool     _inspecting;
+
+    ElementReference              _root;
+    IJSInProcessObjectReference   _drag;
+    DotNetObjectReference<DeckScreen> _self;
+    /// <summary>The last change was made with a press, and the next render glides the items to their places.</summary>
+    bool     _glide;
+    bool     _disposed;
+
+    PlayerModel      Player   => Service.PlayerModel;
+    SharedGameConfig Config   => Player.GameConfig;
+    HeroInfo         Hero     => Config.Heroes[Player.SelectedHero];
+    HeroProgress     Progress => Player.Heroes.TryGetValue(Player.SelectedHero, out HeroProgress progress) ? progress : new HeroProgress();
+    int              Level    => Player.LevelOf(Player.SelectedHero);
+
+    CardInfo PickedBase  => _picked != null && Config.Cards.TryGetValue(_picked, out CardInfo card) && card.Hero == Hero.Id ? card : null;
+    CardInfo PreviewCard => _preview != null && Config.Cards.TryGetValue(_preview, out CardInfo card) && card.BaseId == _picked ? card : null;
+
+    /// <summary>The hero's base cards that are not in the deck: those the hero can use first, then the locked ones.</summary>
+    List<CardInfo> PoolCards => Config.BaseCardsOf(Hero.Id).Where(card => !Progress.Deck.Contains(card.Id)).OrderBy(card => card.UnlockLevel > Level).ToList();
+
+    int DeedSlots => Config.DeedSlotsAt(Level);
+    /// <summary>
+    /// The equipped Deeds the hero may still hold. A config change can retire one or raise its level, and such a Deed is
+    /// neither shown nor counted, so the next change also drops it from the account.
+    /// </summary>
+    List<DeedId> Equipped => Player.ResolveDeeds(Hero.Id);
+    bool UnlockedDeed(DeedInfo deed) => deed.IsUnlockedFor(Hero.Id, Level);
+    /// <summary>The hero's Deeds not equipped: those the hero can equip first, then by the level that unlocks them.</summary>
+    List<DeedInfo> TrayDeedsOf(List<DeedId> equipped) => Config.DeedsOf(Hero.Id).Where(deed => !equipped.Contains(deed.Id)).OrderBy(deed => deed.UnlockLevel).ToList();
+
+    bool Swapping => _swapCard != null || _swapDeed != null;
+
+    /// <summary>How many of the deck's cards, as the player owns them, have a step of each kind the hero's cards use.</summary>
+    List<(StepOp Op, int Count)> Profile
+    {
+        get
+        {
+            List<CardInfo> deck = Progress.Deck.Select(id => Config.Cards[Progress.VersionOf(id)]).ToList();
+            return Config.Cards.Values.Where(card => card.Hero == Hero.Id).SelectMany(card => card.Steps).Select(step => step.Op).Distinct()
+                .OrderBy(op => op)
+                .Select(op => (op, deck.Count(card => card.Steps.Any(step => step.Op == op))))
+                .ToList();
+        }
+    }
+
+    static string ProfileTitle(StepOp op, int count)
+        => $"{count} {(count == 1 ? "card" : "cards")} in the deck {(count == 1 ? "has" : "have")} a {op.ToString().ToLowerInvariant()} step";
+
+    /// <summary>Whether the hero can buy an upgrade of this base card now: the next upgrade is open and paid for.</summary>
+    bool CanUpgradeNow(CardId baseCard)
+        => Config.UpgradesOf(Progress.VersionOf(baseCard)).Any(upgrade => Player.IsUpgradeAvailable(upgrade) && Player.CanAfford(upgrade));
+
+    /// <summary>A gold arrow on the corner of a card the hero can upgrade now, so the player sees it without opening each card.</summary>
+    RenderFragment UpgradeMark(CardId baseCard) => __builder =>
+    {
+        if (CanUpgradeNow(baseCard))
+        {
+            <span class="ll-slot__up" data-testid="can-upgrade-@baseCard" title="An upgrade is ready to buy">@CardSymbols.UpArrow</span>
+        }
+    };
+
+    /// <summary>
+    /// The class that pops the card just bought (app.css) on the element holding <paramref name="version"/>, which also
+    /// holds its <see cref="Fanfare"/>. It is set only while the upgrade is new, so each purchase plays it once.
+    /// </summary>
+    string Bought(CardId version) => _bought != null && version == _bought ? "ll-bought" : null;
+
+    /// <summary>A comic burst behind the card just bought, where <paramref name="version"/> is shown.</summary>
+    RenderFragment Fanfare(CardId version) => __builder =>
+    {
+        if (Bought(version) != null)
+        {
+            <span class="ll-burst" aria-hidden="true">@CardSymbols.OneShot</span>
+        }
+    };
+
+    /// <summary>
+    /// What a swap started by a press waits for, with a way to cancel it. The line is always there, at one size, so the
+    /// tray does not move when it changes.
+    /// </summary>
+    RenderFragment StatusLine => __builder =>
+    {
+        <div class="ll-stock__status" role="status" data-testid="tray-status">
+            @if (Swapping)
+            {
+                <span>@SwapPrompt</span>
+                <button type="button" class="ll-stock__cancel" data-testid="swap-cancel" data-back @onclick="CancelSwap">Cancel</button>
+            }
+        </div>
+    };
+
+    /// <summary>The upgrade the player test drives in place of this base card, or null.</summary>
+    CardInfo TestDriveOf(CardId baseCard)
+        => Player.TestDrive != null && Config.Cards.TryGetValue(Player.TestDrive, out CardInfo trial) && trial.BaseId == baseCard ? trial : null;
+
+    string SwapPrompt
+    {
+        get
+        {
+            if (_swapDeed != null)
+                return $"Pick the Deed that {Config.Deeds[_swapDeed].Name} replaces";
+            string name = Config.Cards[Progress.VersionOf(_swapCard)].Name;
+            return Progress.Deck.Contains(_swapCard) ? $"Pick a card to put in for {name}" : $"Pick the deck card that {name} replaces";
+        }
+    }
+
+    /// <summary>The hero's numbers when the screen opened. A number that has changed since pops as it changes (keyed by value).</summary>
+    (int Level, int Points, int Gold) _opened;
+
+    static string Bump(int value, int opened) => value != opened ? "ll-bump" : null;
+
+    protected override void OnInitialized()
+    {
+        _opened = (Level, Progress.UpgradePoints, Progress.Gold);
+        _picked = Progress.Deck.FirstOrDefault();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                IJSInProcessObjectReference drag = await JS.InvokeAsync<IJSInProcessObjectReference>("import", "./deck-drag.js");
+                if (_disposed)
+                {
+                    await drag.DisposeAsync();
+                    return;
+                }
+                _self = DotNetObjectReference.Create(this);
+                await drag.InvokeVoidAsync("attach", _root, _self);
+                _drag = drag;
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+            return;
+        }
+        if (_glide && _drag != null)
+        {
+            _glide = false;
+            _drag.InvokeVoid("glide");
+        }
+    }
+
+    /// <summary>Remember where the items are before a press changes the loadout, so the next render glides them.</summary>
+    void BeforeChange()
+    {
+        _bought = null;
+        if (_drag == null)
+            return;
+        _drag.InvokeVoid("snapshot");
+        _glide = true;
+    }
+
+    /// <summary>
+    /// A drop at the end of a drag (deck-drag.js): an item, "card:id" or "deed:id", let go on a place, "card:id",
+    /// "socket:index" or "tray:deeds". The script decides which drops a drag may make, and glides the items once this
+    /// returns.
+    /// </summary>
+    [JSInvokable]
+    public bool OnDrop(string drag, string drop)
+    {
+        bool done = (Split(drag), Split(drop)) switch
+        {
+            (("card", string card), ("card", string other)) => TradeCards(CardId.FromString(card), CardId.FromString(other)),
+            (("deed", string deed), ("socket", string socket)) when int.TryParse(socket, out int index)
+                => SetDeeds(PutInSocket(DeedId.FromString(deed), index)),
+            (("deed", string deed), ("tray", _)) => SetDeeds(Without(DeedId.FromString(deed))),
+            _ => false,
+        };
+        CancelSwap();
+        StateHasChanged();
+        return done;
+    }
+
+    static (string Kind, string Id) Split(string mark)
+    {
+        int at = mark?.IndexOf(':') ?? -1;
+        return at < 0 ? (null, null) : (mark[..at], mark[(at + 1)..]);
+    }
+
+    /// <summary>
+    /// Trade two cards' places: a card of the deck and one of the tray, which goes into the deck in its place, or two
+    /// cards of the deck. Whether the deck changed.
+    /// </summary>
+    bool TradeCards(CardId a, CardId b)
+    {
+        List<CardId> deck = new List<CardId>(Progress.Deck);
+        int ndxA = deck.IndexOf(a);
+        int ndxB = deck.IndexOf(b);
+        if (ndxA < 0 && ndxB < 0 || a == b)
+            return false;
+        if (ndxA >= 0 && ndxB >= 0)
+            (deck[ndxA], deck[ndxB]) = (deck[ndxB], deck[ndxA]);
+        else if (ndxA >= 0)
+            deck[ndxA] = b;
+        else
+            deck[ndxB] = a;
+        if (!Service.TryExecuteAction(new PlayerSetDeck(Hero.Id, deck)))
+            return false;
+        // The card picked follows the trade: the card that came in is the one the player meant.
+        if (_picked == a && ndxA >= 0 && ndxB < 0)
+            _picked = b;
+        else if (_picked == b && ndxB >= 0 && ndxA < 0)
+            _picked = a;
+        return true;
+    }
+
+    /// <summary>The equipped Deeds with <paramref name="deed"/> in a socket: the Deed there trades places with it, or comes off.</summary>
+    List<DeedId> PutInSocket(DeedId deed, int socket)
+    {
+        List<DeedId> deeds = Equipped;
+        int from = deeds.IndexOf(deed);
+        if (socket >= deeds.Count)
+        {
+            if (from < 0)
+                deeds.Add(deed);
+            return deeds;
+        }
+        if (from >= 0)
+            (deeds[from], deeds[socket]) = (deeds[socket], deeds[from]);
+        else
+            deeds[socket] = deed;
+        return deeds;
+    }
+
+    List<DeedId> Without(DeedId deed)
+    {
+        List<DeedId> deeds = Equipped;
+        deeds.Remove(deed);
+        return deeds;
+    }
+
+    bool SetDeeds(List<DeedId> deeds)
+    {
+        if (deeds.SequenceEqual(Equipped))
+            return false;
+        return Service.TryExecuteAction(new PlayerSetDeeds(Hero.Id, deeds));
+    }
+
+    void TakeOff(DeedId deed)
+    {
+        BeforeChange();
+        SetDeeds(Without(deed));
+        CancelSwap();
+    }
+
+    void OnTrayDeedClick(DeedId deed)
+    {
+        if (_swapDeed == deed)
+        {
+            CancelSwap();
+            return;
+        }
+        List<DeedId> equipped = Equipped;
+        if (equipped.Count < DeedSlots)
+        {
+            BeforeChange();
+            SetDeeds(PutInSocket(deed, equipped.Count));
+            CancelSwap();
+            return;
+        }
+        // Every socket is full: the next press on a socket says which Deed this one replaces.
+        CancelSwap();
+        _swapDeed = deed;
+    }
+
+    void OnSocketClick(int socket)
+    {
+        if (_swapDeed == null)
+            return;
+        BeforeChange();
+        SetDeeds(PutInSocket(_swapDeed, socket));
+        CancelSwap();
+    }
+
+    void ShowTab(DeckTab tab)
+    {
+        if (tab == _tab)
+            return;
+        _tab = tab;
+        CancelSwap();
+        _inspecting = false;
+    }
+
+    void OnCardClick(CardId baseCard)
+    {
+        _bought = null;
+        // A swap trades a deck card with a tray card. A press on a card on the same side picks that card instead.
+        if (_swapCard != null && Progress.Deck.Contains(_swapCard) != Progress.Deck.Contains(baseCard))
+        {
+            BeforeChange();
+            TradeCards(_swapCard, baseCard);
+            CancelSwap();
+            return;
+        }
+        CancelSwap();
+        _picked = baseCard;
+        _preview = null;
+        // Only an inspector that opens over the screen is open: beside the loadout it is always there, and Back and
+        // Escape leave the screen.
+        _inspecting = _drag?.Invoke<bool>("inspectorOverlays") ?? false;
+    }
+
+    void StartCardSwap(CardId baseCard)
+    {
+        if (_swapCard == baseCard)
+        {
+            CancelSwap();
+            return;
+        }
+        CancelSwap();
+        _swapCard = baseCard;
+        // The inspector would cover the cards to pick from on a small window.
+        _inspecting = false;
+    }
+
+    void CancelSwap()
+    {
+        _swapCard = null;
+        _swapDeed = null;
+    }
+
+    void CloseInspector()
+    {
+        _inspecting = false;
+    }
+
+    void OnScreenKey(KeyboardEventArgs key)
+    {
+        if (key.Key != "Escape")
+            return;
+        if (Swapping)
+            CancelSwap();
+        else
+            _inspecting = false;
+    }
+
+    static void OnActivateKey(KeyboardEventArgs key, Action action)
+    {
+        if (key.Key is "Enter" or " ")
+            action();
+    }
+
+    void Buy(CardId upgrade)
+    {
+        Service.ExecuteAction(new PlayerUpgradeCard(upgrade));
+        // The card bought is now the one owned, which the inspector shows, and it is hailed where it lies.
+        _preview = null;
+        _bought  = upgrade;
+    }
+
+    string BuyTitle(CardInfo upgrade, int cost)
+    {
+        if (Progress.UpgradePoints < upgrade.PointCost)
+            return $"Needs {upgrade.PointCost} upgrade {(upgrade.PointCost == 1 ? "point" : "points")}. Each level earns {Config.Global.PointsPerLevel}.";
+        if (Progress.Gold < cost)
+            return $"Needs {cost} gold. Felled bandits drop gold in {Hero.Name}'s battles.";
+        return $"Replace {Config.Cards[Progress.VersionOf(upgrade.BaseId)].Name} with {upgrade.Name} for good";
+    }
+
+    /// <summary>The upgrade and those that follow it, in order, down every path from it.</summary>
+    List<CardInfo> Branch(CardInfo first)
+    {
+        List<CardInfo> steps = new List<CardInfo>();
+        Stack<CardInfo> open = new Stack<CardInfo>();
+        open.Push(first);
+        while (open.Count > 0)
+        {
+            CardInfo step = open.Pop();
+            steps.Add(step);
+            List<CardInfo> next = Config.UpgradesOf(step.Id);
+            for (int ndx = next.Count - 1; ndx >= 0; ndx--)
+                open.Push(next[ndx]);
+        }
+        return steps;
+    }
+
+    /// <summary>The versions from the base card to <paramref name="card"/>, the card included.</summary>
+    List<CardId> Lineage(CardInfo card)
+    {
+        List<CardId> line = new List<CardId>();
+        for (CardInfo at = card; at != null; at = at.IsUpgrade && Config.Cards.TryGetValue(at.Requires, out CardInfo before) ? before : null)
+            line.Add(at.Id);
+        return line;
+    }
+
+    PathState StateOf(CardInfo card, CardInfo owned)
+    {
+        if (card.Id == owned.Id)
+            return PathState.Owned;
+        if (Lineage(owned).Contains(card.Id))
+            return PathState.Passed;
+        if (!Lineage(card).Contains(owned.Id))
+            return PathState.Closed;
+        if (Player.IsUpgradeAvailable(card))
+            return PathState.Available;
+        return card.Requires == owned.Id ? PathState.LevelLocked : PathState.Later;
+    }
+
+    string StateText(CardInfo card, CardInfo owned, PathState state) => state switch
+    {
+        PathState.Owned       => card.IsUpgrade ? "Your upgraded version" : PickedBase is CardInfo b && b.UnlockLevel > Level ? $"Unlocks at level {b.UnlockLevel}" : "The version you own",
+        PathState.Passed      => $"Upgraded to {owned.Name}",
+        PathState.Available   => "Next upgrade",
+        PathState.LevelLocked => $"Next upgrade · needs level {card.RequiredLevel}",
+        PathState.Later       => $"Buy {Config.Cards[card.Requires].Name} first",
+        PathState.Closed      => $"Closed: you took the {owned.Name} path",
+        _                     => "",
+    };
+
+    void PreviewStep(CardInfo card)
+    {
+        _bought  = null;
+        _preview = card.Id == Progress.VersionOf(card.BaseId) ? null : card.Id;
+    }
+
+    /// <summary>One step of the upgrade path: its tier, its name, and how it stands for the player. A press shows it in full.</summary>
+    RenderFragment PathNode(CardInfo card, CardInfo owned, bool root) => __builder =>
+    {
+        PathState state  = StateOf(card, owned);
+        bool      shown  = (PreviewCard ?? owned).Id == card.Id;
+        <button type="button" class="ll-path__node ll-path__node--@state.ToString().ToLowerInvariant() @(shown ? "ll-path__node--shown" : "") @(root ? "ll-path__node--root" : "")"
+                data-testid="path-@card.Id" aria-pressed="@(shown ? "true" : "false")" title="@StateText(card, owned, state)"
+                @onclick="@(() => PreviewStep(card))">
+            <span class="ll-path__stars" aria-label="@(card.Tier == 0 ? "Base card" : $"Tier {card.Tier}")">
+                @if (card.Tier == 0)
+                {
+                    <i>Base</i>
+                }
+                @for (int ndx = 0; ndx < card.Tier; ndx++)
+                {
+                    @CardSymbols.Star
+                }
+            </span>
+            <span class="ll-path__name">@card.Name</span>
+            <span class="ll-path__mark">
+                @switch (state)
+                {
+                    case PathState.Owned:
+                    case PathState.Passed:
+                        @CardSymbols.Check
+                        break;
+                    case PathState.Available:
+                        <b>@card.PointCost pt · @Player.GoldCost(card) g</b>
+                        break;
+                    case PathState.LevelLocked:
+                        <b>Lv @card.RequiredLevel</b>
+                        break;
+                }
+            </span>
+        </button>
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        IJSInProcessObjectReference drag = _drag;
+        _drag = null;
+        if (drag != null)
+        {
+            try
+            {
+                drag.InvokeVoid("detach");
+                await drag.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+        _self?.Dispose();
+    }
+}

@@ -1,0 +1,507 @@
+/* The base styles: the display font, a short element reset, the page frame, the motion toolkit and the styles of
+   WebClientBase's components, whose classes are prefixed mp-. Plain CSS; the game's styles go in the
+   WebClient's app.css, which loads after this file.
+
+   Colours read the theme variables below. A game sets its own in its CSS, which loads after this file, so they
+   apply from the first frame. */
+
+:root {
+    --bg-primary: #121218;
+    --bg-secondary: #1a1a23;
+    --bg-card: #22222d;
+    --bg-hover: #2a2a38;
+    --border-color: rgba(255, 255, 255, 0.06);
+    --text-primary: #f4f4f5;
+    --text-secondary: #a1a1aa;
+    --text-muted: #71717a;
+    --accent-blue: #3b82f6;
+    --accent-green: #22c55e;
+    --accent-amber: #f59e0b;
+    --accent-red: #ef4444;
+}
+
+/* Text uses the system's UI font. The display face, Lilita One, is served from ../fonts/ with its SIL Open Font
+   License text: the original font, only WOFF2-compressed, as the license allows under its reserved name. */
+@font-face {
+    font-family: 'Lilita One';
+    font-display: swap;
+    src: url("../fonts/lilita-one.woff2") format("woff2");
+}
+
+/* Reset: sizes include padding and border, elements have no default spacing, headings and controls take the
+   surrounding text style, and media lay out as blocks. */
+*, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html {
+    line-height: 1.5;
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+}
+
+h1, h2, h3, button, input, select, textarea {
+    font: inherit;
+    color: inherit;
+}
+
+button {
+    border: 0;
+    background: none;
+}
+
+img, svg, video, canvas {
+    display: block;
+    max-width: 100%;
+}
+
+/* Page frame. The window never scrolls, bounces or pulls to refresh, and a double tap does not zoom. */
+html, body, #app {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: manipulation;
+}
+
+/* A game screen, not a document: a long press selects no text and opens no menu, an image cannot be dragged out, and
+   the pointer over text stays an arrow. Controls stay selectable. */
+body {
+    font-family: system-ui, sans-serif;
+    color: var(--text-primary);
+    background: var(--bg-primary);
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    cursor: default;
+}
+
+/* FocusOnNavigate (App.razor) focuses each page's h1 for screen readers. It is not a control, so it gets no focus
+   ring. */
+h1[tabindex="-1"]:focus {
+    outline: none;
+}
+
+button,
+input,
+textarea,
+select {
+    -webkit-user-select: auto;
+    user-select: auto;
+}
+
+img {
+    -webkit-user-drag: none;
+}
+
+/* A page's root element fills this with height: 100%, so it must be a direct child of main. clip, unlike hidden,
+   also keeps focus and scrolling into view from scrolling the screen. */
+.mp-screen {
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    overflow: clip;
+}
+
+/* Smooth, springy transitions */
+button {
+    transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1),
+                filter 0.12s ease,
+                box-shadow 0.15s ease,
+                background 0.15s ease,
+                opacity 0.15s ease;
+}
+
+button:active:not(:disabled) {
+    transform: scale(0.96);
+}
+
+button:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.2);
+}
+
+/* Selection */
+::selection {
+    background: rgba(59, 130, 246, 0.3);
+}
+
+/* Blazor error UI */
+#blazor-error-ui {
+    display: none;
+    position: fixed;
+    bottom: 0;
+    width: 100%;
+    padding: 0.75rem 1rem;
+    background: var(--accent-red, #ef4444);
+    color: white;
+    z-index: 1000;
+    font-size: 0.875rem;
+}
+
+#blazor-error-ui .dismiss {
+    cursor: pointer;
+    position: absolute;
+    right: 1rem;
+    top: 50%;
+    transform: translateY(-50%);
+}
+
+#blazor-error-ui .reload {
+    color: white;
+    text-decoration: underline;
+    margin-left: 0.5rem;
+}
+
+/* ===========================================================================
+   Motion toolkit — reusable entrance + idle animations (Supercell-style juice)
+   Spring easing gives a slight overshoot so things "land" with weight. Keep
+   durations snappy; UIs should feel alive, never sluggish. The game UI uses them
+   via the .animate-* classes.
+   =========================================================================== */
+:root {
+    /* The theme is dark, so the browser draws focus rings, scrollbars and form controls in dark-scheme colours. */
+    color-scheme: dark;
+    --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Chunky rounded display face for hero numbers, titles and primary CTAs.
+   Body copy stays in the system font (set on body above). */
+.font-display {
+    font-family: 'Lilita One', system-ui, sans-serif;
+    letter-spacing: 0.01em;
+}
+
+@keyframes mp-pop-in {
+    0%   { opacity: 0; transform: scale(0.85); }
+    60%  { opacity: 1; transform: scale(1.03); }
+    100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes mp-fade-in {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+}
+
+@keyframes mp-float {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(-6px); }
+}
+
+@keyframes mp-pulse-glow {
+    0%, 100% { box-shadow: 0 8px 24px -6px var(--glow-color, rgba(245,197,66,0.6)),
+                           inset 0 1px 0 rgba(255,255,255,0.35); }
+    50%      { box-shadow: 0 12px 34px -4px var(--glow-color, rgba(245,197,66,0.95)),
+                           inset 0 1px 0 rgba(255,255,255,0.35); }
+}
+
+@keyframes mp-count-pop {
+    0%   { transform: scale(1.18); }
+    100% { transform: scale(1); }
+}
+
+.animate-pop-in    { animation: mp-pop-in 0.30s var(--ease-spring) both; }
+.animate-fade-in   { animation: mp-fade-in 0.20s ease both; }
+.animate-float     { animation: mp-float 4.5s ease-in-out infinite; }
+.animate-count-pop { animation: mp-count-pop 0.22s var(--ease-spring); }
+
+/* Glossy, tactile button: top highlight, solid bottom "lip" for depth, springy
+   press that sinks into the lip. Apply alongside your colour/background. */
+.btn-glossy {
+    position: relative;
+    box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35),
+                0 8px 18px -6px rgba(0, 0, 0, 0.55),
+                inset 0 1px 0 rgba(255, 255, 255, 0.30);
+}
+.btn-glossy:active:not(:disabled) {
+    transform: translateY(3px) scale(0.99);
+    box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35),
+                0 3px 10px -6px rgba(0, 0, 0, 0.55),
+                inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+/* Accessibility: honour reduced-motion. Entrance animations resolve instantly
+   (both/forwards keeps the final state); idle loops are silenced. */
+@media (prefers-reduced-motion: reduce) {
+    .animate-pop-in,
+    .animate-fade-in,
+    .animate-count-pop {
+        animation-duration: 0.001s;
+    }
+    .animate-float {
+        animation: none;
+    }
+}
+
+/* ===========================================================================
+   WebClientBase's components
+   =========================================================================== */
+
+/* Buttons, such as the connection overlay's. */
+.mp-button {
+    padding: 0.5rem 1rem;
+    border-radius: 0.5rem;
+    background: var(--accent-blue);
+    color: white;
+    font-weight: 500;
+}
+
+/* A spinning ring in the accent colour. Reduced motion slows it down but keeps it turning, because it shows that
+   something is in progress. */
+.mp-spinner {
+    width: 1.75rem;
+    height: 1.75rem;
+    border: 3px solid var(--accent-blue);
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: mp-spin 0.75s linear infinite;
+}
+
+@keyframes mp-spin {
+    to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mp-spinner {
+        animation-duration: 3s;
+    }
+}
+
+/* Startup screen: index.html's until the client runs, then StartupSplash.razor's until the first session has a
+   player. It covers the window wherever a page renders it, so nothing moves when the client takes over, and lets
+   clicks through to what is under it. */
+.mp-startup {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+    pointer-events: none;
+}
+
+/* index.html's screen fades in after a short delay, so a fast start does not flash it. */
+.mp-startup--delayed {
+    animation: mp-fade-in 0.3s ease 0.4s both;
+}
+
+/* The download's progress, which startup-progress.js sets in --mp-startup-progress (0 to 1). StartupSplash shows
+   it full: the download is done. */
+.mp-startup__bar {
+    width: min(12rem, 60%);
+    height: 0.25rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+    overflow: hidden;
+}
+
+.mp-startup__bar::after {
+    content: "";
+    display: block;
+    height: 100%;
+    background: var(--accent-blue);
+    transform: scaleX(var(--mp-startup-progress, 0));
+    transform-origin: left;
+    transition: transform 0.2s linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mp-startup--delayed {
+        animation-duration: 0.001s;
+    }
+}
+
+/* Connection warning (ConnectionWarning.razor). Clicks pass through it to the game. Its animations move only
+   transform and opacity, so they run on the compositor and never lay out or repaint the page. */
+.mp-conn-warning {
+    position: fixed;
+    inset: calc(env(safe-area-inset-top, 0px) + 0.75rem) 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    width: max-content;
+    max-width: calc(100vw - 2rem);
+    margin: 0 auto;
+    padding: 0.5rem 1rem 0.5rem 0.75rem;
+    overflow: visible;
+    border: 1px solid var(--accent-amber);
+    border-radius: 999px;
+    background: var(--bg-card);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-amber) 20%, transparent), 0 6px 20px rgba(0, 0, 0, 0.45);
+    color: var(--text-primary);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.3;
+    pointer-events: none;
+    animation: mp-conn-warning-in 0.35s var(--ease-spring) both;
+}
+
+/* The amber dot, with a ring that keeps pulsing out of it while the warning shows. */
+.mp-conn-warning__signal {
+    position: relative;
+    flex: none;
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 50%;
+    background: var(--accent-amber);
+}
+
+.mp-conn-warning__signal::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: var(--accent-amber);
+    animation: mp-conn-warning-ping 1.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@keyframes mp-conn-warning-in {
+    from { opacity: 0; transform: translateY(-150%); }
+}
+
+@keyframes mp-conn-warning-ping {
+    from { opacity: 0.75; transform: scale(1); }
+    to   { opacity: 0; transform: scale(2.6); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mp-conn-warning,
+    .mp-conn-warning__signal::after {
+        animation: none;
+    }
+}
+
+/* GameDialog.razor: the dialog element covers the window and dims it, and centers its content, the panel. A game
+   restyles it with its own class. The :where keeps the open rule as weak as that class. Set no display on it,
+   because display is what hides a closed dialog. */
+.mp-dialog {
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 1rem;
+    border: 0;
+    background: rgba(0, 0, 0, 0.6);
+    color: inherit;
+}
+
+.mp-dialog:where([open]) {
+    display: grid;
+    place-items: center;
+}
+
+.mp-dialog::backdrop {
+    background: none;
+}
+
+/* Connection overlay (ConnectionOverlay.razor): a dialog while the session is lost. */
+.mp-conn-dialog__panel {
+    width: min(24rem, 100%);
+    padding: 1.5rem;
+    border: 1px solid var(--border-color);
+    border-radius: 1rem;
+    background: var(--bg-card);
+    color: var(--text-secondary);
+    text-align: center;
+}
+
+.mp-conn-dialog__panel > * + * {
+    margin-top: 0.75rem;
+}
+
+.mp-conn-dialog .mp-spinner {
+    margin-inline: auto;
+}
+
+.mp-conn-dialog h2 {
+    color: var(--text-primary);
+    font-size: 1.375rem;
+}
+
+.mp-conn-dialog__actions {
+    display: flex;
+    justify-content: center;
+    gap: 0.5rem;
+    padding-top: 0.5rem;
+}
+
+/* The not-found and error pages. */
+.mp-page {
+    padding: 4rem 1.5rem 1.5rem;
+    color: var(--text-secondary);
+}
+
+.mp-page--centered {
+    text-align: center;
+}
+
+.mp-page h1 {
+    margin-bottom: 0.5rem;
+    color: var(--text-primary);
+    font-size: 1.25rem;
+    font-weight: 600;
+}
+
+.mp-error {
+    padding: 1.5rem;
+    border: 1px solid var(--border-color);
+    border-radius: 0.5rem;
+    background: var(--bg-card);
+}
+
+.mp-error h1 {
+    color: var(--accent-red);
+}
+
+.mp-error__small {
+    margin-top: 1rem;
+    color: var(--text-muted);
+    font-size: 0.875rem;
+}
+
+.mp-error code {
+    padding: 0.125rem 0.375rem;
+    border-radius: 0.25rem;
+    background: var(--bg-hover);
+}
+
+.mp-error section {
+    margin-top: 1.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border-color);
+}
+
+.mp-error h3 {
+    color: var(--text-primary);
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+
+.mp-error section .mp-error__small {
+    margin-top: 0.5rem;
+}

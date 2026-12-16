@@ -1,0 +1,205 @@
+@using Game.Logic
+@using System.Diagnostics
+@using WebClient.Services
+@implements IDisposable
+@* The post-battle tally, which plays once when a battle's end has been shown. The tier the tale reached slams in, the
+   score ledger counts up to the final score on a track of the island's tiers, and then each of the player's heroes
+   takes its Renown: the bar fills, a level gained bursts, and what the level opened pops in under it. The gold the
+   party looted counts into each hero's purse at the same time. Skip jumps to the end. Every part is laid out from the
+   start, hidden until its moment (Later), and Skip is hidden in place at the end, so the window keeps its size and
+   place while it plays. It renders only itself while it plays, on its own timer, and stops when the sequence ends. It is
+   a dialog the player cannot dismiss: Return home answers it. *@
+
+@{
+    // The clock moves while a render runs: read it once, so the parts that follow the end agree.
+    bool done = Done;
+}
+<GameDialog Class="ll-tally-backdrop" aria-label="Battle result" data-back-scope>
+    <div class="ll-tally" tabindex="-1" autofocus data-testid="result" data-done="@(done ? "true" : null)">
+        <header class="ll-tally__head">
+            <div class="ll-tally__tag@(Later(TagAt))">@CardText.Outcome(Tally.Outcome)@(Tally.IslandName.Length > 0 ? $" · {Tally.IslandName}" : "")</div>
+            <div class="@($"ll-tally__tier ll-tally__tier--{Tally.Tier.ToString().ToLowerInvariant()}{Later(TierAt)}")" data-testid="result-tier">@CardText.Tier(Tally.Tier)</div>
+        </header>
+
+        @if (Tally.Lines.Count > 0)
+        {
+            @* The ledger arrives whole with the tier, its labels and the empty track with it, and each value pops in at its moment. *@
+            <section class="ll-tally__ledger@(Later(TierAt))" aria-label="Score">
+                @for (int ndx = 0; ndx < Tally.Lines.Count; ndx++)
+                {
+                    TallyLine line = Tally.Lines[ndx];
+                    <div class="ll-tally__line">
+                        <span>@line.Label</span>
+                        <span class="ll-tally__dots"></span>
+                        <b class="@Later(LineAt(ndx))">@line.Value</b>
+                    </div>
+                }
+                <div class="ll-tally__line ll-tally__line--total">
+                    <span>Final score</span>
+                    <span class="ll-tally__dots"></span>
+                    <b class="@Later(ScoreAt)" data-testid="result-score">@TallyMath.CountUp(0, Tally.FinalScore, TallyMath.Progress(Now, ScoreAt, ScoreEnd))</b>
+                </div>
+                @if (Tally.LegendScore > 0)
+                {
+                    <div class="ll-tally__track" aria-hidden="true">
+                        <div class="ll-tally__track-fill" style="transform: scaleX(@Fraction(TallyMath.EaseOut(TallyMath.Progress(Now, TrackAt, TrackEnd)) * Math.Min(Tally.FinalScore, TrackTop) / (double)TrackTop))"></div>
+                        @foreach ((string name, int score) in Thresholds)
+                        {
+                            <div class="ll-tally__tick @(Tally.FinalScore >= score ? "ll-tally__tick--reached" : "")" style="left: @Fraction(score * 100.0 / TrackTop, 100)%">
+                                <span>@name @score</span>
+                            </div>
+                        }
+                    </div>
+                }
+            </section>
+        }
+
+        <section class="ll-tally__heroes ll-tally__heroes--@Tally.Heroes.Count">
+            @foreach (TallyHero hero in Tally.Heroes)
+            {
+                LevelBarState bar = TallyMath.LevelBar(Tally.LevelTotals, hero.TotalBefore, hero.Renown, PourProgress);
+                // The chip drains into the bar while the Renown pours, then shows what was paid.
+                int left = PourProgress >= 1 ? hero.Renown : hero.Renown - (bar.Total - hero.TotalBefore);
+                <div class="ll-tally-hero" style="--hero: var(--hero-@hero.Hero)" data-testid="tally-@hero.Hero">
+                    <div class="ll-tally-hero__portrait">
+                        <img src="art/@(hero.Hero).png" alt="" />
+                    </div>
+                    <div class="ll-tally-hero__body">
+                        <div class="ll-tally-hero__top">
+                            <span class="ll-tally-hero__name">@hero.Name</span>
+                            @if (hero.Renown > 0)
+                            {
+                                @* The amount is as wide as the full amount throughout, so the chip holds still while it drains. *@
+                                <span class="ll-tally-hero__renown@(Later(ChipsAt))" data-testid="result-renown">+<b style="min-width: @(hero.Renown.ToString().Length)ch">@left</b> Renown</span>
+                            }
+                            @* At the strip's right edge, and as wide as the final amount from the start, so it holds still while
+                               the Renown chip pops in and drains beside it. *@
+                            <span class="ll-tally-hero__purse" title="The hero's gold, for their upgrades">
+                                @CardSymbols.Coin
+                                <b data-testid="purse-@hero.Hero" style="min-width: @((hero.GoldBefore + Tally.Gold).ToString().Length)ch">@TallyMath.CountUp(hero.GoldBefore, hero.GoldBefore + Tally.Gold, GoldProgress)</b>
+                            </span>
+                        </div>
+                        <div class="ll-tally-hero__level">
+                            <div class="ll-tally-hero__badge">
+                                @if (bar.Level > hero.LevelBefore)
+                                {
+                                    <span class="ll-tally-hero__burst" @key="bar.Level">@CardSymbols.LevelBurst</span>
+                                }
+                                <span class="ll-tally-hero__hex">@CardSymbols.LevelBadge</span>
+                                <span class="ll-tally-hero__num" data-testid="tally-level-@hero.Hero">@bar.Level</span>
+                            </div>
+                            <div class="ll-tally-hero__bar-wrap">
+                                <div class="ll-tally-hero__bar"><div style="transform: scaleX(@Fraction(bar.Fill))"></div></div>
+                                <div class="ll-tally-hero__bar-text">
+                                    <span>Level @bar.Level</span>
+                                    <span>@bar.Text</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="ll-tally-hero__unlocks">
+                            @for (int ndx = 0; ndx < hero.Unlocks.Count; ndx++)
+                            {
+                                TallyUnlock unlock = hero.Unlocks[ndx];
+                                <span class="@($"ll-tally-chip ll-tally-chip--{unlock.Style}{Later(UnlockAt(ndx))}")"><b>@unlock.Kind</b> @unlock.Text</span>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+        </section>
+
+        <footer class="ll-tally__foot">
+            <div class="ll-tally__looted">
+                @if (Tally.Gold > 0)
+                {
+                    <span class="ll-tally__loot@(Later(ChipsAt))" data-testid="result-gold">+@Tally.Gold gold looted@(Tally.Heroes.Count > 1 ? ", to each hero" : "")</span>
+                }
+            </div>
+            @* Hidden in place once the tally ends, so the foot keeps its size. *@
+            <button type="button" class="ll-btn ll-tally__skip@(done ? " ll-tally__later" : "")" data-testid="tally-skip" disabled="@done" @onclick="Skip">Skip</button>
+            <button type="button" class="ll-btn ll-btn--gold ll-btn--big" data-testid="return-home" @onclick="OnDone">Return home</button>
+        </footer>
+    </div>
+</GameDialog>
+
+@code {
+    [Parameter, EditorRequired] public BattleTally Tally { get; set; }
+    [Parameter] public EventCallback OnDone { get; set; }
+
+    // The sequence, in milliseconds from the start.
+    const double TagAt    = 100;
+    const double TierAt   = 350;
+    const double LinesAt  = 900;
+    const double LineGap  = 350;
+    const double ScoreMs  = 700;
+    const double TrackMs  = 700;
+    const double PourMs   = 2000;
+    const double GoldMs   = 1400;
+    const double UnlockGap = 300;
+
+    // The first value pops in a beat after the ledger.
+    double LineAt(int ndx) => LinesAt + 250 + ndx * LineGap;
+    double ScoreAt    => LineAt(Tally.Lines.Count);
+    double ScoreEnd   => ScoreAt + ScoreMs;
+    double TrackAt    => ScoreEnd + 100;
+    double TrackEnd   => TrackAt + TrackMs;
+    // A tally with no ledger, as for an abandoned battle, pours straight after the tier.
+    double PourAt     => (Tally.Lines.Count > 0 ? TrackEnd : TierAt) + 300;
+    // The Renown chips and the loot line arrive just before the pour.
+    double ChipsAt    => PourAt - 200;
+    double PourEnd    => PourAt + PourMs;
+    double GoldEnd    => PourAt + GoldMs;
+    double UnlockAt(int ndx) => PourEnd + 300 + ndx * UnlockGap;
+    double EndAt      => UnlockAt(Tally.Heroes.Count == 0 ? 0 : Tally.Heroes.Max(hero => hero.Unlocks.Count)) + 200;
+
+    double PourProgress => TallyMath.Progress(Now, PourAt, PourEnd);
+    double GoldProgress => TallyMath.Progress(Now, PourAt, GoldEnd);
+    bool   Done         => Now >= EndAt;
+
+    /// <summary>The class that keeps a part hidden, in its place, until its moment at the given time.</summary>
+    string Later(double at) => Now >= at ? "" : " ll-tally__later";
+
+    /// <summary>The track's right end: a little past the Legend threshold, so a Legend's fill does not touch the edge.</summary>
+    int TrackTop => Tally.LegendScore * 110 / 100;
+
+    IEnumerable<(string, int)> Thresholds => new[] { ("Footnote", Tally.FootnoteScore), ("Song", Tally.SongScore), ("Legend", Tally.LegendScore) };
+
+    // A number for an inline style, clamped to a fraction, in the format CSS reads whatever the browser's culture.
+    static string Fraction(double value, double max = 1) => Math.Clamp(value, 0, max).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+
+    readonly Stopwatch _clock = Stopwatch.StartNew();
+    readonly CancellationTokenSource _stop = new CancellationTokenSource();
+    double _skippedTo;
+
+    double Now => Math.Max(_clock.Elapsed.TotalMilliseconds, _skippedTo);
+
+    protected override void OnInitialized() => _ = PlayAsync();
+
+    async Task PlayAsync()
+    {
+        using PeriodicTimer timer = new PeriodicTimer(TimeSpan.FromMilliseconds(33));
+        // Read once: Dispose disposes the source, and a tick already under way would read it after.
+        CancellationToken stop = _stop.Token;
+        try
+        {
+            while (!Done && await timer.WaitForNextTickAsync(stop))
+                await InvokeAsync(StateHasChanged);
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    void Skip()
+    {
+        _skippedTo = EndAt;
+        _stop.Cancel();
+    }
+
+    public void Dispose()
+    {
+        _stop.Cancel();
+        _stop.Dispose();
+    }
+}

@@ -1,0 +1,22 @@
+Id #key,Name,Blurb,RequiredLevel,FootnoteScore,SongScore,LegendScore,Rows[],Waves[]
+agora,Agora of Lost Urns,A market square the bandits use as a storeroom. Open ground and little cover.,1,40,110,200,___..##...T.,guard@e slinger@f guard@a
+,,,,,,,___1....eT.a,guard@b guard@d slinger@a
+,,,,,,,___.~~......,captain@b slinger@a guard@c
+,,,,,,,___......##b,boss@b guard@a slinger@c
+,,,,,,,___#....#...,captain@a captain@c slinger@b slinger@d guard@c
+,,,,,,,___2......~~,captain@b captain@d guard@a guard@c slinger@c slinger@a
+,,,,,,,___..d.T.f.c,
+stair,The Drowned Stair,A flooded stairway splits the island. Crossing the water is slow.,1,40,110,200,a..~~...b,guard@b slinger@e
+,,,,,,,...~~~...,guard@a guard@c slinger@e
+,,,,,,,.T.~~.#..,captain@c slinger@b guard@d
+,,,,,,,1...~...c,boss@c guard@b slinger@d
+,,,,,,,..#...T..,captain@b captain@e slinger@a slinger@e guard@c
+,,,,,,,2..~~....,captain@c captain@a guard@e guard@b slinger@b slinger@d
+,,,,,,,d..~~~..e,
+court,Court of King Braggas,The bandit king holds court around a ruined well. He arrives early here.,3,50,130,230,.a..#..b.,guard@b slinger@a
+,,,,,,,.T.....T.,captain@b guard@c slinger@d
+,,,,,,,...~~~...,boss@c guard@a slinger@b
+,,,,,,,1.~###~.c,captain@a slinger@b guard@d guard@c
+,,,,,,,...~~~...,captain@b captain@d slinger@a slinger@c guard@d
+,,,,,,,2T.....T.,captain@c captain@a guard@b guard@d slinger@b slinger@d
+,,,,,,,.d..#..e.,

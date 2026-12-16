@@ -1,0 +1,47 @@
+@using Game.Logic
+@* The muster: the party gathers before the fight. There is nothing to choose here. The battle starts as soon as every
+   player has arrived, or when the clock under the title runs out, and then the sidekick covers a player who never
+   came. *@
+
+<div class="ll-muster" data-testid="muster">
+    <h2 class="ll-muster__title">The party gathers</h2>
+    <Ticker>
+        @if (Service.Battle.LiveModel?.Pacing.DeadlineKind == BattleDeadlineKind.Muster && Service.Battle.SecondsLeft is int seconds)
+        {
+            <span class="ll-clock @(seconds <= 10 ? "ll-clock--late" : "")" data-testid="hud-clock">Starts in @CardText.Clock(seconds)</span>
+        }
+    </Ticker>
+    <div class="ll-muster__seats">
+        @for (int seatIndex = 0; seatIndex < Model.Seats.Count; seatIndex++)
+        {
+            BattleSeat seat = Model.Seats[seatIndex];
+            HeroInfo hero = Model.Content.Heroes[seat.Hero];
+            bool here = seat.Kind == SeatKind.Sidekick || seat.HasArrived || seat.IsCovered;
+            bool mine = Service.Battle.MySeats.Contains(seatIndex);
+            <div class="ll-seat @(mine ? "ll-seat--me" : "") @(here ? "" : "ll-seat--waiting")" data-testid="seat-@seatIndex">
+                <img src="art/@(seat.Hero).png" alt="" />
+                <span class="ll-seat__hero">@hero.Name</span>
+                <span class="ll-seat__level">Level @seat.Level</span>
+                <span>@seat.Name@(mine ? " (you)" : "")</span>
+                <span class="ll-pill @(here ? "ll-pill--ok" : "")">@SeatStatus(seat)</span>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public MetaplayClientService Service { get; set; }
+
+    // The battle as the board shows it; see BattlePresenter.Shown.
+    BattleModel Model => Service.Battle.Shown;
+
+    static string SeatStatus(BattleSeat seat)
+    {
+        if (seat.Kind == SeatKind.Sidekick)
+            return "Sidekick (CPU)";
+        // During the muster, a covered seat whose player never arrived was declined: that player is not coming.
+        if (seat.IsCovered)
+            return seat.HasArrived ? "Away, the sidekick covers" : "Not coming, the sidekick plays";
+        return seat.IsConnected ? "Connected" : seat.HasArrived ? "Disconnected" : "On the way";
+    }
+}

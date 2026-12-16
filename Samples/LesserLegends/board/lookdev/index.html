@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lesser Legends: 3D look test</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #17162f;
+      }
+      #scene {
+        width: 100vw;
+        height: 100vh;
+      }
+      #plate {
+        position: fixed;
+        left: 16px;
+        top: 16px;
+        padding: 10px 14px;
+        background: #fff0c9;
+        color: #17162f;
+        border: 3px solid #17162f;
+        border-radius: 4px;
+        box-shadow: 5px 5px 0 #17162f;
+        font:
+          700 13px/1.5 system-ui,
+          sans-serif;
+        letter-spacing: 0.04em;
+      }
+      #plate b {
+        color: #e75b3a;
+      }
+      #plate kbd {
+        background: #17162f;
+        color: #fff0c9;
+        border-radius: 3px;
+        padding: 0 5px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="scene"></div>
+    <div id="plate"></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

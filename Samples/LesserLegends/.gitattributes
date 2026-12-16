@@ -1,0 +1,5 @@
+# The builds of the board and of the page's scripts are committed, and their tests (board/build/build.test.ts,
+# WebClient/scripts/build.test.ts) compare them byte for byte with a fresh build, which writes LF line endings. Checking
+# them out with CRLF, as Git for Windows does by default, would fail those tests.
+WebClient/wwwroot/board/** -text
+WebClient/wwwroot/*.js -text

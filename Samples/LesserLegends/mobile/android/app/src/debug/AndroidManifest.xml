@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- Merged into the debug build only. A debug build may reach a game server on the developer's machine, which answers
+     over plain http and ws (the local option of mobile/bundle.py). A release build has no network security config, so it reaches
+     its environment over TLS only. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application
+        android:networkSecurityConfig="@xml/network_security_config"
+        tools:replace="android:networkSecurityConfig" />
+</manifest>

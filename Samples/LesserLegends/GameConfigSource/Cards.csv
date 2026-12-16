@@ -1,0 +1,59 @@
+Id #key,Hero,Name,Wind,UnlockLevel,Steps,Exhaust,Base,Requires,Tier,Gold,Points,RequiredLevel,Archetype
+// Thessa: base cards
+ic1,thessa,Clear the Square,None,1,move 2; attack 2 area,,,,,,,,
+ic2,thessa,No Wall Holds,None,1,move 4 jump; draw 1,,,,,,,,
+ic3,thessa,Bell-Ringer,None,1,move 1; attack 2 push 2,,,,,,,,
+ic4,thessa,Measured Force,None,1,attack 3 range 3,,,,,,,,
+ic5,thessa,Gatebreaker,None,1,move 3; attack 3 push 1,,,,,,,,
+ic6,thessa,Make an Entrance,None,1,move 3; attack 2,,,,,,,,
+ic7,thessa,Bronze Thunder,None,1,attack 5 range 3,true,,,,,,,
+ic8,thessa,Swing the Gate,None,1,move 1; attack 4 area,true,,,,,,,
+ic9,thessa,Stand Behind Me,None,1,move 2; heal 3 range 1; shield 2,,,,,,,,
+ic10,thessa,Mason's Temper,None,1,move 1; attack 2 targets 2,,,,,,,,
+// Thessa: cards unlocked by level
+ic11,thessa,Keystone,None,2,attack 3; heal 2 range 0,,,,,,,,
+ic12,thessa,Door Slam,None,4,move 2; attack 2 push 3,,,,,,,,
+ic13,thessa,Hold the Line,None,6,shield 4; heal 3 range 0,true,,,,,,,
+ic14,thessa,Raise the Lintel,None,8,move 3; attack 6,true,,,,,,,
+// Thessa: upgrades
+ic1a,thessa,Sweep the Square,None,,move 2; attack 3 area,,ic1,ic1,1,30,1,1,Striker
+ic1b,thessa,Clear a Path,None,,move 3; attack 2 area push 1,,ic1,ic1,1,30,1,1,Control
+ic3a,thessa,Tolling Bell,None,,move 1; attack 2 push 3,,ic3,ic3,1,30,1,1,Control
+ic3b,thessa,Clapper,None,,move 1; attack 3 push 2,,ic3,ic3,1,30,1,1,Striker
+ic3a2,thessa,Great Tolling,None,,move 2; attack 3 push 3,,ic3,ic3a,2,60,2,5,Control
+ic3b2,thessa,Iron Clapper,None,,move 1; attack 4 push 2,,ic3,ic3b,2,60,2,5,Striker
+ic3a3,thessa,Cathedral Bell,None,,move 2; attack 4 push 4,,ic3,ic3a2,3,120,3,9,Control
+ic3b3,thessa,Bell-Breaker,None,,move 2; attack 5 push 2,,ic3,ic3b2,3,120,3,9,Striker
+ic4a,thessa,Long Measure,None,,attack 3 range 4,,ic4,ic4,1,30,1,1,Reach
+ic4b,thessa,Full Measure,None,,attack 4 range 3,,ic4,ic4,1,30,1,1,Striker
+ic9a,thessa,Bulwark,None,,move 2; heal 3 range 1; shield 4,,ic9,ic9,1,30,1,1,Warden
+ic9b,thessa,Shield Wall,None,,move 3; heal 4 range 2; shield 2,,ic9,ic9,1,30,1,1,Warden
+// Evadne: base cards
+ew1,evadne,Falling Stars,South,1,attack 2 range 3 targets 2,,,,,,,,
+ew2,evadne,Cold Horizon,North,1,move 2; attack 2 area push 1,,,,,,,,
+ew3,evadne,Solar Lance,South,1,attack 5 range 4,true,,,,,,,
+ew4,evadne,Weightless,East,1,move 3 jump,,,,,,,,
+ew5,evadne,Constellation Line,West,1,attack 3 range 3,,,,,,,,
+ew6,evadne,Sheltering Gale,West,1,attack 2 range 3; heal 2 range 2,,,,,,,,
+ew7,evadne,Bring Down the Sky,South,1,attack 3 range 4 targets 3,true,,,,,,,
+ew8,evadne,Between Two Gusts,East,1,move 2 jump; attack 2 range 3,,,,,,,,
+ew9,evadne,Late Delivery,West,1,move 2; heal 3 range 3,,,,,,,,
+ew10,evadne,North Wind's Shove,North,1,attack 2 range 2 push 2; draw 1,,,,,,,,
+// Evadne: cards unlocked by level
+ew11,evadne,Borrowed Breeze,East,2,move 2; draw 1,,,,,,,,
+ew12,evadne,Four Corners,North,4,attack 2 range 3 targets 2 push 1; heal 2 range 2,,,,,,,,
+ew13,evadne,Tailwind,East,6,move 5 jump; heal 4 range 3,true,,,,,,,
+ew14,evadne,Eye of the Storm,South,8,move 2; attack 4 area push 2,true,,,,,,,
+// Evadne: upgrades
+ew1a,evadne,Meteor Shower,South,,attack 2 range 3 targets 3,,ew1,ew1,1,30,1,1,Storm
+ew1b,evadne,Falling Sky,South,,attack 3 range 3 targets 2,,ew1,ew1,1,30,1,1,Striker
+ew1a2,evadne,Meteor Storm,South,,attack 3 range 3 targets 3,,ew1,ew1a,2,60,2,5,Storm
+ew1b2,evadne,Sky's Weight,South,,attack 4 range 4 targets 2,,ew1,ew1b,2,60,2,5,Striker
+ew1a3,evadne,Starfall,South,,move 1; attack 3 range 4 targets 4,,ew1,ew1a2,3,120,3,9,Storm
+ew1b3,evadne,The Sky Entire,South,,move 1; attack 5 range 4 targets 2,,ew1,ew1b2,3,120,3,9,Striker
+ew2a,evadne,Far Horizon,North,,move 2; attack 2 area push 2,,ew2,ew2,1,30,1,1,Control
+ew2b,evadne,Hard Horizon,North,,move 2; attack 3 area push 1,,ew2,ew2,1,30,1,1,Striker
+ew5a,evadne,Long Line,West,,attack 3 range 4,,ew5,ew5,1,30,1,1,Reach
+ew5b,evadne,Bright Line,West,,attack 4 range 3,,ew5,ew5,1,30,1,1,Striker
+ew6a,evadne,Warm Gale,West,,attack 2 range 3; heal 3 range 3,,ew6,ew6,1,30,1,1,Warden
+ew6b,evadne,Biting Gale,West,,attack 3 range 3; heal 2 range 2,,ew6,ew6,1,30,1,1,Striker

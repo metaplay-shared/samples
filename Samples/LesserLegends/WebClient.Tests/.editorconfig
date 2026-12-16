@@ -1,0 +1,7 @@
+# A page evaluation without a time limit is an error (BannedSymbols.txt).
+[*.cs]
+dotnet_diagnostic.RS0030.severity = error
+
+# ClientHealth.cs is the starter project's own file. Its one evaluation runs in GamePageTest's teardown, which bounds it.
+[ClientHealth.cs]
+dotnet_diagnostic.RS0030.severity = none

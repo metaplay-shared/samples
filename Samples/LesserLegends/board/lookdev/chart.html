@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lesser Legends: sea chart look test</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #17162f;
+        font-family: system-ui, sans-serif;
+      }
+      #scene {
+        width: 100vw;
+        height: 100vh;
+      }
+      #plate {
+        position: fixed;
+        right: 16px;
+        top: 16px;
+        padding: 10px 14px;
+        background: #fff0c9;
+        color: #17162f;
+        border: 3px solid #17162f;
+        border-radius: 4px;
+        box-shadow: 5px 5px 0 #17162f;
+        font:
+          700 13px/1.5 system-ui,
+          sans-serif;
+        letter-spacing: 0.04em;
+      }
+      #plate kbd {
+        background: #17162f;
+        color: #fff0c9;
+        border-radius: 3px;
+        padding: 0 5px;
+      }
+      .panel {
+        position: fixed;
+        background: rgba(23, 22, 47, 0.55);
+        border: 2px dashed #fff0c9;
+        box-sizing: border-box;
+        pointer-events: none;
+      }
+      #labels {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+      }
+      .lbl {
+        position: absolute;
+        transform: translate(-50%, -100%);
+        white-space: nowrap;
+        font:
+          700 11px/1 system-ui,
+          sans-serif;
+        color: #17162f;
+        background: #fff0c9;
+        border: 2px solid #17162f;
+        border-radius: 3px;
+        padding: 2px 5px;
+      }
+      .lbl.me {
+        background: #ffc83d;
+      }
+      .lbl.battle {
+        background: #17162f;
+        color: #fff0c9;
+        border-color: #fff0c9;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="scene"></div>
+    <div id="labels"></div>
+    <div id="plate"></div>
+    <script type="module" src="./chart.ts"></script>
+  </body>
+</html>

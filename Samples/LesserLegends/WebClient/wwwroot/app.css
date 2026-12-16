@@ -1,0 +1,3835 @@
+/* Lesser Legends' styles, in plain CSS, loaded after WebClientBase's app-base.css (see index.html). The ability cards
+   are comic covers, with their own tokens and fonts below. The display font, the element reset and the motion toolkit
+   live in app-base.css. */
+
+/* The ability card's fonts, served with the client (fonts/, under the SIL Open Font License in fonts/barlow-OFL.txt).
+   The latin subset, in the weights the card uses. Lilita One is app-base.css's display font. */
+@font-face { font-family: 'Barlow Condensed'; font-style: italic; font-weight: 800; font-display: swap; src: url("fonts/barlow-condensed-800-italic.woff2") format("woff2"); }
+@font-face { font-family: 'Barlow Condensed'; font-style: italic; font-weight: 900; font-display: swap; src: url("fonts/barlow-condensed-900-italic.woff2") format("woff2"); }
+@font-face { font-family: 'Barlow Semi Condensed'; font-style: normal; font-weight: 600; font-display: swap; src: url("fonts/barlow-semi-condensed-600.woff2") format("woff2"); }
+@font-face { font-family: 'Barlow Semi Condensed'; font-style: normal; font-weight: 700; font-display: swap; src: url("fonts/barlow-semi-condensed-700.woff2") format("woff2"); }
+
+/* ---------------------------------------------------------------------------
+   The theme: the colours app-base.css and WebClientBase's components read, here dark ink-navy panels with warm light
+   text and a gold accent; the cards themselves are parchment. Use these variables rather than colour values.
+   index.html's theme-color and manifest.webmanifest repeat --bg-primary for the installed app's window.
+   --------------------------------------------------------------------------- */
+:root {
+    --bg-primary:     #0f1024;
+    --bg-secondary:   #17162f;
+    --bg-card:        #211f42;
+    --bg-hover:       #2d2a57;
+    --border-color:   rgba(255, 232, 180, 0.14);
+    --text-primary:   #f6ecd4;
+    --text-secondary: #b7b2cf;
+    --text-muted:     #7f7a9e;
+    --accent-blue:    #ffc83d;
+    --accent-green:   #6fae45;
+    --accent-amber:   #f2a93b;
+    --accent-red:     #e75b3a;
+}
+
+/* ---------------------------------------------------------------------------
+   Design tokens. These are new variables, not overrides of the theme's.
+   --------------------------------------------------------------------------- */
+:root {
+    --gold:          #ffc83d;
+    --gold-deep:     #d99a1f;
+    /* --gold as numbers, for see-through gold: rgba(var(--gold-rgb), 0.5). */
+    --gold-rgb:      255, 200, 61;
+    /* Dark brown text on gold, and the dark gold behind a hero's level. */
+    --gold-ink:      #2a1a00;
+    --gold-dark:     #241a06;
+    --gold-shadow:   #3a2a00;
+    /* Warm white for names and numbers on the home screen. */
+    --cream:         #fff6dc;
+    --paper:         #f3e6c4;
+    --paper-deep:    #dcc89b;
+    --paper-edge:    #6b5a33;
+    --paper-ink:     #2a2318;
+    /* The comic print the cards, the wordmark and the splash share: the ink of every outline, as color and as numbers
+       for see-through ink, and the marble paper of caption boxes. */
+    --ink:           #17162f;
+    --ink-rgb:       23, 22, 47;
+    --marble:        #fff0c9;
+    --seat0:         #5b7fe6;
+    --seat1:         #d45bd4;
+    /* The ability card's size. It is 5 by 7, and everything inside it is sized from its width. */
+    --card-w:        150px;
+    --card-h:        calc(var(--card-w) * 1.4);
+    /* The ability card's own colors: the heroes' bands, the step stickers (turquoise to move and red to attack, as the
+       board highlights them), the winds of Evadne's cards, and a number the hero's bonuses raise. */
+    --card-boost:    #ffe14a;
+    --hero-thessa:   #3156c8;
+    --hero-evadne:   #c43bc4;
+    --foe:           #c2501c;
+    /* King Braggas, as the Sea Chart draws his token (BOSS in board/chart-ground.ts). */
+    --boss:          #7b3fe4;
+    --step-move:     #20bfc8;
+    --step-attack:   #f0452e;
+    --step-heal:     #58b947;
+    --step-shield:   #c9d6ea;
+    --step-draw:     #8f6bff;
+    --wind-north:    #2f8bff;
+    --wind-east:     #17b26a;
+    --wind-south:    #ff5a36;
+    --wind-west:     #9b5cff;
+    /* The ability card's fonts: a condensed black italic for the masthead, the display font for the numbers and a
+       semi-condensed face for the caption. */
+    --font-card-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+    --font-card-num:     'Lilita One', system-ui, sans-serif;
+    --font-card-body:    'Barlow Semi Condensed', system-ui, sans-serif;
+    /* A quick start that settles softly: the hand fan's motions. */
+    --ease-out-soft: cubic-bezier(0.2, 0.9, 0.3, 1);
+    /* Overshoots and settles: a press, a stamp or a badge that pops. */
+    --ease-spring:   cubic-bezier(0.34, 1.56, 0.64, 1);
+    /* The hand's cards rise on it: a spring where the browser has linear() easing (below), else the soft ease. */
+    --ease-card-spring: var(--ease-out-soft);
+    /* Drained of color: a card that cannot be played, and a hero that is down. */
+    --drained:       grayscale(0.92) contrast(0.82) brightness(0.82);
+    --serif:        "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+    --panel:         rgba(23, 22, 47, 0.92);
+    /* The violet glow behind full-screen panels: the deck screen and the prompt to turn the device. */
+    --glow-violet:   #241f55;
+    --panel-edge:    rgba(255, 232, 180, 0.16);
+    /* The side of the game menu's round button (GameMenu.razor). */
+    --menu-button:   40px;
+    /* What the small text of the panels and screens is multiplied by: 1 under a mouse, larger under a finger. */
+    --text-scale:    1;
+    /* The edges of the screen a device keeps for itself: the status bar and the rounded corners of a tablet, as an
+       installed app sees them (index.html asks to be drawn under them with viewport-fit=cover). 0 in a browser tab
+       and on a desktop. Panels, screen edges and dialogs keep clear of them; the board's canvas does not. */
+    --safe-top:      env(safe-area-inset-top, 0px);
+    --safe-right:    env(safe-area-inset-right, 0px);
+    --safe-bottom:   env(safe-area-inset-bottom, 0px);
+    --safe-left:     env(safe-area-inset-left, 0px);
+    /* The tiers' colors, as the Sea Chart's battle banners fly them (board/chart.ts, TIER). */
+    --tier-footnote: #d98b45;
+    --tier-song:     #53b4ff;
+    --tier-legend:   #ffc83d;
+}
+
+/* The page itself never moves: iPad Safari would otherwise let a drag shift the whole page, even with nothing to
+   scroll. */
+body { position: fixed; inset: 0; }
+
+/* A long press selects no button's label: app-base.css gives buttons the browser's default, which WebKit reads as
+   selectable. */
+button {
+    -webkit-user-select: none;
+    user-select: none;
+}
+/* Text entry keeps its caret and a value that can be selected. The value is `text`: WebKit reads `auto` as the
+   browser's default, which would also give a button's label back its selection on a long press. */
+input,
+textarea,
+select {
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+h1, h2, h3 {
+    font-family: var(--serif);
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+h2 { font-size: 1.15rem; margin-bottom: 0.5rem; }
+h3 { font-size: 0.95rem; margin: 0.75rem 0 0.4rem; }
+
+.ll-muted { color: var(--text-muted); font-size: calc(0.8rem * var(--text-scale)); }
+.ll-label { color: var(--text-muted); font-size: calc(0.7rem * var(--text-scale)); letter-spacing: 0.12em; text-transform: uppercase; }
+
+.ll-panel {
+    background: var(--panel);
+    border: 1px solid var(--panel-edge);
+    border-radius: 10px;
+    padding: 0.9rem 1rem;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+/* ---------------------------------------------------------------------------
+   Buttons
+   --------------------------------------------------------------------------- */
+.ll-btn {
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--panel-edge);
+    border-radius: 8px;
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font-family: var(--serif);
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+.ll-btn:hover:not(:disabled) { background: var(--bg-hover); }
+.ll-btn--gold {
+    background: linear-gradient(180deg, #ffe27a 0%, var(--gold) 48%, var(--gold-deep) 100%);
+    color: var(--gold-ink);
+    border-color: #8a6410;
+}
+.ll-btn--gold:hover:not(:disabled) { background: linear-gradient(180deg, #fff0a8 0%, #ffd35f 48%, #e7a92a 100%); }
+.ll-btn--danger { background: #7a2418; border-color: #b8432f; }
+.ll-btn--big { padding: 0.75rem 1.5rem; font-size: 1.1rem; }
+.ll-btn--small { padding: 0.3rem 0.7rem; font-size: calc(0.8rem * var(--text-scale)); }
+
+.ll-pill {
+    display: inline-block;
+    padding: 0.1rem 0.5rem;
+    border-radius: 999px;
+    background: var(--bg-hover);
+    color: var(--text-secondary);
+    font-size: calc(0.72rem * var(--text-scale));
+    width: fit-content;
+}
+.ll-pill--ok { background: #2f5a24; color: #dff5d2; }
+
+/* ---------------------------------------------------------------------------
+   Ability card (CardView): a comic cover, its art reaching to a thin band of the hero's color inside an ink edge.
+   Every length inside the card is in cqw, hundredths of the card's width, so the card draws the same at every
+   --card-w. The card itself is a size container; its own box is sized from --card-w, because cqw on the card would
+   measure the container it stands in.
+   --------------------------------------------------------------------------- */
+.ll-card {
+    --hero: var(--hero-thessa);
+    position: relative;
+    flex: none;
+    container-type: inline-size;
+    width: var(--card-w);
+    /* Not --card-h, which :root computes from its own --card-w: a screen may set --card-w on the card itself. */
+    height: calc(var(--card-w) * 1.4);
+    color: var(--ink);
+    font-family: var(--font-card-body);
+    transition: transform 0.15s ease, filter 0.2s ease;
+}
+.ll-card[data-hero="evadne"] { --hero: var(--hero-evadne); }
+.ll-card--clickable { cursor: pointer; }
+.ll-card--clickable:hover { transform: translateY(var(--card-hover-lift, -4px)); }
+
+.ll-card__frame {
+    position: absolute;
+    inset: 0;
+    border: 1.2cqw solid var(--ink);
+    border-radius: 7cqw;
+    background: var(--hero);
+    /* A gold rim and glow, set by the card's state below, over the card's drop shadow. */
+    box-shadow: var(--frame-ring, 0 0 transparent), 1.2cqw 2cqw 0 rgba(0, 0, 0, 0.45);
+}
+.ll-card__art,
+.ll-card__foil { position: absolute; inset: 3.6cqw; border-radius: 4.2cqw; }
+.ll-card__art { overflow: hidden; background: #222; box-shadow: 0 0 0 0.9cqw var(--ink); }
+.ll-card__art img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+/* A shade at the top, under the name. */
+.ll-card__art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(var(--ink-rgb), 0.55) 0, rgba(var(--ink-rgb), 0) 24%); }
+
+/* The corner box: the hero's emblem, or the wind, by its color and the arrow's direction. Stars under it are an
+   upgrade's tier. */
+.ll-card__corner {
+    position: absolute;
+    left: 2.6cqw;
+    top: 2.6cqw;
+    display: grid;
+    place-items: center;
+    width: 17cqw;
+    height: 17cqw;
+    border: 1.3cqw solid var(--ink);
+    border-radius: 3cqw;
+    background: var(--hero);
+    box-shadow: 0.8cqw 0.8cqw 0 var(--ink);
+    color: var(--marble);
+}
+.ll-card__corner svg { width: 11.5cqw; height: 11.5cqw; }
+.ll-card__corner span { display: grid; }
+.ll-card__corner[data-wind="North"] { background: var(--wind-north); }
+.ll-card__corner[data-wind="East"]  { background: var(--wind-east); }
+.ll-card__corner[data-wind="South"] { background: var(--wind-south); }
+.ll-card__corner[data-wind="West"]  { background: var(--wind-west); }
+.ll-card__stars { position: absolute; z-index: 3; left: 2.6cqw; top: 19.6cqw; display: flex; justify-content: center; gap: 0.2cqw; width: 17cqw; }
+.ll-card__stars svg { width: 7cqw; height: 7cqw; margin: 0 -0.5cqw; filter: drop-shadow(0.4cqw 0.4cqw 0 var(--ink)); }
+
+/* The masthead: the name as a comic logo. CardView sets --title-size from the name (CardTitleFit), so no word overflows
+   and the name takes at most two lines. */
+.ll-card__title {
+    position: absolute;
+    /* 70.5 wide, a little over the line width CardTitleFit fits the name to. */
+    left: 21.5cqw;
+    right: 8cqw;
+    top: 4.2cqw;
+    transform: rotate(-2.5deg);
+    transform-origin: left center;
+    color: var(--gold);
+    font: italic 900 calc(var(--title-size, 13) * 1cqw) / 0.86 var(--font-card-display);
+    letter-spacing: -0.01em;
+    text-transform: uppercase;
+    text-wrap: balance;
+    -webkit-text-stroke: 1.5cqw var(--ink);
+    paint-order: stroke fill;
+    text-shadow: 0.9cqw 1cqw 0 var(--ink);
+}
+
+/* The spine: a sticker per step, in play order, with the step's modifiers as chips beside it. It hangs over the
+   card's left edge, the part of a card a fanned hand leaves showing. */
+.ll-card__spine { position: absolute; z-index: 2; left: -4.4cqw; top: 28cqw; display: flex; flex-direction: column; gap: 1.6cqw; }
+.ll-card--three .ll-card__spine { top: 26.5cqw; }
+.ll-card--upgrade .ll-card__spine { top: 30cqw; }
+.ll-card__step { position: relative; display: flex; align-items: center; }
+.ll-card__sticker {
+    position: relative;
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 25cqw;
+    height: 25cqw;
+    filter: drop-shadow(0.9cqw 1.1cqw 0 var(--ink));
+}
+.ll-card--three .ll-card__sticker { width: 22cqw; height: 22cqw; }
+.ll-card__sticker svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ll-card__sticker b {
+    position: relative;
+    color: #fff;
+    font: 400 16cqw/1 var(--font-card-num);
+    -webkit-text-stroke: 1.25cqw var(--ink);
+    paint-order: stroke fill;
+}
+.ll-card--three .ll-card__sticker b { font-size: 14.5cqw; }
+.ll-card__sticker--heal b { top: -0.8cqw; }
+.ll-card__sticker--shield b { top: -1cqw; color: var(--ink); -webkit-text-stroke: 0; }
+/* A number the hero's bonuses raise: gold, with the bonus in a bubble. */
+.ll-card__sticker--boosted b { color: var(--card-boost); }
+.ll-card__sticker--boosted::after {
+    content: '+' attr(data-boost);
+    position: absolute;
+    right: -3cqw;
+    top: -2cqw;
+    min-width: 8cqw;
+    height: 8cqw;
+    padding: 0 1.2cqw;
+    border: 0.9cqw solid var(--ink);
+    border-radius: 4cqw;
+    background: var(--gold);
+    color: var(--ink);
+    font: 400 5.4cqw/6.2cqw var(--font-card-num);
+    text-align: center;
+}
+/* The step shapes, in the colors of the board's highlights: turquoise to move, red to attack. */
+.ll-card .ll-shape, .ll-foe__stat .ll-shape { stroke: var(--ink); stroke-width: 7; stroke-linejoin: round; }
+.ll-card__sticker--move .ll-shape,   .ll-card__line--move .ll-shape,   .ll-foe__stat--move .ll-shape   { fill: var(--step-move); }
+.ll-card__sticker--attack .ll-shape, .ll-card__line--attack .ll-shape, .ll-foe__stat--attack .ll-shape { fill: var(--step-attack); }
+.ll-card__sticker--heal .ll-shape,   .ll-card__line--heal .ll-shape   { fill: var(--step-heal); }
+.ll-card__sticker--shield .ll-shape, .ll-card__line--shield .ll-shape { fill: var(--step-shield); }
+.ll-card__sticker--draw .ll-shape,   .ll-card__line--draw .ll-shape   { fill: var(--step-draw); }
+.ll-card__chips { display: flex; gap: 0.9cqw; margin-left: -2.2cqw; }
+.ll-card__chip {
+    display: flex;
+    align-items: center;
+    gap: 0.6cqw;
+    height: 12cqw;
+    padding: 0 2.2cqw 0 1.7cqw;
+    border: 0.8cqw solid var(--marble);
+    border-radius: 2.8cqw;
+    background: var(--ink);
+    color: #fff;
+    font: 400 9.4cqw/1 var(--font-card-num);
+    box-shadow: 0.6cqw 0.7cqw 0 rgba(0, 0, 0, 0.5);
+}
+.ll-card__chip:first-child { padding-left: 3.6cqw; }
+.ll-card__chip svg { flex: none; width: 7.4cqw; height: 7.4cqw; }
+.ll-card__chip--boosted { color: var(--card-boost); }
+
+/* The caption: the same steps in words. */
+.ll-card__caption {
+    position: absolute;
+    left: 5cqw;
+    right: 5cqw;
+    bottom: 5cqw;
+    display: flex;
+    flex-direction: column;
+    gap: 0.7cqw;
+    /* The side and bottom padding, which the exhaust strip reaches across to the caption's edges. */
+    --caption-x: 3cqw;
+    --caption-b: 2.6cqw;
+    padding: 2.4cqw var(--caption-x) var(--caption-b);
+    border: 1.2cqw solid var(--ink);
+    border-radius: 2.2cqw;
+    background: var(--marble);
+    color: var(--ink);
+    font: 700 7cqw/1.16 var(--font-card-body);
+    box-shadow: 1.2cqw 1.3cqw 0 var(--ink);
+}
+.ll-card__line { display: flex; align-items: center; gap: 1.6cqw; }
+.ll-card__line svg { flex: none; width: 6.2cqw; height: 6.2cqw; overflow: visible; }
+.ll-card__line .ll-shape { stroke-width: 10; }
+.ll-card__line small { font-size: 1em; font-weight: 600; opacity: 0.72; }
+.ll-card__exhaust {
+    display: flex;
+    align-items: center;
+    gap: 1.6cqw;
+    margin: 0.8cqw calc(var(--caption-x) * -1) calc(var(--caption-b) * -1);
+    padding: 1.3cqw var(--caption-x) 1.5cqw;
+    border-top: 1cqw dashed var(--ink);
+    border-radius: 0 0 1cqw 1cqw;
+    background: var(--step-attack);
+    color: #fff;
+    font-size: 5.6cqw;
+}
+.ll-card__exhaust span { white-space: nowrap; }
+.ll-card__exhaust svg { flex: none; width: 5.4cqw; height: 5.4cqw; }
+.ll-card__arch {
+    position: absolute;
+    right: 5cqw;
+    bottom: calc(100% - 2.2cqw);
+    padding: 0.4cqw 2.4cqw 0.6cqw;
+    border-radius: 1.4cqw;
+    background: var(--ink);
+    color: var(--gold);
+    font: italic 800 5.6cqw/1.1 var(--font-card-display);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    transform: rotate(3deg);
+}
+
+/* The one-shot burst on a card that exhausts. */
+.ll-card__burst {
+    position: absolute;
+    z-index: 2;
+    right: -5cqw;
+    top: 26cqw;
+    display: grid;
+    place-items: center;
+    width: 30cqw;
+    height: 30cqw;
+    transform: rotate(12deg);
+    filter: drop-shadow(0.9cqw 1.1cqw 0 var(--ink));
+}
+.ll-card__burst svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ll-card__burst span { position: relative; color: var(--ink); font: italic 900 7.4cqw/0.82 var(--font-card-display); text-align: center; text-transform: uppercase; }
+
+/* Above the card's top edge, clear of a long name's rising end. */
+.ll-card__badge {
+    position: absolute;
+    z-index: 4;
+    top: -12cqw;
+    right: -3cqw;
+    padding: 0.6cqw 4cqw 0.9cqw;
+    border: 0.9cqw solid var(--ink);
+    border-radius: 999px;
+    background: var(--gold);
+    color: var(--ink);
+    font: 700 7.5cqw/1.2 var(--font-card-body);
+    box-shadow: 0.8cqw 0.9cqw 0 var(--ink);
+}
+
+/* States: a card the hero can play has a gold rim that breathes; a picked or played card has a still one; a card that
+   cannot be played is drained of color. The rim stands off the card's ink edge by a gap of ink, so it does not merge
+   with the gold band of a tier 3 upgrade or the silver of a tier 2 one. */
+.ll-card--playable { --frame-ring: 0 0 0 1cqw var(--ink), 0 0 0 2.6cqw var(--gold), 0 0 9cqw 3cqw rgba(var(--gold-rgb), 0.75); }
+/* The breath is a brighter rim and glow fading in and out over the still one. Only its opacity is animated, which the
+   browser does without repainting the card. */
+.ll-card--playable .ll-card__frame::before {
+    content: '';
+    position: absolute;
+    inset: -1.2cqw;
+    border-radius: inherit;
+    box-shadow: 0 0 0 1cqw var(--ink), 0 0 0 2.6cqw #fff3b0, 0 0 14cqw 5cqw rgba(var(--gold-rgb), 0.9);
+    opacity: 0;
+    animation: ll-card-breathe 1.5s ease-in-out infinite alternate;
+}
+@keyframes ll-card-breathe {
+    to { opacity: 1; }
+}
+.ll-card--selected { transform: translateY(-6px); --frame-ring: 0 0 0 1cqw var(--ink), 0 0 0 2.6cqw var(--gold), 0 0 8cqw 2cqw rgba(var(--gold-rgb), 0.55); }
+.ll-card--dim { filter: var(--drained); }
+/* Drained less under the pointer, and when raised out of the hand, so it can be read. */
+.ll-card--dim:hover,
+.ll-fan__slot--raised .ll-card--dim { filter: grayscale(0.5) brightness(0.95); }
+
+/* Upgrades are variant covers. Tier 1 is print. Tier 2 has a silver band around the art in place of the hero's color,
+   and a halftone foil over the art (CardView draws the foil from tier 2). Tier 3 has a gold band and a foil band
+   across the art. */
+.ll-card--t2 .ll-card__frame {
+    background: radial-gradient(circle at 1cqw 1cqw, rgba(255, 255, 255, 0.5) 0.55cqw, transparent 0.7cqw) 0 0 / 2.4cqw 2.4cqw,
+                linear-gradient(140deg, #6d7891, #c3cbdb 30%, #fff 48%, #c3cbdb 62%, #6d7891);
+}
+.ll-card--t3 .ll-card__frame { background: linear-gradient(150deg, #9c6b10, #ffd75a 22%, #fff6c9 45%, #e0a21c 68%, #8a5a08); }
+.ll-card__foil {
+    pointer-events: none;
+    opacity: 0.34;
+    mix-blend-mode: color-dodge;
+    background: repeating-linear-gradient(120deg, #ff3d6e 0, #ffd23d 8%, #3dffb0 16%, #3db8ff 24%, #b13dff 32%, #ff3d6e 40%) 50% 0 / 300% 100%;
+    -webkit-mask: radial-gradient(circle, #000 34%, transparent 38%) 0 0 / 2.6cqw 2.6cqw;
+    mask: radial-gradient(circle, #000 34%, transparent 38%) 0 0 / 2.6cqw 2.6cqw;
+}
+.ll-card--t3 .ll-card__foil {
+    opacity: 0.5;
+    mix-blend-mode: soft-light;
+    -webkit-mask: linear-gradient(120deg, transparent 20%, #000 42%, #000 60%, transparent 85%);
+    mask: linear-gradient(120deg, transparent 20%, #000 42%, #000 60%, transparent 85%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ll-card { transition: none; }
+    .ll-card--playable .ll-card__frame::before { animation: none; }
+}
+
+/* ---------------------------------------------------------------------------
+   Home screen
+   --------------------------------------------------------------------------- */
+/* The Sea Chart fills the screen, and a panel down the left side holds the heroes and Play. The chart
+   frames the sea in the rest of the screen: SeaChartView measures the panel (.ll-home__side). */
+:root { --home-side-w: clamp(340px, 27vw, 400px); }
+.ll-home {
+    position: relative;
+    isolation: isolate;
+    height: 100%;
+    overflow: hidden;
+}
+/* The splash art as a backdrop, blurred and darkened: it shows until the chart has drawn, and in its place where 3D is
+   not available. It is scaled up slightly so the blur does not show soft edges. */
+.ll-home__art {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+}
+.ll-home__art::before,
+.ll-home__art::after { content: ""; position: absolute; inset: 0; }
+.ll-home__art::before {
+    background: url("art/splash.webp") center 40% / cover no-repeat;
+    filter: blur(6px) brightness(0.5) saturate(0.7);
+    transform: scale(1.06);
+}
+.ll-home__art::after { background: linear-gradient(180deg, rgba(10, 10, 30, 0.6) 0%, rgba(10, 10, 30, 0) 30%, rgba(10, 10, 30, 0.7) 100%); }
+
+/* The panel: the heroes at the top and Play at the bottom. Down the side of a landscape screen it never scrolls: the
+   shelf of heroes takes the height the rest leaves it, down to none on a screen too short for it. */
+.ll-home__side {
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: var(--home-side-w);
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    padding: calc(1.3rem + var(--safe-top)) 1.5rem calc(1.5rem + var(--safe-bottom)) calc(1.5rem + var(--safe-left));
+    overflow: hidden;
+    background: linear-gradient(180deg, rgba(14, 13, 34, 0.95), rgba(23, 22, 47, 0.92));
+    border-right: 1px solid var(--panel-edge);
+    box-shadow: 10px 0 36px rgba(0, 0, 0, 0.45);
+}
+/* The panel is laid out for 560 px of height. A shorter window, such as a phone held sideways, scales it down to fit
+   (--home-scale, index.html), so the shelf of heroes keeps its place. */
+@media (orientation: landscape) {
+    .ll-home__side, .ll-home__go { zoom: var(--home-scale, 1); }
+}
+
+/* Only for screen readers: the page's heading, which the screen shows in other ways. */
+.ll-sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+/* The heroes on a shelf across the panel, over one panel with the selected hero's details. Every hero has the same
+   slot, and the details panel has one size for every hero, so selecting a hero moves only the shelf. They stand at
+   the foot of the panel, and the shelf takes the height the details leave it. */
+.ll-home__heroes { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: safe flex-end; gap: 0.8rem; }
+/* The shelf: the track slides so the selected hero's slot (--index) is in the middle, and follows a drag (--drag).
+   The spotlight belongs to the shelf, not to a hero: it stays in the middle and the heroes slide into it. A hero's
+   standee (--stage-w) is wider than its slot, so the heroes beside the selected one stand partly behind it, and the
+   shelf runs to the panel's edges, where they show in part. The standee (--stage) is as tall as the shelf's height
+   allows, up to 520px, with room under it for the hero's name. The slot grows with it, since the standee is drawn to
+   fill its width, until the standee is nearly as wide as the shelf. */
+.ll-home__lineup {
+    --head: 4.2rem;
+    --stage: max(0px, 100cqh - var(--head));
+    --slot: max(150px, min(var(--stage) * 0.55, 62cqw));
+    --stage-w: calc(var(--slot) * 1.5);
+    /* How the shelf settles on a hero, and the heroes grow and shrink as they come and go: leaves fast, as a let-go
+       shelf still moving would, and eases a long way into place. */
+    --settle: 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+    --beam-rgb: 255, 214, 120;
+    position: relative;
+    container-type: size;
+    flex: 1 1 0;
+    width: calc(100% + 3rem);
+    min-height: 0;
+    max-height: calc(520px + var(--head));
+    margin: 0 -1.5rem;
+    overflow: hidden;
+    touch-action: pan-y;
+    user-select: none;
+}
+/* A beam of warm light from above, and the lit spot it makes on the ground, painted behind the track. */
+.ll-home__lineup::before,
+.ll-home__lineup::after { content: ""; position: absolute; left: 50%; transform: translateX(-50%); pointer-events: none; }
+.ll-home__lineup::before {
+    top: 0;
+    width: calc(var(--stage-w) * 1.1);
+    height: calc(var(--stage) * 1.02);
+    background: linear-gradient(180deg, rgba(var(--beam-rgb), 0.05), rgba(var(--beam-rgb), 0.34) 35%, rgba(var(--beam-rgb), 0.1) 85%, rgba(var(--beam-rgb), 0));
+    clip-path: polygon(36% 0, 64% 0, 100% 100%, 0 100%);
+}
+.ll-home__lineup::after {
+    top: calc(var(--stage) * 0.77);
+    width: calc(var(--stage-w) * 0.95);
+    height: calc(var(--stage) * 0.24);
+    border-radius: 50%;
+    background: radial-gradient(ellipse 50% 50% at 50% 50%, rgba(var(--gold-rgb), 0.7), rgba(var(--gold-rgb), 0.25) 45%, rgba(var(--gold-rgb), 0) 72%);
+    box-shadow: inset 0 0 0 2px rgba(var(--gold-rgb), 0.35);
+}
+.ll-home__track {
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    left: 50%;
+    display: flex;
+    transform: translateX(calc((var(--index) + 0.5) * var(--slot) * -1 + var(--drag, 0px)));
+    transition: transform var(--settle);
+}
+.ll-home__track--dragging { transition: none; cursor: grabbing; }
+/* The heroes off the spot stand smaller and dimmer, so the one in the light is plainly the selected one. */
+.ll-hero {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: var(--slot);
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    opacity: 0.4;
+    transition: opacity 0.3s ease;
+}
+.ll-hero:not(.ll-hero--selected):hover { opacity: 0.7; }
+.ll-hero--selected { opacity: 1; cursor: default; }
+
+/* The 3D standee's canvas covers the flat picture, which shows until the standee is drawn (data-ready). */
+.ll-hero__stage {
+    position: relative;
+    flex: none;
+    width: var(--stage-w);
+    height: var(--stage);
+    transform: scale(0.78);
+    transform-origin: 50% 92%;
+}
+.ll-hero__stage { transition: transform var(--settle); }
+.ll-hero--selected .ll-hero__stage { transform: none; }
+.ll-hero__canvas { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; opacity: 0; transition: opacity 0.3s ease; }
+.ll-hero__canvas[data-ready] { opacity: 1; }
+.ll-hero__canvas[data-ready] + .ll-hero__art { visibility: hidden; }
+.ll-hero__art {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.7));
+}
+
+/* The hero's name, with the level in a ring that fills toward the next level. */
+.ll-hero__head { display: flex; align-items: center; gap: 0.7rem; margin-top: 0.4rem; white-space: nowrap; text-align: left; }
+.ll-hero__ring {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 3.2rem;
+    height: 3.2rem;
+    border-radius: 50%;
+    background: conic-gradient(var(--gold) calc(var(--fill) * 1%), rgba(255, 232, 180, 0.18) 0);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+}
+.ll-hero__level {
+    display: grid;
+    place-items: center;
+    width: 2.6rem;
+    height: 2.6rem;
+    border-radius: 50%;
+    background: var(--gold-dark);
+    color: var(--gold);
+    font-family: var(--serif);
+    font-size: 1.35rem;
+    font-weight: 700;
+}
+.ll-hero__names { display: flex; flex-direction: column; text-shadow: 0 2px 8px #000; }
+.ll-hero__name { font-family: var(--serif); font-size: 1.5rem; font-weight: 700; color: var(--cream); line-height: 1.05; letter-spacing: 0.02em; transition: color 0.2s ease; }
+.ll-hero--selected .ll-hero__name { color: var(--gold); }
+/* Only the selected hero shows its level and name: a neighbor's would sit beside the selected hero's name. */
+.ll-hero__head { transition: opacity 0.3s ease; }
+.ll-hero:not(.ll-hero--selected) .ll-hero__head { visibility: hidden; opacity: 0; transition: opacity 0.3s ease, visibility 0s linear 0.3s; }
+.ll-hero--selected .ll-hero__ring { box-shadow: 0 0 0 2px rgba(var(--gold-rgb), 0.5), 0 0 18px rgba(var(--gold-rgb), 0.45); }
+.ll-hero__title { color: var(--cream); font-family: var(--serif); font-style: italic; font-size: 0.92rem; opacity: 0.85; }
+
+/* The selected hero's details: who they are and their power at the top, their health under that, and the gear into
+   their deck in the corner. Each text is held to its lines (the power's exact rule is its tooltip), and the texts
+   keep the room of their longest, so a longer text cannot move anything. */
+.ll-hero-panel {
+    display: grid;
+    grid-template-areas: "about about" "stats gear";
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 0.6rem 1rem;
+    width: 100%;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--panel-edge);
+    border-radius: 14px;
+    background: rgba(255, 232, 180, 0.04);
+    text-align: left;
+}
+/* The panel is rebuilt for each hero, so these play on every change of hero on the screen, though not when the screen
+   opens: the frame flashes gold and the texts and the health rise into place one after another. */
+.ll-hero-panel--changed { animation: ll-panel-flash 0.9s ease-out; }
+@keyframes ll-panel-flash {
+    from { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold), 0 0 28px rgba(var(--gold-rgb), 0.5); }
+}
+@keyframes ll-rise {
+    from { opacity: 0; transform: translateY(8px); }
+}
+.ll-hero-panel--changed :is(.ll-hero-panel__blurb, .ll-hero-panel__power, .ll-hero-panel__stats) { animation: ll-rise 0.4s ease-out backwards; }
+.ll-hero-panel--changed .ll-hero-panel__power { animation-delay: 0.08s; }
+.ll-hero-panel--changed .ll-hero-panel__stats { animation-delay: 0.16s; }
+.ll-hero-panel__about { grid-area: about; align-self: start; display: flex; flex-direction: column; gap: 0.35rem; }
+.ll-hero-panel__blurb,
+.ll-hero-panel__power {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    line-height: 1.35;
+}
+.ll-hero-panel__blurb { -webkit-line-clamp: 3; line-clamp: 3; min-height: 3lh; color: var(--cream); font-family: var(--serif); font-style: italic; font-size: 0.95rem; }
+.ll-hero-panel__power { min-height: 2lh; color: var(--text-secondary); font-size: calc(0.82rem * var(--text-scale)); cursor: help; }
+.ll-hero-panel__power-name { margin-right: 0.3rem; color: var(--gold); font-weight: 700; }
+.ll-hero-panel__stats { grid-area: stats; display: flex; gap: 1.2rem; min-width: 0; padding-top: 0.6rem; border-top: 1px solid var(--panel-edge); }
+.ll-hero-panel__stat { display: flex; align-items: center; gap: 0.4rem; }
+.ll-hero-panel__stat svg { width: 1rem; height: 1rem; fill: var(--gold-deep); }
+.ll-hero-panel__stat--gold svg { fill: var(--gold); }
+.ll-hero-panel__stat b { font-family: var(--serif); font-size: 1.2rem; color: var(--cream); font-variant-numeric: tabular-nums; }
+.ll-deck-button {
+    grid-area: gear;
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 3rem;
+    height: 3rem;
+    padding: 0;
+    border: 1px solid var(--panel-edge);
+    border-radius: 50%;
+    background: rgba(255, 232, 180, 0.06);
+    color: var(--gold);
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+.ll-deck-button:hover { border-color: var(--gold-deep); background: rgba(255, 232, 180, 0.12); }
+.ll-deck-button svg { width: 1.6rem; height: 1.6rem; fill: currentColor; transition: transform 0.3s ease; }
+.ll-deck-button:hover svg { transform: rotate(30deg); }
+.ll-deck-button__dot {
+    position: absolute;
+    top: -0.3rem;
+    right: -0.3rem;
+    min-width: 1.3rem;
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    background: var(--gold);
+    color: var(--gold-ink);
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.3rem;
+    text-align: center;
+}
+
+/* Play's place: the bottom right corner of the screen, over the chart. */
+.ll-home__go {
+    position: absolute;
+    z-index: 2;
+    right: calc(1.5rem + var(--safe-right));
+    bottom: calc(1.5rem + var(--safe-bottom));
+    width: 300px;
+}
+.ll-play {
+    position: relative;
+    flex: none;
+    width: 100%;
+    padding: 0.6rem 1.6rem;
+    border: 3px solid #fff3c4;
+    border-radius: 18px;
+    background: linear-gradient(180deg, #fff0a8 0%, #ffc83d 45%, #d99a1f 100%);
+    color: var(--gold-ink);
+    font-family: var(--serif);
+    font-size: 1.9rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    box-shadow: 0 6px 0 #7a4f00, 0 14px 40px rgba(0, 0, 0, 0.6);
+    transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+/* The button glows on and off, as End turn does when it calls for the press. The glow is its own layer that only
+   fades, which the browser can do without repainting the button each frame. */
+.ll-play::after, .ll-endturn::before {
+    content: "";
+    position: absolute;
+    inset: -3px;
+    z-index: -1;
+    border-radius: inherit;
+    box-shadow: 0 0 36px rgba(var(--gold-rgb), 0.55);
+    opacity: 0;
+    pointer-events: none;
+}
+.ll-play::after { animation: ll-glow 2.4s ease-in-out infinite; }
+.ll-play:hover { transform: translateY(-3px) scale(1.02); }
+.ll-play:active { transform: translateY(4px); box-shadow: 0 2px 0 #7a4f00, 0 8px 20px rgba(0, 0, 0, 0.6); }
+@keyframes ll-glow { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .ll-play::after { animation: none; } }
+/* The game menu (GameMenu.razor): a caption box in the comic print, as the Sea Chart's flare is, with inked buttons. */
+.ll-menu__panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.55rem 0.6rem 0.65rem;
+    border: 3px solid var(--ink);
+    border-radius: 4px;
+    background: var(--marble);
+    box-shadow: 5px 5px 0 rgba(var(--ink-rgb), 0.55);
+    color: var(--ink);
+    font: 600 calc(0.95rem * var(--text-scale))/1.3 var(--font-card-body);
+}
+/* The clear layer under the open menu, across the screen, which closes it. */
+.ll-menu__scrim { position: fixed; inset: 0; }
+
+@media (max-width: 900px) {
+    :root { --home-side-w: 320px; }
+    .ll-home__lineup { --slot: max(140px, min(var(--stage) * 0.55, 62cqw)); }
+}
+/* An upright screen, such as a tablet or a phone held upright: the panel lies along the bottom, and the chart fills
+   the space above it. A side panel would leave the chart a tall, narrow strip. Here the chart's canvas ends where the
+   panel starts, instead of running under it: a chart framed in a short strip of a tall canvas is seen from far away,
+   through the haze. */
+@media (orientation: portrait) {
+    .ll-home { display: flex; flex-direction: column; }
+    .ll-home__under > .ll-chart { position: relative; flex: 1; min-height: 0; }
+    .ll-home__side { position: relative; flex: none; top: auto; bottom: auto; width: auto; max-height: 75%; overflow-y: auto; gap: 0.6rem; padding: 1rem calc(1.25rem + var(--safe-right)) calc(1rem + var(--safe-bottom)) calc(1.25rem + var(--safe-left)); border-right: none; border-top: 1px solid var(--panel-edge); box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.45); }
+    .ll-home__heroes { flex: none; }
+    .ll-home__lineup { --slot: 130px; --stage: min(220px, 24vh); flex: none; height: calc(var(--stage) + var(--head)); min-height: 0; width: calc(100% + 2.5rem); margin: 0 -1.25rem; }
+    /* Upright, the panel runs across the foot of the screen, and Play stands in the chart's bottom right corner, over it. */
+    .ll-home__side { order: 1; }
+    .ll-home__go { position: relative; right: auto; bottom: auto; align-self: flex-end; width: min(260px, 60%); height: 0; overflow: visible; margin-right: calc(1rem + var(--safe-right)); }
+    .ll-home__go .ll-play { position: absolute; right: 0; bottom: 1rem; }
+}
+/* A wide upright screen, such as a tablet: the shelf on the left, and the hero's details and Play on the right. */
+@media (orientation: portrait) and (min-width: 600px) {
+    .ll-home__side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "shelf details"; gap: 0.8rem 1.5rem; }
+    .ll-home__heroes { display: contents; }
+    .ll-home__lineup { grid-area: shelf; align-self: center; width: auto; margin: 0; }
+    .ll-hero-panel { grid-area: details; align-self: center; }
+}
+
+/* A tier's color, as --tier, on whatever is marked with the tier (data-tier). */
+[data-tier="Footnote"] { --tier: var(--tier-footnote); }
+[data-tier="Song"] { --tier: var(--tier-song); }
+[data-tier="Legend"] { --tier: var(--tier-legend); }
+
+/* The Sea Chart: the canvas, and the names, badges and cards chart-bridge.js draws over it. The labels' font and
+   sizes are the ones the bridge measures them with (FONT, PAD and LABEL_H there, and SYMBOL_SIZE for a battle's badge). */
+.ll-chart { position: absolute; inset: 0; }
+.ll-chart__canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.6s ease; }
+.ll-chart__canvas[data-ready] { opacity: 1; }
+/* The home screen's content, a box of its own only to be made inert under an island's window. */
+.ll-home__under { display: contents; }
+@media (prefers-reduced-motion: reduce) { .ll-chart__canvas { transition: none; } }
+.ll-chart__overlay { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.ll-chart-label {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 20px;
+    padding: 2px 5px;
+    border: 2px solid var(--bg-secondary);
+    border-radius: 4px;
+    background: var(--cream);
+    color: var(--bg-secondary);
+    font: 700 12px/1 system-ui, sans-serif;
+    white-space: nowrap;
+}
+/* The partner the player's search found, while the search shows them: a marble name in an ink outline. */
+.ll-chart-label--partner { border-color: var(--ink); background: var(--marble); color: var(--ink); box-shadow: 2px 2px 0 rgba(var(--ink-rgb), 0.55); }
+.ll-chart-label--me { background: var(--gold); box-shadow: 0 0 0 2px rgba(var(--gold-rgb), 0.45), 0 2px 6px rgba(0, 0, 0, 0.4); }
+/* An island's name plate: a marble plaque on the island's near shore, a button that opens the island's window. A
+   round seal stands on its foot and out of its left end with the hero level the island needs, and an arrow ends it. A locked island's
+   seal is ink with a padlock. Under the pointer the
+   plate turns gold and lifts by whole pixels, and nothing in it scales, so its outlines stay sharp. Its font and size
+   are the ones chart-bridge.js measures it with (ISLAND_FONT, ISLAND_PAD and ISLAND_H there). */
+.ll-chart-label--island {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 10px 0 0;
+    border: 3px solid var(--ink);
+    border-radius: 6px;
+    background: var(--marble);
+    box-shadow: 3px 3px 0 rgba(var(--ink-rgb), 0.6);
+    color: var(--ink);
+    font: italic 800 17px/1 var(--font-card-display);
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    pointer-events: auto;
+    cursor: pointer;
+    transition: background 0.15s ease, translate 0.15s ease-out;
+}
+.ll-chart-label--island::after {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border: solid var(--ink);
+    border-width: 3px 3px 0 0;
+    transform: rotate(45deg);
+}
+.ll-chart-label__seal {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    align-self: flex-end;
+    width: 42px;
+    height: 42px;
+    margin: 0 2px -3px -12px;
+    border: 3px solid var(--ink);
+    border-radius: 50%;
+    background: var(--marble);
+    box-shadow: inset 0 0 0 2px var(--gold), 2px 2px 0 rgba(var(--ink-rgb), 0.6);
+    font-style: normal;
+    letter-spacing: 0;
+    line-height: 1;
+    transition: background 0.15s ease;
+}
+.ll-chart-label__seal small { font: 800 9px/1 var(--font-card-display); letter-spacing: 0.08em; }
+.ll-chart-label__seal b { font: 700 18px/1 var(--serif); }
+.ll-chart-label__seal svg { width: 13px; height: 13px; fill: currentColor; }
+.ll-chart-label--locked .ll-chart-label__seal { background: var(--ink); color: var(--marble); box-shadow: 2px 2px 0 rgba(var(--ink-rgb), 0.6); }
+.ll-chart-label--island:hover { background: var(--gold); translate: 0 -3px; }
+.ll-chart-label--island:hover .ll-chart-label__seal { background: var(--marble); color: var(--ink); }
+.ll-chart-label--island:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+/* A battle's badge: a round sticker in the comic print with one symbol and no words (chart-bridge.js, SYMBOLS). A
+   running battle is the attack's red with marble swords, the king's battle is his purple with a gold crown, and an
+   ended one is marble with a star in its tier's color, or a plain flag. The player's own battle has a gold ring. */
+.ll-chart-label--battle {
+    width: 30px;
+    height: 30px;
+    padding: 2px;
+    border: 2.5px solid var(--ink);
+    border-radius: 50%;
+    background: var(--marble);
+    box-shadow: 2px 2px 0 rgba(var(--ink-rgb), 0.55);
+    color: var(--marble);
+}
+.ll-chart-label--battle svg { display: block; width: 100%; height: 100%; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ll-chart-label--battle svg .fill { fill: currentColor; }
+.ll-chart-label--battle[data-symbol="fight"] { background: var(--step-attack); }
+.ll-chart-label--battle[data-symbol="fight"] svg { stroke: var(--marble); stroke-width: 2.6; }
+.ll-chart-label--battle[data-symbol="boss"] { background: var(--boss); color: var(--gold); }
+.ll-chart-label--battle[data-symbol="star"] { color: var(--tier, var(--marble)); }
+.ll-chart-label--battle.ll-chart-label--me { box-shadow: 0 0 0 3px var(--gold), 2px 2px 0 3px rgba(var(--ink-rgb), 0.55); }
+.ll-history__tier--footnote { color: color-mix(in srgb, var(--tier-footnote) 60%, var(--ink)); }
+.ll-history__tier--song { color: color-mix(in srgb, var(--tier-song) 60%, var(--ink)); }
+.ll-history__tier--legend, .ll-history__levelup { color: color-mix(in srgb, var(--tier-legend) 60%, var(--ink)); }
+.ll-chart-flare__join, :is(.ll-modal, .ll-search, .ll-deck) .ll-btn, .mp-conn-dialog .mp-button, .ll-menu__item, #blazor-error-ui .reload {
+    padding: 0.35rem 0.9rem;
+    border: 2.5px solid var(--ink);
+    border-radius: 6px;
+    background: var(--gold);
+    box-shadow: 0 3px 0 var(--ink);
+    color: var(--ink);
+    font: 400 calc(0.95rem * var(--text-scale))/1.1 var(--font-card-num);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    cursor: pointer;
+}
+.ll-chart-flare__join:active, :is(.ll-modal, .ll-search, .ll-deck) .ll-btn:active:not(:disabled), .mp-conn-dialog .mp-button:active:not(:disabled) { translate: 0 2px; box-shadow: 0 1px 0 var(--ink); }
+/* The flare: the chart's notice that a player waits for a partner, a caption box in the comic print with a Join
+   button. It is a speech balloon over the island the player waits at, its tail pointing down at the place their ship
+   lies at, and stands at the top of the part of the chart the panels leave free where that place is not in view
+   (chart-bridge.js, placeFlare). The
+   script places it with translate and sets --tail-x, where the tail leaves the box's bottom edge from its left edge,
+   and --tail-skew, the angle the tail leans by to reach the ship when the box is pushed aside. */
+.ll-chart-flare {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    /* As wide as its words wherever it stands, so the space right of it does not squeeze it. */
+    width: max-content;
+    max-width: min(440px, 80%);
+    padding: 0.4rem 0.5rem 0.4rem 0.8rem;
+    border: 3px solid var(--ink);
+    border-radius: 4px;
+    background: var(--marble);
+    color: var(--ink);
+    font: 700 calc(0.9rem * var(--text-scale))/1.25 var(--font-card-body);
+    /* A drop shadow rather than a box shadow, so the tail casts one too. */
+    filter: drop-shadow(5px 5px 0 rgba(var(--ink-rgb), 0.55));
+    rotate: -1deg;
+    z-index: 1;
+    pointer-events: auto;
+    /* It follows the ship as the camera moves: on a layer of its own, a move repaints nothing. */
+    will-change: translate;
+    animation: ll-chart-flare-in 0.25s ease-out;
+}
+/* The tail of a speech balloon, the flare's and a ping's (.ll-speech): an ink wedge under the box with a marble one
+   inside it, 3 px in from its sides, which covers the box's bottom outline where they meet. --tail-w is the wedge's
+   width, and its tip is --tail-h below the box. Both lean by one skew about the box's bottom edge, so they stay one
+   shape. */
+/* With a tail the flare tilts about the tail's tip, which stays on the ship (22 px is TAIL_H in chart-bridge.js). */
+.ll-chart-flare[data-tail] { --tail-w: 30px; --tail-h: 22px; transform-origin: var(--tail-x) calc(100% + var(--tail-h)); }
+.ll-chart-flare[data-tail]::before, .ll-chart-flare[data-tail]::after,
+.ll-speech[data-tail]::before, .ll-speech[data-tail]::after {
+    content: "";
+    position: absolute;
+    /* --tail-x counts from the box's outer edge, and these from inside its 3 px outline. */
+    left: calc(var(--tail-x) - 3px);
+    transform: skewX(var(--tail-skew, 0rad));
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+    pointer-events: none;
+}
+.ll-chart-flare[data-tail]::before, .ll-speech[data-tail]::before {
+    top: calc(100% + 2px);
+    width: var(--tail-w);
+    height: calc(var(--tail-h) + 1px);
+    translate: calc(var(--tail-w) / -2) 0;
+    transform-origin: 50% 1px;
+    background: var(--ink);
+}
+.ll-chart-flare[data-tail]::after, .ll-speech[data-tail]::after {
+    top: calc(100% - 1px);
+    width: calc(var(--tail-w) - 3px);
+    height: calc(var(--tail-h) - 1.5px);
+    translate: calc((var(--tail-w) - 3px) / -2) 0;
+    transform-origin: 50% 4px;
+    background: var(--marble);
+}
+@keyframes ll-chart-flare-in { from { opacity: 0; transform: translateY(-12px); } }
+@media (prefers-reduced-motion: reduce) { .ll-chart-flare { animation: none; } }
+/* The window of an island clicked on the chart (IslandWindow.razor): a dialog in the comic print (.ll-modal), wider,
+   with its own close button. Where the screen is short its contents scroll between the heading and the foot, which
+   stays in view; on a screen 500 px tall or less the whole window scrolls instead (the media query below). A tag with
+   the level that opens the island and what the island is, a row of its foes, the battles on the island, and a foot
+   with the two buttons. The window is a size container, and a narrow one has smaller buttons. */
+/* Its top stays put as the lists in it grow and shrink, so its buttons do not move under the pointer. */
+.ll-island-backdrop { align-items: start; }
+.ll-modal.ll-island {
+    width: min(720px, calc(100vw - 2rem));
+    max-width: none;
+    /* Room above it for the heading, which stands out of its top-left corner, and below it for its shadow. */
+    --island-top: clamp(3.5rem, 12dvh, 7rem);
+    max-height: calc(100dvh - var(--island-top) - 1.5rem - var(--safe-top) - var(--safe-bottom));
+    margin-top: var(--island-top);
+    align-items: stretch;
+    text-align: left;
+    container-type: inline-size;
+}
+/* On a phone its sides are narrower, to give the contents the width. */
+@media (max-width: 520px) { .ll-modal.ll-island { padding-inline: 1rem; } }
+.ll-island__scroll { position: relative; display: flex; padding-right: 0.25rem; flex-direction: column; gap: 0.8rem; min-height: 0; overflow-y: auto; }
+.ll-island__close {
+    position: absolute;
+    top: 0.3rem;
+    right: 0.4rem;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: none;
+    background: none;
+    color: var(--ink);
+    font: 400 1.6rem/1 var(--font-card-num);
+    cursor: pointer;
+}
+.ll-island__muted { margin: 0; color: rgba(var(--ink-rgb), 0.72); }
+/* A short screen, such as a phone held sideways: the window is tighter, and too tall for the screen even so. There
+   its column would be squeezed to nothing under the foot, so the window takes its full height and the dimmed screen
+   around it scrolls instead, the heading standing out of its corner still whole. */
+@media (max-height: 500px) {
+    .ll-island-backdrop { overflow-y: auto; }
+    .ll-modal.ll-island { max-height: none; margin-bottom: 1.5rem; }
+    .ll-island__scroll { gap: 0.5rem; line-height: 1.2; overflow: visible; }
+}
+.ll-island__tag {
+    align-self: flex-start;
+    padding: 0.15rem 0.5rem;
+    border: 2.5px solid var(--ink);
+    border-radius: 4px;
+    background: var(--gold);
+    box-shadow: 2px 2px 0 var(--ink);
+    rotate: 2deg;
+    font: 400 calc(0.8rem * var(--text-scale))/1.1 var(--font-card-num);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+/* A locked island's window is barred: a veil of ink hatching over all of it but its name and close button, which
+   takes no room and catches the pointer, so that nothing under it reacts, and a red stamp tilted across its middle
+   with a padlock, Locked and the level that opens it. It is part of the window, and comes and goes with it. */
+.ll-modal.ll-island > h2 { position: relative; z-index: 2; }
+.ll-modal.ll-island > .ll-island__close { z-index: 2; }
+.ll-island__lock {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    border-radius: inherit;
+    background:
+        repeating-linear-gradient(-45deg, rgba(var(--ink-rgb), 0.2) 0 9px, transparent 9px 20px),
+        rgba(240, 232, 214, 0.62);
+}
+.ll-island__lock-stamp {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.1rem;
+    padding: 0.6rem 2rem 0.7rem;
+    border: 4px solid var(--ink);
+    border-radius: 6px;
+    background: var(--step-attack);
+    box-shadow: 6px 6px 0 var(--ink);
+    color: var(--marble);
+    rotate: -8deg;
+    text-transform: uppercase;
+}
+.ll-island__lock-stamp svg { width: 2.6rem; height: 2.6rem; fill: var(--marble); stroke: var(--ink); stroke-width: 1.2px; paint-order: stroke fill; }
+.ll-island__lock-stamp b {
+    font: italic 900 calc(3rem * var(--text-scale))/1 var(--font-card-display);
+    letter-spacing: 0.04em;
+    -webkit-text-stroke: 6px var(--ink);
+    paint-order: stroke fill;
+}
+.ll-island__lock-stamp span { font: 400 calc(1.1rem * var(--text-scale))/1.1 var(--font-card-num); letter-spacing: 0.06em; }
+/* Under a row of foes, at least as tall as a foe's popover, which lies over it: the scrolling column would cut off a
+   popover that hangs below its end, and growing it only while one is open would move the window's foot. */
+.ll-island__scroll > section + .ll-island__now { min-height: calc(7.5rem * var(--text-scale)); }
+.ll-island__blurb { margin: 0; font-style: italic; }
+.ll-island__heading {
+    margin: 0 0 0.3rem;
+    padding-bottom: 0.15rem;
+    border-bottom: 2px solid rgba(var(--ink-rgb), 0.25);
+    font: 400 calc(0.85rem * var(--text-scale))/1 var(--font-card-num);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+/* The battles on the island: first the ones that wait for a second player, edged in the first seat's blue, each with
+   its Join button at its right, then the ones under way, each edged in its tier's color. */
+.ll-island__list { display: flex; flex-direction: column; gap: 0.35rem; margin: 0; padding: 0; list-style: none; }
+.ll-island__battle {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 0.6rem;
+    align-items: center;
+    padding: 0.25rem 0.45rem;
+    border-left: 5px solid var(--tier, rgba(var(--ink-rgb), 0.35));
+    border-radius: 2px;
+    background: rgba(var(--ink-rgb), 0.06);
+}
+.ll-island__battle > :not(.ll-island__join) { grid-column: 1; }
+.ll-island__battle--open { --tier: var(--seat0); }
+.ll-island__battle--mine { box-shadow: inset 0 0 0 2px var(--gold); }
+.ll-modal .ll-btn.ll-island__join { grid-area: 1 / 2 / span 2; padding: 0.3rem 1rem; }
+.ll-island__who { font-weight: 700; }
+.ll-island__progress { font: 400 calc(0.85rem * var(--text-scale))/1.2 var(--font-card-num); letter-spacing: 0.02em; }
+/* The foes are a row of standees with their names, each a button that shows the foe's popover. */
+.ll-island__foes { display: grid; grid-template-columns: repeat(var(--foes), minmax(0, 1fr)); gap: 0.3rem; }
+.ll-island__foe {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.15rem;
+    padding: 0.25rem 0.15rem;
+    border: 2px solid transparent;
+    border-radius: 4px;
+    background: none;
+    color: var(--ink);
+    font: 700 calc(0.75rem * var(--text-scale))/1.1 var(--font-card-body);
+    text-align: center;
+    cursor: pointer;
+}
+.ll-island__foe img { width: 3rem; height: 3rem; object-fit: contain; filter: drop-shadow(1.5px 1.5px 0 var(--ink)); }
+.ll-island__foe--tipped { border-color: var(--ink); background: rgba(var(--ink-rgb), 0.08); }
+/* A foe's popover: an ink box under the row, with a notch toward its foe (--at, its place in the row), holding the
+   battle's own stat stickers. */
+.ll-island__tip {
+    /* It lies over what is under the row, and scrolls with the column. */
+    position: absolute;
+    z-index: 2;
+    left: 0;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    margin-top: 0.55rem;
+    box-shadow: 4px 4px 0 rgba(var(--ink-rgb), 0.45);
+    padding: 0.45rem 0.6rem 0.5rem;
+    border-radius: 4px;
+    background: var(--ink);
+    color: var(--marble);
+    font-size: calc(0.85rem * var(--text-scale));
+}
+.ll-island__tip::before {
+    content: '';
+    position: absolute;
+    top: -6px;
+    left: calc((var(--at) + 0.5) / var(--foes) * 100% - 6px);
+    border: 6px solid transparent;
+    border-top: none;
+    border-bottom-color: var(--ink);
+}
+.ll-island__tip .ll-foe__stats { margin-top: 0; }
+.ll-island__tip .ll-island__muted { color: rgba(255, 240, 201, 0.75); }
+.ll-island__tip-name { font: 400 calc(1rem * var(--text-scale))/1 var(--font-card-num); letter-spacing: 0.04em; text-transform: uppercase; }
+.ll-island__tip-hp { margin-right: 0.2rem; font: 400 calc(1.05rem * var(--text-scale))/1 var(--font-card-num); }
+.ll-island__tip-text { margin: 0; font-style: italic; }
+/* The two ways to play, side by side: Play solo, and the larger Play with others in gold. */
+.ll-island__foot {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+    gap: 0.8rem;
+    align-items: stretch;
+    padding-top: 0.8rem;
+    border-top: 2px dashed rgba(var(--ink-rgb), 0.35);
+}
+.ll-modal .ll-btn.ll-island__play-main { padding: 0.55rem 1rem; font-size: calc(1.45rem * var(--text-scale)); }
+@container (max-width: 470px) {
+    /* A narrow popover wraps its lines, so it needs more room. */
+    .ll-island__scroll > section + .ll-island__now { min-height: calc(10rem * var(--text-scale)); }
+    .ll-modal .ll-btn.ll-island__play-main { padding: 0.45rem 0.5rem; font-size: calc(1.15rem * var(--text-scale)); }
+}
+
+.ll-history-dialog { width: min(560px, 92vw); max-height: 80vh; align-items: stretch; }
+.ll-install { width: min(460px, 92vw); }
+.ll-history { list-style: none; display: flex; flex-direction: column; gap: 0.5rem; overflow-y: auto; text-align: left; }
+.ll-history__item { padding: 0.45rem 0.65rem; border: 2.5px solid var(--ink); border-radius: 4px; background: color-mix(in srgb, var(--marble) 55%, var(--paper-deep)); }
+.ll-history__top { display: flex; justify-content: space-between; gap: 0.8rem; font: 400 1.05rem/1.2 var(--font-card-num); letter-spacing: 0.02em; }
+.ll-history__tier { color: rgba(var(--ink-rgb), 0.72); }
+.ll-history__levelup { font-weight: 700; }
+
+/* ---------------------------------------------------------------------------
+   Dialogs
+   --------------------------------------------------------------------------- */
+/* The dimmed screen under a dialog: GameDialog's dialog element, for every dialog, the connection overlay's included. */
+.mp-dialog {
+    padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+    background: rgba(8, 8, 20, 0.6);
+}
+/* A dialog is a comic panel, drawn like the Sea Chart's flare and pushed further: marble with an ink outline, halftone
+   dots filling its lower corner, and a gold slab behind it with a hard see-through shadow. Its heading is a sticker in
+   the display lettering that breaks out of the top-left corner and slams in after the panel. Its buttons are inked.
+   Every dialog takes this from .ll-modal, and the connection dialog's panel of the base styles is given the same look. */
+.ll-modal, .mp-conn-dialog__panel {
+    border: 3px solid var(--ink);
+    border-radius: 4px;
+    background:
+        linear-gradient(135deg, var(--marble) 58%, rgba(255, 240, 201, 0) 96%),
+        radial-gradient(circle, rgba(var(--gold-rgb), 0.85) 2.4px, transparent 2.9px) 0 0 / 11px 11px,
+        var(--marble);
+    color: var(--ink);
+    font: 600 calc(1rem * var(--text-scale))/1.35 var(--font-card-body);
+    text-align: center;
+    /* The gold slab, its ink outline, and the shadow of both. */
+    box-shadow: 9px 9px 0 -3px var(--gold), 9px 9px 0 0 var(--ink), 17px 17px 0 0 rgba(var(--ink-rgb), 0.45);
+    overflow: visible;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.8rem;
+    min-width: min(340px, calc(100vw - 2rem));
+    max-width: min(560px, calc(100vw - 2rem));
+    padding: 1.4rem 1.9rem 1.5rem;
+    animation: ll-modal-in 0.3s var(--ease-spring, ease-out) both;
+}
+/* The connection dialog's own spacing between children gives way to the column's gap. Its width is its words', up to
+   the others' limit. */
+.mp-conn-dialog__panel { width: fit-content; }
+.mp-conn-dialog__panel > * + * { margin-top: 0; }
+.mp-conn-dialog__actions { padding-top: 0; }
+.ll-modal h2, .mp-conn-dialog h2 {
+    rotate: -4deg;
+    color: var(--gold);
+    font: italic 900 calc(2.7rem * var(--text-scale))/1.1 var(--font-card-display);
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+    -webkit-text-stroke: 7px var(--ink);
+    paint-order: stroke fill;
+    text-shadow: 4px 4px 0 var(--ink), 7px 7px 0 var(--step-attack);
+}
+/* A heading that opens the dialog stands half out of its top-left corner. The connection dialog's heading always does:
+   while it reconnects, its spinner comes first in the markup, and is drawn after the heading instead. */
+.ll-modal h2:first-child, .mp-conn-dialog h2 {
+    order: -1;
+    align-self: flex-start;
+    width: fit-content;
+    margin: -3rem 0 0.1rem -3rem;
+    text-align: left;
+    transform-origin: left center;
+    animation: ll-modal-title 0.38s 0.12s var(--ease-spring, ease-out) both;
+}
+@keyframes ll-modal-in { from { opacity: 0; scale: 0.82; rotate: 2deg; } to { opacity: 1; scale: 1; rotate: 0deg; } }
+@keyframes ll-modal-title { from { opacity: 0; scale: 1.7; rotate: -14deg; } to { opacity: 1; scale: 1; rotate: -4deg; } }
+@media (prefers-reduced-motion: reduce) { .ll-modal, .ll-modal h2:first-child, .mp-conn-dialog__panel, .mp-conn-dialog h2 { animation: none; } }
+.ll-modal .ll-muted { color: rgba(var(--ink-rgb), 0.72); }
+/* A dialog's panel and the battle result take the focus as they open (autofocus), for the keyboard, with no ring of
+   their own. */
+.ll-modal:focus, .ll-tally:focus { outline: none; }
+/* A dialog's subheadings are in its ink, not in the screen's light heading color. */
+.ll-modal h3 { color: inherit; }
+/* A dialog's buttons, the partner search's, the deck screen's and the game menu's are the flare's inked Join button
+   (.ll-chart-flare__join), a little larger and in marble. The hovered button is marble too, which the plain buttons'
+   own hover rule would otherwise repaint. A hover rule never sets a size, which its higher specificity would make win
+   over a button's own size (stylesheet.test.ts). */
+:is(.ll-modal, .ll-search, .ll-deck) .ll-btn, .mp-conn-dialog .mp-button, .ll-menu__item {
+    padding: 0.45rem 1.2rem;
+    background: var(--marble);
+    box-shadow: 0 3px 0 rgba(var(--ink-rgb), 0.55);
+    font-size: calc(1rem * var(--text-scale));
+}
+:is(.ll-modal, .ll-search, .ll-deck) .ll-btn, .mp-conn-dialog .mp-button, .ll-menu__item { transition: translate 0.08s, box-shadow 0.08s; }
+:is(.ll-modal, .ll-search, .ll-deck) .ll-btn:hover:not(:disabled) { background: var(--marble); }
+:is(.ll-modal, .ll-search, .ll-deck) .ll-btn:hover:not(:disabled), .mp-conn-dialog .mp-button:hover:not(:disabled), .ll-menu__item:hover { translate: 0 -2px; box-shadow: 0 5px 0 var(--ink); filter: brightness(1.06); }
+/* The press of the menu's buttons and the error bar's Reload comes after the hover, which a pressed button has too. */
+.ll-menu__item:active, #blazor-error-ui .reload:active { translate: 0 2px; box-shadow: 0 1px 0 var(--ink); }
+:is(.ll-modal, .ll-search, .ll-deck) .ll-btn:disabled { opacity: 0.55; cursor: default; }
+/* The one action a dialog asks for is gold, and one that cannot be undone is the attack's red. */
+.ll-modal .ll-btn--gold, .ll-modal .ll-btn--gold:hover:not(:disabled), .ll-deck .ll-btn--gold, .ll-deck .ll-btn--gold:hover:not(:disabled), .ll-search .ll-btn--gold, .ll-search .ll-btn--gold:hover:not(:disabled), .mp-conn-dialog .mp-button { background: var(--gold); box-shadow: 0 3px 0 var(--ink); }
+.ll-modal .ll-btn--danger, .ll-modal .ll-btn--danger:hover:not(:disabled), .ll-menu__item--danger { background: var(--step-attack); box-shadow: 0 3px 0 var(--ink); color: var(--marble); }
+/* The reconnecting dialog's spinner is the loading screen's inked badge (.mp-startup > .mp-spinner). */
+.mp-conn-dialog .mp-spinner { margin: 0.2rem 0 0.4rem; }
+.ll-modal__buttons { display: flex; gap: 0.6rem; }
+
+/* ---------------------------------------------------------------------------
+   The menu (GameMenu.razor): a round button in the top-right corner of every screen, and the panel it opens under it,
+   with the player's profile and the rare actions. A clear layer
+   across the screen under the panel closes it.
+   --------------------------------------------------------------------------- */
+.ll-menu-button, .ll-signal-button {
+    position: fixed;
+    top: calc(8px + var(--safe-top));
+    right: calc(12px + var(--safe-right));
+    z-index: 30;
+    display: grid;
+    place-items: center;
+    width: var(--menu-button);
+    height: var(--menu-button);
+    padding: 0;
+    border: 1px solid var(--panel-edge);
+    border-radius: 50%;
+    background: var(--panel);
+    color: var(--text-primary);
+    cursor: pointer;
+}
+.ll-menu-button:hover, .ll-menu-button[aria-expanded="true"], .ll-signal-button:hover { border-color: var(--gold-deep); color: var(--gold); }
+.ll-menu-button svg, .ll-signal-button svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* The battle's signal button, left of the menu's and drawn like it. Armed, it is gold and breathes until a hex is picked. */
+.ll-signal-button { right: calc(20px + var(--menu-button) + var(--safe-right)); }
+.ll-signal-button--armed { border: 2px solid var(--ink); background: var(--gold); color: var(--ink); box-shadow: 0 0 0 2px var(--gold), 0 3px 0 rgba(var(--ink-rgb), 0.55); animation: ll-signal-armed 1.1s ease-in-out infinite; }
+.ll-signal-button--armed:hover { color: var(--ink); }
+@keyframes ll-signal-armed { 50% { transform: scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { .ll-signal-button--armed { animation: none; } }
+.ll-menu__scrim { z-index: 44; }
+.ll-menu__panel {
+    position: fixed;
+    /* 8px under the button. */
+    top: calc(16px + var(--menu-button) + var(--safe-top));
+    right: calc(12px + var(--safe-right));
+    z-index: 45;
+    width: 260px;
+    animation: mp-pop-in 0.2s var(--ease-spring, ease-out) both;
+    transform-origin: top right;
+}
+.ll-menu__panel:focus { outline: none; }
+.ll-menu__profile {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.4rem 0.65rem 0.6rem;
+    border-bottom: 2.5px solid var(--ink);
+    margin-bottom: 0.15rem;
+}
+.ll-menu__name { font: 400 calc(1.25rem * var(--text-scale))/1.1 var(--font-card-num); letter-spacing: 0.03em; text-transform: uppercase; }
+/* The id is for reports to the developers, so it can be selected and copied, unlike the rest of the page. */
+.ll-menu__id { color: rgba(var(--ink-rgb), 0.72); font-size: calc(0.75rem * var(--text-scale)); font-family: ui-monospace, monospace; -webkit-user-select: text; user-select: text; }
+.ll-menu__status { display: flex; align-items: center; gap: 0.4rem; color: rgba(var(--ink-rgb), 0.72); font-size: calc(0.8rem * var(--text-scale)); }
+/* The connection's dot, inked as the rest of the box: green connected, blinking amber connecting, red lost. */
+.ll-menu__dot { width: 0.375rem; height: 0.375rem; border-radius: 50%; background: var(--text-muted); box-shadow: 0 0 0 1.5px var(--ink); }
+.ll-menu__dot--connected  { background: var(--accent-green); }
+.ll-menu__dot--connecting { background: var(--accent-amber); animation: ll-menu-dot-blink 2s ease-in-out infinite; }
+.ll-menu__dot--error      { background: var(--accent-red); }
+@keyframes ll-menu-dot-blink { 50% { opacity: 0.5; } }
+.ll-menu__item { padding: 0.4rem 0.65rem; }
+@media (prefers-reduced-motion: reduce) { .ll-menu__panel { animation: none; } }
+/* The partner search: a panel in the comic print over the foot of the home screen's side panel, where Play was, so
+   the chart stays in view. A marble caption box with an ink outline and a hard shadow, its heading a gold sticker
+   leaning out of its top-left corner. Inside, the player's hero in one seat, an open seat sending out pings with a
+   turning sweep, and a signal running from the hero to the open seat. Once the partner is found, the open seat holds
+   the partner's hero on the hero's own color. Every part has a fixed size, and the status is two lines tall whatever
+   it says, so the panel keeps its shape as its words change. Along the bottom of an upright screen it stands in the middle. */
+.ll-search {
+    position: fixed;
+    z-index: 20;
+    left: calc(14px + var(--safe-left));
+    bottom: calc(14px + var(--safe-bottom));
+    width: calc(var(--home-side-w) - 28px - var(--safe-left));
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    padding: 1.5rem 0.9rem 0.8rem;
+    border: 3px solid var(--ink);
+    border-radius: 4px;
+    background: var(--marble);
+    box-shadow: 6px 6px 0 rgba(var(--ink-rgb), 0.55);
+    color: var(--ink);
+    animation: ll-search-in 0.32s var(--ease-spring, ease-out) both;
+}
+.ll-search__title {
+    position: absolute;
+    top: -1.05rem;
+    left: -0.8rem;
+    margin: 0;
+    padding: 0.1rem 0.6rem;
+    border: 2.5px solid var(--ink);
+    border-radius: 3px;
+    background: var(--gold);
+    box-shadow: 3px 3px 0 var(--ink);
+    rotate: -4deg;
+    color: var(--ink);
+    font: italic 900 calc(1.15rem * var(--text-scale))/1.15 var(--font-card-display);
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+.ll-search__party { display: flex; align-items: center; justify-content: center; gap: 0.6rem; }
+.ll-search__seat {
+    position: relative;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    width: 104px;
+    height: 118px;
+    border: 2.5px solid var(--ink);
+    border-radius: 4px;
+    font: 400 0.9rem/1 var(--font-card-num);
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+.ll-search__seat > span:last-child { overflow: hidden; max-width: calc(100% - 8px); text-overflow: ellipsis; white-space: nowrap; }
+.ll-search__seat img { width: 76px; height: 82px; object-fit: contain; filter: drop-shadow(2px 2px 0 var(--ink)); }
+.ll-search__seat--mine { background: var(--gold); box-shadow: 3px 3px 0 var(--ink); }
+.ll-search__seat--open { overflow: hidden; border-style: dashed; color: rgba(var(--ink-rgb), 0.7); }
+.ll-search__seat--open b { z-index: 1; font-size: 2.4rem; line-height: 1; color: var(--ink); animation: ll-search-blink 1.6s ease-in-out infinite; }
+.ll-search__seat--open > span:last-child { z-index: 1; }
+/* The partner, found: their hero on the hero's own color, landing in the seat. */
+.ll-search__seat--found { background: var(--seat-color, var(--seat1)); box-shadow: 3px 3px 0 var(--ink); color: var(--marble); animation: ll-search-found 0.42s var(--ease-spring, ease-out) both; }
+.ll-search__seat--found > span:last-child { -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; }
+.ll-search--found .ll-search__signal i { opacity: 1; animation: none; }
+.ll-search__ping {
+    position: absolute;
+    top: 42%;
+    left: 50%;
+    width: 140px;
+    height: 140px;
+    margin: -70px 0 0 -70px;
+    border: 2.5px solid rgba(var(--ink-rgb), 0.45);
+    border-radius: 50%;
+    animation: ll-search-ping 2s ease-out infinite;
+}
+.ll-search__ping + .ll-search__ping { animation-delay: 1s; }
+.ll-search__sweep {
+    position: absolute;
+    top: 42%;
+    left: 50%;
+    width: 180px;
+    height: 180px;
+    margin: -90px 0 0 -90px;
+    border-radius: 50%;
+    background: conic-gradient(from 0deg, rgba(var(--ink-rgb), 0.22), rgba(var(--ink-rgb), 0) 70deg);
+    animation: ll-search-sweep 2.4s linear infinite;
+}
+.ll-search__signal { display: flex; gap: 0.35rem; }
+.ll-search__signal i { width: 9px; height: 9px; border-radius: 50%; background: var(--ink); opacity: 0.2; animation: ll-search-signal 1.2s ease-in-out infinite; }
+.ll-search__signal i:nth-child(2) { animation-delay: 0.2s; }
+.ll-search__signal i:nth-child(3) { animation-delay: 0.4s; }
+/* The status over the two buttons: Cancel, and Start now, which takes the sidekick at once, in gold. */
+.ll-search__foot { display: flex; flex-direction: column; gap: 0.45rem; }
+.ll-search__buttons { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.6rem; }
+/* Two lines tall whatever it says, and cut short with an ellipsis past the second. */
+.ll-search__status {
+    min-width: 0;
+    height: 2.5em;
+    margin: 0;
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    font: 700 calc(0.95rem * var(--text-scale))/1.25 var(--font-card-body);
+}
+.ll-search--found .ll-search__foot .ll-btn { visibility: hidden; }
+@keyframes ll-search-in { from { opacity: 0; transform: translateY(24px) scale(0.94); } }
+@keyframes ll-search-found { from { opacity: 0; transform: scale(0.6) rotate(-6deg); } }
+/* A short screen, such as a phone held sideways: smaller seats. */
+@media (max-height: 500px) {
+    .ll-search { gap: 0.35rem; padding: 1.2rem 0.7rem 0.6rem; }
+    .ll-search__seat { width: 74px; height: 84px; font-size: 0.75rem; }
+    .ll-search__seat img { width: 54px; height: 56px; }
+    .ll-search__seat--open b { font-size: 1.7rem; }
+    .ll-search__status { font-size: calc(0.85rem * var(--text-scale)); }
+}
+@media (orientation: portrait) {
+    .ll-search { left: 50%; width: min(460px, calc(100% - 28px)); translate: -50% 0; }
+}
+@keyframes ll-search-ping { from { transform: scale(0.15); opacity: 1; } to { transform: scale(1); opacity: 0; } }
+@keyframes ll-search-sweep { to { transform: rotate(360deg); } }
+@keyframes ll-search-signal { 0%, 100% { opacity: 0.2; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.15); } }
+@keyframes ll-search-blink { 0%, 100% { opacity: 0.45; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+    .ll-hero-panel--changed, .ll-hero-panel--changed :is(.ll-hero-panel__blurb, .ll-hero-panel__power, .ll-hero-panel__stats) { animation: none; }
+    .ll-home__track, .ll-hero__stage, .ll-hero__head { transition: none; }
+    .ll-deck-button:hover svg { transform: none; }
+    .ll-search, .ll-search__seat--found, .ll-search__ping, .ll-search__sweep, .ll-search__signal i, .ll-search__seat--open b { animation: none; }
+}
+
+/* ---------------------------------------------------------------------------
+   The loadout (DeckScreen.razor): the hero's Deed sockets and deck along the top, the tray of what is not in them
+   below, and the inspector of the picked card beside them. In the comic print: marble boxes and ink, gold for what
+   the player may do now. The cards take their size from the width the loadout has (--card-w, from 100cqw), so the
+   seven of the deck always stand in one row.
+   --------------------------------------------------------------------------- */
+.ll-deck {
+    --deck-gap: 12px;
+    --inspect-w: 380px;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 0.6rem;
+    height: 100%;
+    padding: calc(0.75rem + var(--safe-top)) calc(1.5rem + var(--safe-right)) calc(1rem + var(--safe-bottom)) calc(1.5rem + var(--safe-left));
+    background: radial-gradient(ellipse at 30% 0%, var(--glow-violet) 0%, var(--bg-primary) 60%);
+    overflow: hidden;
+}
+
+/* The header: Back, the hero's name as a masthead on the hero's color, and what the hero has to spend. The menu
+   button floats in the top-right corner, so the header leaves it room. */
+.ll-deck__header {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    min-width: 0;
+    padding-right: calc(var(--menu-button) + 0.75rem);
+}
+.ll-deck__title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0.1rem 1rem 0.2rem 0.5rem;
+    border: 3px solid var(--ink);
+    border-radius: 6px;
+    background: var(--hero);
+    box-shadow: 4px 5px 0 rgba(var(--ink-rgb), 0.55);
+    color: var(--marble);
+    font: italic 900 calc(1.7rem * var(--text-scale))/1.1 var(--font-card-display);
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    -webkit-text-stroke: 5px var(--ink);
+    paint-order: stroke fill;
+    transform: rotate(-2deg);
+    white-space: nowrap;
+}
+.ll-deck__emblem { display: inline-flex; width: 1.6rem; height: 1.6rem; -webkit-text-stroke: 0; }
+.ll-deck__emblem svg { width: 100%; height: 100%; filter: drop-shadow(1px 2px 0 var(--ink)); }
+.ll-deck__numbers { display: flex; align-items: center; gap: 0.5rem; margin-left: auto; }
+.ll-deck__stat {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.35rem;
+    padding: 0.15rem 0.7rem 0.25rem;
+    border: 3px solid var(--ink);
+    border-radius: 999px;
+    background: var(--marble);
+    box-shadow: 0 3px 0 rgba(var(--ink-rgb), 0.55);
+    color: var(--ink);
+    font: 700 calc(0.85rem * var(--text-scale))/1.2 var(--font-card-body);
+    white-space: nowrap;
+}
+.ll-deck__stat b { font: calc(1.2rem * var(--text-scale))/1 var(--font-card-num); font-variant-numeric: tabular-nums; }
+.ll-deck__stat--gold { background: var(--gold); }
+
+.ll-deck__body {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--inspect-w);
+    gap: 1.25rem;
+    min-height: 0;
+}
+.ll-deck__main {
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    min-width: 0;
+    min-height: 0;
+    container-type: inline-size;
+    /* Seven cards and their gaps fill the row, between a size a finger can still pick and the card's largest. The
+       left padding is the room the step stickers hang past a card's edge. */
+    --deck-card-min: 64px;
+    --deck-card-fit: clamp(var(--deck-card-min), calc((100cqw - 6 * var(--deck-gap) - 14px) / 7), 156px);
+    --deck-card-w: var(--deck-card-fit);
+    --card-w: var(--deck-card-w);
+}
+
+/* A page's top line: its label, and on the Deck page the deck's profile at the far end. */
+.ll-loadout { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-width: 0; padding: 0 4px 0 0; }
+.ll-loadout__label, .ll-stock__title, .ll-deck__tab {
+    font: italic 900 calc(1rem * var(--text-scale))/1 var(--font-card-display);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+.ll-loadout__label { color: var(--gold); transform: rotate(-3deg); }
+
+/* A Deed socket: a marble box holding an equipped Deed, a dashed hole for an empty one, and a drained one for the
+   next to open. */
+.ll-socket {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+    width: 280px;
+    min-height: 92px;
+    padding: 10px 30px 12px 16px;
+    border: 3px solid var(--ink);
+    border-radius: 6px;
+    background: var(--marble);
+    box-shadow: 4px 5px 0 rgba(var(--ink-rgb), 0.55);
+    color: var(--ink);
+    text-align: left;
+    touch-action: none;
+}
+.ll-socket--full { cursor: grab; box-shadow: 0 0 0 3px var(--ink), 0 0 0 6px var(--gold), 4px 8px 0 rgba(var(--ink-rgb), 0.55); }
+.ll-socket__name {
+    overflow: hidden;
+    font: italic 800 calc(1.15rem * var(--text-scale))/1.05 var(--font-card-display);
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.ll-socket__text { font: 600 calc(0.95rem * var(--text-scale))/1.2 var(--font-card-body); }
+.ll-socket--empty {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    border-style: dashed;
+    border-color: rgba(255, 240, 201, 0.6);
+    background: rgba(255, 240, 201, 0.06);
+    box-shadow: none;
+    color: var(--marble);
+}
+.ll-socket--empty.ll-socket--target { cursor: pointer; }
+.ll-socket--empty.ll-socket--target:hover { background: rgba(255, 240, 201, 0.14); }
+.ll-socket--empty .ll-socket__name { display: block; }
+.ll-socket__plus { font: calc(1.5rem * var(--text-scale))/1 var(--font-card-num); color: var(--gold); }
+.ll-socket--locked {
+    width: 160px;
+    border-style: dashed;
+    background: rgba(255, 240, 201, 0.55);
+    box-shadow: none;
+    filter: var(--drained);
+    opacity: 0.75;
+}
+/* The take-off button: an ink coin on the socket's corner. */
+.ll-socket__off {
+    position: absolute;
+    top: -11px;
+    right: -11px;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 2px solid var(--marble);
+    border-radius: 50%;
+    background: var(--ink);
+    color: var(--marble);
+    font: 700 1rem/1 var(--font-card-body);
+    cursor: pointer;
+}
+.ll-socket__off:hover { background: var(--step-attack); }
+
+/* The Deeds page: the sockets in a row of their own, large enough to read each Deed in full. There is no inspector. */
+.ll-sockets { display: flex; flex-wrap: wrap; align-items: stretch; gap: 18px; padding: 14px 4px 22px 6px; }
+.ll-deck--deeds .ll-deck__body { grid-template-columns: minmax(0, 1fr); }
+.ll-deck--deeds .ll-inspect { display: none; }
+/* The deck's profile: a step sticker per kind, with the number of the deck's cards that have it. */
+.ll-loadout__profile { display: flex; align-items: center; gap: 6px; flex: none; }
+.ll-profile {
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+    color: var(--marble);
+    font: calc(1.05rem * var(--text-scale))/1 var(--font-card-num);
+    font-variant-numeric: tabular-nums;
+}
+.ll-profile svg { width: 26px; height: 26px; overflow: visible; filter: drop-shadow(1px 2px 0 var(--ink)); }
+.ll-profile .ll-shape { stroke: var(--ink); stroke-width: 7; }
+.ll-profile--move .ll-shape   { fill: var(--step-move); }
+.ll-profile--attack .ll-shape { fill: var(--step-attack); }
+.ll-profile--heal .ll-shape   { fill: var(--step-heal); }
+.ll-profile--shield .ll-shape { fill: var(--step-shield); }
+.ll-profile--draw .ll-shape   { fill: var(--step-draw); }
+.ll-profile--none { opacity: 0.4; }
+
+/* The deck: seven slots in a row. Padded for what a card hangs past its edges: the stickers on the left, a badge and
+   the picked card's lift above. */
+.ll-deck__row {
+    display: grid;
+    grid-template-columns: repeat(7, var(--card-w));
+    gap: var(--deck-gap);
+    padding: 20px 4px 14px 14px;
+}
+
+/* A card's slot, in the deck or the tray: the card is its own drag handle. */
+.ll-slot { position: relative; width: var(--card-w); cursor: grab; touch-action: none; border-radius: 6.5%; }
+.ll-slot__press { border-radius: inherit; outline-offset: 6px; }
+.ll-slot .ll-card { transition: transform 0.15s var(--ease-spring), filter 0.2s ease; }
+@media (hover: hover) {
+    :root:not([data-input="touch"]) .ll-slot:hover .ll-card { transform: translateY(-4px); }
+}
+/* The picked card has the still gold rim, raised (ui-style-guide.md, "States are printed"). */
+.ll-slot--picked .ll-card { transform: translateY(-6px); --frame-ring: 0 0 0 1cqw var(--ink), 0 0 0 2.6cqw var(--gold), 0 0 8cqw 2cqw rgba(var(--gold-rgb), 0.55); }
+.ll-slot--picked:hover .ll-card { transform: translateY(-8px); }
+/* A slot a drag may land on, or a press complete a swap on: a dashed gold outline, which is solid and glows under the
+   lifted card. */
+.ll-slot::after, .ll-socket::after {
+    content: '';
+    position: absolute;
+    inset: -7px;
+    border: 3px dashed var(--gold);
+    border-radius: 10px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.12s ease, transform 0.12s var(--ease-spring);
+}
+.ll-slot--target, .ll-socket--target { cursor: pointer; }
+.ll-slot--target::after, .ll-socket--target::after,
+.ll-deck[data-dragging="card-pool"] .ll-deck__row .ll-slot::after,
+.ll-deck[data-dragging="card-deck"] .ll-slot[data-drop]:not([data-lifted])::after,
+.ll-deck[data-dragging^="deed-"] .ll-socket[data-drop]:not([data-lifted])::after {
+    opacity: 1;
+}
+/* The march is set at no weight (:where), so the reduced-motion rule and data-over's stop it with plain selectors. */
+:where(.ll-slot--target, .ll-socket--target,
+       .ll-deck[data-dragging="card-pool"] .ll-deck__row .ll-slot,
+       .ll-deck[data-dragging="card-deck"] .ll-slot[data-drop]:not([data-lifted]),
+       .ll-deck[data-dragging^="deed-"] .ll-socket[data-drop]:not([data-lifted]))::after {
+    animation: ll-target-march 0.9s linear infinite;
+}
+.ll-slot[data-over]::after, .ll-socket[data-over]::after {
+    border-style: solid;
+    box-shadow: 0 0 18px 4px rgba(var(--gold-rgb), 0.7);
+    transform: scale(1.03);
+    animation: none;
+}
+@keyframes ll-target-march {
+    50% { opacity: 0.55; }
+}
+/* The slot a card was lifted from keeps its place, faintly, until the card lands. */
+.ll-slot[data-lifted], .ll-socket[data-lifted], .ll-deed[data-lifted] { opacity: 0.25; }
+/* While a Deed from a socket is dragged, the Deed tray takes it back. */
+.ll-deck[data-dragging="deed-socket"] .ll-stock__items--deeds { outline: 3px dashed var(--gold); outline-offset: -3px; }
+.ll-deck[data-dragging="deed-socket"] .ll-stock__items--deeds[data-over] { outline-style: solid; background: rgba(var(--gold-rgb), 0.08); }
+
+/* A card the hero can upgrade now: a gold arrow on a round ink badge on the card's top-right corner, which bobs. */
+.ll-slot__up {
+    position: absolute;
+    z-index: 4;
+    top: -10px;
+    right: -9px;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border: 3px solid var(--ink);
+    border-radius: 50%;
+    background: var(--step-heal);
+    box-shadow: 2px 3px 0 var(--ink);
+    color: var(--gold);
+    pointer-events: none;
+    animation: ll-up-bob 1.2s ease-in-out infinite alternate;
+}
+.ll-slot__up svg { width: 20px; height: 20px; }
+.ll-slot--picked .ll-slot__up { translate: 0 -6px; }
+@keyframes ll-up-bob {
+    to { transform: translateY(-3px); }
+}
+/* A number of the hero's that changes, as points and gold spent on an upgrade, pops (DeckScreen's Bump). */
+.ll-bump { display: inline-block; animation: ll-bump 0.45s var(--ease-spring); }
+@keyframes ll-bump {
+    0%   { transform: scale(1.6); }
+    100% { transform: none; }
+}
+/* An upgrade just bought: a comic burst flares behind the card, which pops (DeckScreen's Bought and Fanfare). */
+.ll-bought { z-index: 2; isolation: isolate; }
+.ll-bought > .ll-burst { --burst-inset: -28% -45%; animation: ll-burst 700ms var(--ease-out-soft); }
+.ll-bought .ll-card { animation: ll-upgrade-pop 520ms var(--ease-spring); }
+@keyframes ll-upgrade-pop {
+    0%   { transform: scale(0.85) rotate(-4deg); }
+    60%  { transform: scale(1.1) rotate(2deg); }
+    100% { transform: none; }
+}
+/* A locked card in the tray: drained (CardView's Dim), with the level that opens it on a tag across its foot. */
+.ll-slot--locked { cursor: default; }
+.ll-slot__lock, .ll-deed__tag {
+    position: absolute;
+    z-index: 3;
+    padding: 1px 8px 2px;
+    border: 2px solid var(--ink);
+    border-radius: 4px;
+    background: var(--marble);
+    box-shadow: 2px 2px 0 var(--ink);
+    color: var(--ink);
+    font: italic 800 calc(0.8rem * var(--text-scale))/1.15 var(--font-card-display);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+.ll-slot__lock { left: 50%; bottom: 10%; transform: translateX(-50%) rotate(-3deg); }
+
+/* The tray: tabs and the status line on top, then what is not in the loadout. */
+.ll-stock {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    min-height: 0;
+    border: 3px solid var(--ink);
+    border-radius: 10px;
+    background: rgba(var(--ink-rgb), 0.55);
+    box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.35);
+}
+.ll-stock__head { display: flex; align-items: center; gap: 1rem; min-width: 0; padding: 8px 10px 0; }
+.ll-stock__title { flex: none; margin: 0; color: var(--marble); }
+.ll-stock__title b { margin-left: 0.2rem; font: calc(0.95rem * var(--text-scale))/1 var(--font-card-num); }
+/* The screen's page tabs, in the header: Deck and Deeds. */
+.ll-deck__tabs { display: flex; gap: 8px; flex: none; }
+.ll-deck__tab {
+    position: relative;
+    padding: 0.45rem 1.2rem 0.5rem;
+    font-size: calc(1.15rem * var(--text-scale));
+    border: 3px solid var(--ink);
+    border-radius: 6px;
+    background: rgba(255, 240, 201, 0.12);
+    color: var(--marble);
+    cursor: pointer;
+}
+.ll-deck__tab b { margin-left: 0.3rem; font: calc(1rem * var(--text-scale))/1 var(--font-card-num); }
+.ll-deck__tab:hover:not([aria-selected="true"]) { background: rgba(255, 240, 201, 0.22); }
+.ll-deck__tab[aria-selected="true"] { background: var(--gold); color: var(--ink); box-shadow: 0 3px 0 var(--ink); }
+.ll-deck__dot {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    width: 12px;
+    height: 12px;
+    border: 2px solid var(--ink);
+    border-radius: 50%;
+    background: var(--step-attack);
+}
+.ll-stock__status {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex: 1;
+    min-width: 0;
+    height: 2.2rem;
+    color: var(--gold);
+    font: 700 calc(0.95rem * var(--text-scale))/1.2 var(--font-card-body);
+}
+.ll-stock__status > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ll-stock__cancel {
+    flex: none;
+    padding: 0.15rem 0.7rem;
+    border: 2px solid var(--ink);
+    border-radius: 6px;
+    background: var(--marble);
+    color: var(--ink);
+    font: 700 calc(0.85rem * var(--text-scale))/1.2 var(--font-card-body);
+    cursor: pointer;
+}
+.ll-stock__items {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 18px var(--deck-gap);
+    min-height: 0;
+    padding: 22px 10px 16px 22px;
+    overflow-y: auto;
+    /* A little smaller than the deck's, for the tray's frame and padding: the seven cards a hero has outside the deck
+       fit one row. */
+    --card-w: calc(var(--deck-card-w) - 6px);
+}
+/* In the tray a finger scrolls, and lifts a card by holding it first (deck-drag.js). */
+.ll-stock__items .ll-slot { touch-action: pan-x pan-y; -webkit-touch-callout: none; }
+.ll-stock__items--deeds { gap: 16px; }
+.ll-stock__empty { margin: 0; color: var(--text-secondary); font: 600 calc(0.95rem * var(--text-scale))/1.3 var(--font-card-body); }
+
+/* A Deed in the tray: a marble caption box, drained and tagged with its level while locked. */
+.ll-deed { position: relative; width: 230px; cursor: grab; touch-action: pan-x pan-y; -webkit-touch-callout: none; }
+.ll-deed__press {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 100%;
+    min-height: 96px;
+    padding: 10px 12px 12px;
+    border: 3px solid var(--ink);
+    border-radius: 6px;
+    background: var(--marble);
+    box-shadow: 4px 5px 0 rgba(var(--ink-rgb), 0.55);
+    color: var(--ink);
+    text-align: left;
+    cursor: inherit;
+    transition: transform 0.15s var(--ease-spring);
+}
+.ll-deed__press:hover:not(:disabled) { transform: translateY(-3px); }
+.ll-deed__press:disabled { cursor: default; opacity: 1; }
+.ll-deed__name {
+    font: italic 800 calc(1rem * var(--text-scale))/1.05 var(--font-card-display);
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+.ll-deed__text { font: 600 calc(0.85rem * var(--text-scale))/1.25 var(--font-card-body); }
+.ll-deed--locked { cursor: default; }
+.ll-deed--locked .ll-deed__press { filter: var(--drained); }
+.ll-deed__tag { top: -12px; right: -8px; transform: rotate(3deg); }
+.ll-deed--picked .ll-deed__press { box-shadow: 0 0 0 3px var(--ink), 0 0 0 7px var(--gold), 4px 11px 0 rgba(var(--ink-rgb), 0.55); transform: translateY(-6px); }
+
+/* The inspector: the picked card at its largest, what can be done with it, and its upgrade path. An ink panel with a
+   gold edge, beside the loadout. */
+.ll-inspect {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    min-height: 0;
+    border: 3px solid var(--ink);
+    border-radius: 10px;
+    background: linear-gradient(180deg, #221f48, #17162f 70%);
+    box-shadow: 0 0 0 2px rgba(var(--gold-rgb), 0.35), 6px 7px 0 rgba(0, 0, 0, 0.45);
+}
+.ll-inspect__head { display: flex; align-items: center; gap: 0.5rem; padding: 10px 12px 0 16px; }
+.ll-inspect__title {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    color: var(--gold);
+    font: italic 900 calc(1.35rem * var(--text-scale))/1.15 var(--font-card-display);
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    -webkit-text-stroke: 4px var(--ink);
+    paint-order: stroke fill;
+}
+/* Only where the inspector lies over the screen does it close. */
+.ll-inspect__close {
+    display: none;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 3px solid var(--ink);
+    border-radius: 50%;
+    background: var(--marble);
+    color: var(--ink);
+    font: 700 1.3rem/1 var(--font-card-body);
+    cursor: pointer;
+}
+.ll-inspect__scroll {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: "card side" "path path";
+    align-content: start;
+    gap: 14px 16px;
+    min-height: 0;
+    padding: 18px 16px 16px 24px;
+    overflow-y: auto;
+}
+.ll-inspect__card { grid-area: card; --card-w: 168px; padding-top: 4px; position: relative; }
+.ll-inspect__side { grid-area: side; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; padding-top: 4px; }
+.ll-inspect__state { margin: 0; color: var(--text-secondary); font: 700 calc(0.95rem * var(--text-scale))/1.25 var(--font-card-body); }
+.ll-inspect__state--available { color: var(--gold); }
+.ll-inspect__state--owned { color: var(--marble); }
+.ll-inspect__buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.ll-inspect__swap { margin-top: auto; }
+
+/* What an upgrade costs: points and gold, each struck in red when the hero has too little. */
+.ll-price { display: flex; flex-direction: column; gap: 3px; color: var(--marble); font: 600 calc(0.9rem * var(--text-scale))/1.2 var(--font-card-body); }
+.ll-price b { font: calc(1.15rem * var(--text-scale))/1 var(--font-card-num); color: var(--gold); }
+.ll-price s { margin-right: 0.25rem; color: var(--text-muted); }
+.ll-price--short b { color: var(--step-attack); }
+
+/* The upgrade path: the base card on top, then a column for each fork, its tiers going down. */
+.ll-path { grid-area: path; display: flex; flex-direction: column; gap: 10px; }
+.ll-path__heading {
+    margin: 0;
+    color: var(--gold);
+    font: italic 900 calc(1rem * var(--text-scale))/1 var(--font-card-display);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+.ll-path__none { margin: 0; color: var(--text-muted); font: 600 calc(0.9rem * var(--text-scale))/1.3 var(--font-card-body); }
+.ll-path__forks { display: grid; grid-template-columns: repeat(var(--forks), minmax(0, 1fr)); gap: 10px; }
+.ll-path__branch { display: flex; flex-direction: column; gap: 12px; position: relative; }
+/* The line the path runs down, behind the nodes. */
+.ll-path__branch::before {
+    content: '';
+    position: absolute;
+    top: -12px;
+    bottom: 20px;
+    left: 50%;
+    width: 4px;
+    margin-left: -2px;
+    background: rgba(255, 240, 201, 0.25);
+}
+.ll-path__node {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "stars mark" "name name";
+    align-items: center;
+    gap: 1px 6px;
+    width: 100%;
+    padding: 5px 8px 6px;
+    border: 3px solid var(--ink);
+    border-radius: 6px;
+    background: var(--marble);
+    box-shadow: 3px 4px 0 rgba(0, 0, 0, 0.45);
+    color: var(--ink);
+    text-align: left;
+    cursor: pointer;
+    transition: transform 0.12s var(--ease-spring);
+}
+.ll-path__node:hover { transform: translateY(-2px); }
+.ll-path__stars { grid-area: stars; display: flex; gap: 1px; height: 14px; }
+.ll-path__stars svg { width: 14px; height: 14px; }
+.ll-path__stars i { font: italic 800 calc(0.7rem * var(--text-scale))/14px var(--font-card-display); letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.7; }
+.ll-path__name {
+    grid-area: name;
+    overflow: hidden;
+    font: italic 800 calc(0.92rem * var(--text-scale))/1.1 var(--font-card-display);
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+.ll-path__mark { grid-area: mark; display: flex; align-items: center; font: calc(0.8rem * var(--text-scale))/1 var(--font-card-num); white-space: nowrap; }
+.ll-path__mark svg { width: 18px; height: 18px; color: var(--step-heal); }
+.ll-path__node--owned { background: var(--gold); }
+.ll-path__node--owned .ll-path__mark svg { color: var(--ink); }
+.ll-path__node--available { box-shadow: 0 0 0 2px var(--ink), 0 0 0 5px var(--gold), 3px 6px 0 rgba(0, 0, 0, 0.45); }
+.ll-path__node--available .ll-path__mark b { color: #8a5a08; }
+.ll-path__node--levellocked, .ll-path__node--later { opacity: 0.8; filter: grayscale(0.4); }
+.ll-path__node--closed { filter: var(--drained); opacity: 0.55; }
+.ll-path__node--closed .ll-path__name { text-decoration: line-through; }
+.ll-path__node--shown { outline: 3px solid var(--marble); outline-offset: 3px; }
+.ll-path__node--root { align-self: center; width: min(100%, 220px); margin: 0 auto; }
+
+.ll-inspect-scrim { display: none; }
+
+/* The copy of a card or Deed that follows the pointer in a drag (deck-drag.js) is the battle's (.ll-drag-ghost), fixed
+   over the whole page. */
+.ll-drag-ghost.ll-drag-ghost--deck { position: fixed; z-index: 60; }
+.ll-drag-ghost--deck :is(.ll-slot, .ll-socket, .ll-deed) { width: 100%; }
+.ll-drag-ghost--deck :is(.ll-slot, .ll-socket)::after { display: none; }
+.ll-drag-ghost--deck .ll-slot .ll-card { transform: none; }
+
+/* A window too narrow to keep the inspector beside the loadout: it slides in over the right of the screen when a card
+   is picked, over a dimmed screen. deck-drag.ts (inspectorOverlays) tells the screen the same width. */
+@media (max-width: 1199px) {
+    .ll-deck__body { grid-template-columns: minmax(0, 1fr); }
+    .ll-inspect {
+        position: absolute;
+        z-index: 30;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: min(var(--inspect-w), 92%);
+        transform: translateX(calc(100% + 40px));
+        visibility: hidden;
+        transition: transform 0.25s var(--ease-out-soft), visibility 0s linear 0.25s;
+    }
+    .ll-deck--inspecting .ll-inspect { transform: none; visibility: visible; transition: transform 0.25s var(--ease-out-soft); }
+    .ll-inspect__close { display: grid; place-items: center; }
+    .ll-deck--inspecting .ll-inspect-scrim { display: block; position: absolute; z-index: 29; inset: 0; background: rgba(0, 0, 0, 0.35); }
+}
+
+/* A short window, such as a phone held sideways: the header and sockets tighten, and the cards size from the height:
+   the screen is laid out in 154 px of rows and gaps, and the rest goes to the deck's row and the tray's, the deck's
+   cards a little larger. The tray holds one row that scrolls sideways, and the inspector's card is smaller. */
+@media (max-height: 560px) {
+    .ll-deck { gap: 0.25rem; padding-top: calc(0.35rem + var(--safe-top)); padding-bottom: calc(0.35rem + var(--safe-bottom)); }
+    .ll-deck__header { gap: 0.6rem; }
+    .ll-deck .ll-btn { padding: 0.2rem 0.75rem; }
+    .ll-deck__title { padding: 0 0.7rem 0.1rem 0.4rem; font-size: calc(1.1rem * var(--text-scale)); -webkit-text-stroke-width: 4px; }
+    .ll-deck__emblem { width: 1.1rem; height: 1.1rem; }
+    .ll-deck__stat { padding: 0 0.5rem 0.05rem; border-width: 2px; }
+    .ll-deck__stat b { font-size: calc(0.95rem * var(--text-scale)); }
+    .ll-deck__main {
+        --deck-card-min: 56px;
+        --deck-card-w: min(var(--deck-card-fit), calc((100dvh - 262px) / 1.4));
+    }
+    .ll-loadout__label { font-size: calc(0.85rem * var(--text-scale)); }
+    .ll-profile svg { width: 20px; height: 20px; }
+    .ll-profile { font-size: calc(0.9rem * var(--text-scale)); }
+    .ll-deck__row { padding: 10px 4px 6px 14px; }
+    .ll-stock__head { padding-top: 3px; }
+    .ll-deck__tab { padding: 0.15rem 0.7rem 0.2rem; font-size: calc(0.95rem * var(--text-scale)); }
+    .ll-stock__status { height: 1.6rem; font-size: calc(0.85rem * var(--text-scale)); }
+    .ll-stock__items {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        overflow-y: hidden;
+        padding: 10px 10px 6px 20px;
+        --card-w: max(56px, calc((100dvh - 282px) / 1.4));
+    }
+    .ll-deed { width: 190px; }
+    .ll-deed__press { min-height: 0; padding: 6px 9px 8px; }
+    .ll-inspect { width: min(540px, 92%); }
+    .ll-inspect__head { padding-top: 6px; }
+    .ll-inspect__close { width: 34px; height: 34px; }
+    .ll-inspect__card { --card-w: 120px; }
+    /* The path goes beside the card, under what can be done with it, so it shows without scrolling. */
+    .ll-inspect__scroll { grid-template-areas: "card side" "card path"; padding: 8px 12px 12px 20px; gap: 10px 14px; }
+    .ll-inspect__side { gap: 6px; }
+    .ll-inspect__side .ll-btn { padding: 0.15rem 0.7rem; }
+    .ll-price { flex-direction: row; gap: 10px; }
+    .ll-path { gap: 6px; }
+    .ll-path__branch { gap: 6px; }
+    .ll-path__node { padding: 3px 7px 4px; }
+    .ll-slot__up { width: 22px; height: 22px; top: -8px; right: -7px; border-width: 2px; }
+    .ll-slot__up svg { width: 14px; height: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .ll-slot .ll-card, .ll-deed__press, .ll-path__node, .ll-inspect { transition: none; }
+    .ll-slot::after, .ll-socket::after, .ll-slot__up { animation: none; }
+}
+
+/* ---------------------------------------------------------------------------
+   Battle: the board fills the screen, the HUD panels sit around its edges. The board measures the panels' boxes and
+   frames the island in what they leave free (board-bridge.js), so their sizes here can change freely.
+   --------------------------------------------------------------------------- */
+.ll-battle {
+    /* The battle's cards are larger than the other screens' on a wide window, so a hand card's name and steps read at
+       a glance. A narrow window keeps the smaller size, so a full hand still fits between the piles and the turn
+       controls. The height is said again because :root worked its own out from its own width. */
+    --card-w:   clamp(150px, 12vw, 172px);
+    --card-h:   calc(var(--card-w) * 1.4);
+    /* The width of the left panel's plaques. */
+    --side-w:   236px;
+    /* Where the overlays along the top start: the screen's top edge, with the device's own edge added. */
+    --hud-top: var(--safe-top);
+    /* Where the piles and the rope start: past the left panel (.ll-side--left) and a gap. This and the sizes below are
+       measured from the edges the device leaves free (--safe-*), as the tray is placed. */
+    --hud-left: calc(var(--side-w) + 30px);
+    /* The right-hand controls' width: End turn and the retreat. */
+    --hud-right: 200px;
+    /* The side of a pile's square plate, and the space between two piles. Its count hangs past the plate's corner into
+       that space. */
+    --pile-size: 50px;
+    --pile-gap:  14px;
+    /* Where the hand starts: past the row of three piles, and a pile's gap after it. */
+    --hand-left: calc(var(--hud-left) + 3 * (var(--pile-size) + var(--pile-gap)));
+    /* How much of each hand card sits below the screen's edge at rest, and how high the rest of it reaches. The card's
+       name and the top of its steps stay in view. */
+    --hand-sink: calc(var(--card-h) * 0.4);
+    --hand-top:  calc(var(--card-h) - var(--hand-sink));
+    /* The band along the bottom that the resting hand with its arc, End turn and the rope over the hand reach into. The
+       tray is this tall, and the board frames the island above it. */
+    --hud-bottom: calc(var(--hand-top) + 30px);
+    position: relative;
+    width: 100%;
+    height: 100%;
+    /* Clipped, not hidden: the hand reaches below the screen's edge, and a hidden overflow could still be scrolled to it,
+       as scrolling a card into view does. A browser without clip keeps hidden. */
+    overflow: hidden;
+    overflow: clip;
+    background: radial-gradient(ellipse at 50% 40%, #1f3a5c 0%, #0b1428 70%);
+    /* A pinch belongs to the board, also one that starts on a panel. Taps still reach the panels' controls. Safari on
+       iOS zooms the page through touch-action, so the pinch's events are cancelled too (index.html, and board-bridge.js
+       holdPinch). */
+    touch-action: none;
+}
+.ll-board {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.ll-clock { padding: 0.1rem 0.6rem; border-radius: 999px; background: var(--bg-card); color: var(--text-primary); font-variant-numeric: tabular-nums; font-size: calc(0.85rem * var(--text-scale)); }
+.ll-clock--late { background: #7a2418; }
+
+/* The battle's phase banner (Round 3, The enemies act, the battle's end), in the comic print: the display type,
+   gold with an ink outline and a hard shadow, on a marble slab tilted as the tally's tag is. */
+.ll-banner {
+    position: absolute;
+    top: calc(var(--hud-top) + 20px);
+    left: 50%;
+    z-index: 12;
+    padding: 0.3rem 1.4rem 0.4rem;
+    border: 3px solid var(--ink);
+    background: var(--marble);
+    box-shadow: 0 5px 0 rgba(var(--ink-rgb), 0.55);
+    color: var(--gold);
+    font: italic 900 calc(2.2rem * var(--text-scale))/1 var(--font-card-display);
+    text-transform: uppercase;
+    -webkit-text-stroke: 7px var(--ink);
+    paint-order: stroke fill;
+    text-shadow: 3px 4px 0 var(--ink);
+    /* A long banner, such as a player calling a retreat, wraps on a narrow screen. Its width is its text's, up to the
+       screen's: an auto width from left: 50% would wrap it at half the screen. */
+    width: max-content;
+    max-width: calc(100vw - 2rem);
+    box-sizing: border-box;
+    text-align: center;
+    text-wrap: balance;
+    pointer-events: none;
+    transform: translateX(-50%);
+    rotate: -2deg;
+    animation: ll-banner 2.4s ease forwards;
+}
+@keyframes ll-banner {
+    0%   { opacity: 0; transform: translate(-50%, -10px) scale(0.9); }
+    12%  { opacity: 1; transform: translate(-50%, 0); }
+    75%  { opacity: 1; }
+    100% { opacity: 0; }
+}
+
+.ll-refusal {
+    position: absolute;
+    top: calc(var(--hud-top) + 8px);
+    right: calc(260px + var(--safe-right));
+    z-index: 12;
+    padding: 0.35rem 0.8rem;
+    border-radius: 8px;
+    background: #7a2418;
+    color: #ffe3dc;
+    font-size: calc(0.85rem * var(--text-scale));
+}
+
+.ll-side {
+    position: absolute;
+    top: calc(var(--hud-top) + 8px);
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    width: var(--side-w);
+    overflow-y: auto;
+    /* A side panel taller than the screen still scrolls under a finger, and still does not zoom. */
+    touch-action: pan-y;
+}
+/* The left panel is wider than its plaques, so the controlled hero's plaque has room to stand forward with its rim, and
+   pads them all round for the rim, which the panel's scrolling would otherwise clip. It runs down beside the hand, so
+   the card in play has room under the plaques on a short screen. Where it is empty, the board under it takes the
+   pointer. */
+.ll-side--left { left: calc(2px + var(--safe-left)); bottom: calc(12px + var(--safe-bottom)); z-index: 7; width: calc(var(--side-w) + 20px); padding: 8px 12px 4px 8px; pointer-events: none; }
+.ll-side--left > * { flex: none; pointer-events: auto; }
+/* The hero plaques, in the comic print: an ink outline around a band of the hero's color, a dark inside tinted with
+   it, and a hard ink shadow. The portrait stands in a box of the hero's color, its head rising over the box's top edge.
+   The name is a gold comic logo. Beside the portrait, the health bar, with the shield as a sticker on its end; under
+   it, the cards the hero may still play this turn as card shapes and Thessa's Momentum as chevrons, filled gold while
+   they last, then its Deeds as gold tags. What it is doing is a sticker over the plaque's edge (.ll-plaque__status). */
+.ll-plaque {
+    --hero: var(--hero-thessa);
+    /* The standee's picture in the portrait box: its width, where its top left corner sits, and the span across the
+       box over which the head rises above its top edge. Each hero's picture has the head in another place, and
+       Thessa's door, which reaches higher than her head, stays inside the box. */
+    --portrait-w: 243px;
+    --portrait-x: -110px;
+    --portrait-y: -72px;
+    --portrait-rise-from: -8px;
+    --portrait-rise-to:   25px;
+    position: relative;
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr);
+    grid-template-areas: "portrait name" "portrait player" "portrait hp" "tray tray" "deeds deeds";
+    column-gap: 10px;
+    /* Narrower than the panel, so the controlled hero's plaque stands forward with its rim inside the panel. */
+    margin-right: 4px;
+    padding: 7px 12px 8px 8px;
+    border: 4px solid var(--hero);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--hero) 18%, var(--ink));
+    box-shadow: var(--plaque-rim, 0 0 transparent), 0 0 0 2.5px var(--ink), 4px 5px 0 2.5px rgba(var(--ink-rgb), 0.55);
+    color: var(--text-primary);
+    transition: transform 180ms var(--ease-out-soft), scale 180ms var(--ease-out-soft), box-shadow 180ms ease, filter 180ms ease;
+}
+.ll-plaque[data-hero="evadne"] { --hero: var(--hero-evadne); --portrait-w: 327px; --portrait-x: -234px; --portrait-y: -29px; --portrait-rise-from: -14px; --portrait-rise-to: 60px; }
+/* The hero the player controls stands forward, with a gold rim that stands off its ink edge by a gap of ink, as a
+   picked card's does. */
+.ll-plaque--me {
+    --plaque-rim: 0 0 0 4.5px var(--ink), 0 0 0 7.5px var(--gold), 0 0 18px 6px rgba(var(--gold-rgb), 0.4);
+    transform: translateX(6px);
+}
+/* The player's other hero stands back while it is not the one controlled. */
+.ll-plaque--switch:not(.ll-plaque--me) { filter: brightness(0.72) saturate(0.7); }
+/* A hero that is down is drained of color, as a card that cannot be played is. */
+.ll-plaque.ll-plaque--down { filter: var(--drained); }
+
+/* A square as wide as the plaque's first column. */
+.ll-plaque__portrait {
+    grid-area: portrait;
+    position: relative;
+    align-self: start;
+    aspect-ratio: 1;
+    margin-top: 4px;
+    border: 2.5px solid var(--ink);
+    border-radius: 6px;
+    background: var(--hero);
+    box-shadow: 3px 3px 0 var(--ink);
+}
+/* The picture is clipped to the inside of the box, except above it, where the head rises over the top edge. */
+.ll-plaque__portrait > span {
+    position: absolute;
+    inset: 0;
+    clip-path: polygon(var(--portrait-rise-from) -22px, var(--portrait-rise-to) -22px, var(--portrait-rise-to) 0, 100% 0, 100% 100%, 0 100%, 0 0, var(--portrait-rise-from) 0);
+}
+.ll-plaque__portrait img { position: absolute; left: var(--portrait-x); top: var(--portrait-y); width: var(--portrait-w); max-width: none; }
+
+.ll-plaque__name {
+    grid-area: name;
+    justify-self: start;
+    transform: rotate(-2deg);
+    transform-origin: left center;
+    color: var(--gold);
+    font: italic 900 1.35rem/1 var(--font-card-display);
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+    -webkit-text-stroke: 4px var(--ink);
+    paint-order: stroke fill;
+    text-shadow: 2px 2px 0 var(--ink);
+}
+.ll-plaque__player {
+    grid-area: player;
+    margin-top: 2px;
+    overflow: hidden;
+    color: var(--text-secondary);
+    font: 600 calc(0.75rem * var(--text-scale))/1.25 var(--font-card-body);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.ll-presence { display: inline-block; width: 8px; height: 8px; margin-right: 0.3rem; border: 1.5px solid var(--ink); border-radius: 50%; }
+.ll-presence--on { background: var(--accent-green); }
+.ll-presence--off { background: var(--accent-red); }
+
+/* Health: a flat red bar in an ink outline, the number on it in outlined lettering. */
+.ll-hp {
+    grid-area: hp;
+    position: relative;
+    height: 17px;
+    margin-top: 4px;
+    border: 2px solid var(--ink);
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--step-attack) 22%, var(--ink));
+    box-shadow: 2px 2px 0 var(--ink);
+}
+.ll-hp__bar { position: relative; height: 100%; border-radius: 3px; background: var(--step-attack); transition: width 0.3s ease; }
+/* Health lost shows as a pale chunk that the bar leaves behind and that drains after it, so a hit reads at a glance. */
+.ll-hp__lag { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: #fff1c2; transition: width 0.5s ease 0.4s; }
+.ll-hp__text {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: #fff;
+    font: 400 calc(0.82rem * var(--text-scale))/1 var(--font-card-num);
+    letter-spacing: 0.04em;
+    -webkit-text-stroke: 3px var(--ink);
+    paint-order: stroke fill;
+}
+/* The shield: the card's steel shield sticker, stuck on the bar's end. */
+.ll-plaque__shield {
+    position: absolute;
+    right: -10px;
+    top: 50%;
+    display: grid;
+    place-items: center;
+    width: 27px;
+    height: 27px;
+    translate: 0 -50%;
+    filter: drop-shadow(1.5px 2px 0 var(--ink));
+}
+.ll-plaque__shield svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ll-plaque__shield .ll-shape { fill: var(--step-shield); stroke: var(--ink); stroke-width: 8; stroke-linejoin: round; }
+.ll-plaque__shield b { position: relative; top: -1px; color: var(--ink); font: 400 14px/1 var(--font-card-num); }
+
+.ll-plaque__tray { grid-area: tray; position: relative; display: flex; align-items: center; gap: 12px; margin-top: 7px; }
+/* The cards a hero may still play this turn: a gold card for each play left, an empty dashed slot for each spent.
+   Thessa's Momentum: a chevron for each point it can store, filled gold for each it holds. Both rows draw an empty
+   symbol as a faint gold outline and a full one in gold with an ink outline and shadow. */
+.ll-plays,
+.ll-momentum { display: inline-flex; align-items: center; }
+.ll-plays__card,
+.ll-momentum__pip { display: grid; }
+.ll-plays .ll-shape,
+.ll-momentum .ll-shape { fill: none; stroke: rgba(var(--gold-rgb), 0.5); stroke-linejoin: round; }
+.ll-plays__card--full,
+.ll-momentum__pip--full { filter: drop-shadow(1.5px 2px 0 var(--ink)); }
+.ll-plays__card--full .ll-shape,
+.ll-momentum__pip--full .ll-shape { fill: var(--gold); stroke: var(--ink); }
+.ll-plays__card svg { width: 30px; height: 30px; margin: 0 -3px; overflow: visible; }
+.ll-plays .ll-shape { stroke-width: 6; stroke-dasharray: 11 8; }
+.ll-plays__card--full .ll-shape { stroke-width: 9; stroke-dasharray: none; }
+.ll-momentum__pip + .ll-momentum__pip { margin-left: -3px; }
+.ll-momentum__pip svg { width: 18px; height: 18px; overflow: visible; }
+.ll-momentum .ll-shape { stroke-width: 1.6; }
+.ll-momentum__pip--full .ll-shape { stroke-width: 2.2; }
+
+.ll-plaque__deeds { grid-area: deeds; display: flex; flex-wrap: wrap; gap: 6px 8px; margin-top: 8px; }
+/* A Deed's gold tag: on the battle plaque and on the home screen's hero panel. */
+.ll-plaque__deed {
+    padding: 1px 7px 2px;
+    border: 2px solid var(--ink);
+    border-radius: 4px;
+    background: var(--gold);
+    box-shadow: 2px 2px 0 var(--ink);
+    color: var(--ink);
+    font: italic 800 calc(0.78rem * var(--text-scale))/1.15 var(--font-card-display);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+.ll-plaque__deed { transform: rotate(-2deg); }
+.ll-plaque__deed:nth-child(even) { transform: rotate(1.5deg); }
+/* What the hero is doing: a sticker pasted over the tray's right end, hanging past the plaque's edge into the panel's
+   padding, so the plaque keeps its size with or without it. It is capped to the room right of the play symbols and
+   Thessa's Momentum, and a long card's name wraps to two lines, then ends in an ellipsis. Each state is its own
+   sticker: a red stamp for this player's turn ended, which a partner waits for, a green stamp with a check for the
+   partner's, a marble caption for the card being played and for the partner still choosing, and a gold tag for a Deed
+   being chosen. It pops in when it appears. */
+.ll-plaque__status {
+    position: absolute;
+    z-index: 1;
+    /* Past the plaque's padding and band, and 4px over its edge. */
+    right: -20px;
+    /* Centred on the tray, a little low, so two lines clear the shield on the health bar's end. */
+    top: calc(50% + 2px);
+    max-width: calc(var(--side-w) - 124px);
+    padding: 3px 7px;
+    overflow: hidden;
+    border: 2px solid var(--ink);
+    border-radius: 3px;
+    background: var(--marble);
+    box-shadow: 2px 3px 0 var(--ink);
+    color: var(--ink);
+    font: 700 calc(0.74rem * var(--text-scale))/1.1 var(--font-card-body);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    translate: 0 -50%;
+    rotate: -3deg;
+    animation: ll-plaque-sticker 300ms var(--ease-spring) both;
+}
+.ll-plaque__status--ended,
+.ll-plaque__status--ready {
+    padding: 3px 8px 4px;
+    border-width: 2.5px;
+    border-radius: 4px;
+    background: var(--step-attack);
+    box-shadow: inset 0 0 0 1.5px var(--marble), 3px 3px 0 var(--ink);
+    color: var(--marble);
+    font: italic 900 calc(0.95rem * var(--text-scale))/1 var(--font-card-display);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    -webkit-text-stroke: 3px var(--ink);
+    paint-order: stroke fill;
+    rotate: -6deg;
+}
+.ll-plaque__status--ready { display: flex; align-items: center; gap: 3px; padding-left: 6px; background: var(--step-heal); }
+.ll-plaque__status--ready svg { flex: none; width: 1.05em; height: 1.05em; filter: drop-shadow(1px 1px 0 var(--ink)); }
+.ll-plaque__status--choosing { font-style: italic; }
+@keyframes ll-plaque-sticker {
+    from { scale: 0.4; opacity: 0; }
+}
+/* The hero the player inspects on the board (board-bridge.js) comes forward, and with a rim and in full color as the
+   other hero's plaque does under the pointer (.ll-plaque--switch:hover). */
+.ll-plaque.ll-plaque--inspected { scale: 1.03; }
+
+/* The plaque of the enemy the player inspects on the board, under the game menu's button: a hero plaque (.ll-plaque)
+   in the bandits' orange, or an elite's or a boss's rim color, with marble lettering. Under the picture and name, the
+   health bar, then Move and Attack as the cards' stickers, Range as the cards' chip, the initiative that orders the
+   enemy phase, and for a type with a trait the sentence that states it. It pops in from the corner, and takes no pointer, so the board under it keeps the hover. For an enemy
+   that stands under that corner (board-bridge.js), it stands left of it instead. Each picture places itself in the
+   portrait box as a hero's does. */
+.ll-plaque--foe {
+    --hero: var(--foe);
+    position: absolute;
+    top: calc(var(--hud-top) + var(--menu-button) + 18px);
+    right: calc(14px + var(--safe-right));
+    z-index: 8;
+    grid-template-areas: "portrait name" "portrait hp" "stats stats" "init init" "text text";
+    width: 216px;
+    margin: 0;
+    pointer-events: none;
+    transform-origin: 100% 0;
+    animation: ll-foe-enter 160ms var(--ease-out-soft) both;
+}
+.ll-plaque--foe.ll-plaque--aside { right: calc(300px + var(--safe-right)); transform-origin: 0 0; }
+.ll-plaque--foe[data-art="guard"]   { --portrait-w: 230px; --portrait-x: -81px; --portrait-y: -53px; --portrait-rise-from: 6px; --portrait-rise-to: 48px; }
+.ll-plaque--foe[data-art="slinger"] { --portrait-w: 196px; --portrait-x: -55px; --portrait-y: -50px; --portrait-rise-from: -4px; --portrait-rise-to: 44px; }
+@keyframes ll-foe-enter {
+    from { scale: 0.85; opacity: 0; }
+}
+.ll-plaque--foe .ll-plaque__name { align-self: end; max-width: 100%; color: var(--marble); font-size: 1.15rem; line-height: 1.05; }
+.ll-foe__stats { grid-area: stats; display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.ll-foe__stat {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    filter: drop-shadow(1.5px 2px 0 var(--ink));
+}
+.ll-foe__stat svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ll-foe__stat b {
+    position: relative;
+    color: #fff;
+    font: 400 20px/1 var(--font-card-num);
+    -webkit-text-stroke: 3px var(--ink);
+    paint-order: stroke fill;
+}
+.ll-foe__range {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    height: 24px;
+    margin-left: 2px;
+    padding: 0 8px 0 6px;
+    border: 2px solid var(--marble);
+    border-radius: 7px;
+    background: var(--ink);
+    box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.5);
+    color: #fff;
+    font: 400 16px/1 var(--font-card-num);
+}
+.ll-foe__range svg { width: 15px; height: 15px; }
+.ll-foe__init {
+    grid-area: init;
+    margin-top: 6px;
+    color: var(--text-secondary);
+    font: 700 calc(0.78rem * var(--text-scale))/1.2 var(--font-card-body);
+}
+.ll-foe__init small { font-weight: 600; font-size: 1em; opacity: 0.8; }
+.ll-foe__text {
+    grid-area: text;
+    margin-top: 6px;
+    color: var(--marble);
+    font: italic 600 calc(0.8rem * var(--text-scale))/1.25 var(--font-card-body);
+}
+
+/* The card the partner, or the sidekick, has raised in the hand: a small copy of it beside the partner's plaque, with a
+   gold "Eyeing" badge, leaning as if held up. It hangs over the board, anchored to the plaque (position-anchor, set
+   inline), so the panel keeps its layout. It takes no pointer, and pops in when it appears. Without anchor positioning
+   it stands beside the panel's top. */
+.ll-raised {
+    position: absolute;
+    z-index: 8;
+    top: anchor(top);
+    left: calc(anchor(right) + 26px);
+    --card-w: 136px;
+    rotate: 4deg;
+    pointer-events: none;
+    transform-origin: 0 50%;
+    animation: ll-raised-enter 220ms var(--ease-spring) both;
+}
+@supports not (anchor-name: --a) {
+    .ll-raised { top: calc(var(--hud-top) + 16px); left: calc(var(--side-w) + 40px + var(--safe-left)); }
+}
+@keyframes ll-raised-enter {
+    from { scale: 0.6; opacity: 0; }
+}
+/* A short screen, such as a phone held sideways, has room for a smaller card over the board. */
+@media (max-height: 600px) {
+    .ll-raised { --card-w: 96px; left: calc(anchor(right) + 20px); }
+}
+
+/* The name tag over each hero the player does not play, in that hero's color, so the figure the partner moves is
+   plain. board-bridge.js moves it over the figure each frame the board draws, and shows it once it has. A point under
+   it marks the figure. It takes no pointer, so the hexes under it still take clicks. */
+.ll-board-tag {
+    --hero: var(--hero-thessa);
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 4;
+    visibility: hidden;
+    padding-bottom: 7px;
+    pointer-events: none;
+    will-change: transform;
+}
+.ll-board-tag[data-hero="evadne"], .ll-speech[data-hero="evadne"] { --hero: var(--hero-evadne); }
+.ll-board-tag span {
+    display: block;
+    max-width: 11em;
+    overflow: hidden;
+    padding: 3px 9px 4px;
+    border: 2px solid var(--ink);
+    border-radius: 4px;
+    background: var(--hero);
+    box-shadow: 2px 3px 0 rgba(var(--ink-rgb), 0.55);
+    color: var(--marble);
+    font: 400 calc(0.9rem * var(--text-scale))/1 var(--font-card-num);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    rotate: -3deg;
+}
+.ll-board-tag::after {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    width: 10px;
+    height: 10px;
+    border: solid var(--ink);
+    border-width: 0 2px 2px 0;
+    background: var(--hero);
+    translate: -50% -50%;
+    rotate: 45deg;
+}
+
+/* What a hero says with a ping (speech.js): a speech balloon in the comic print over the hero, its tail pointing down
+   at the hero. It stands in place of the hero's name tag while it shows. The word is in the hero's color, as the mark
+   and the pin on the pinged hex are. It pops up from its tail's tip and fades out as the mark does. speech.js places it
+   with translate each frame the board draws, keeping it inside what the panels leave free, and sets --tail-x, where the
+   tail leaves the box's bottom edge from its left edge, --tail-tip, where its tip is, --tail-h, how far below the box
+   the tip is, and --tail-skew, the angle the tail leans by to reach the hero when the box is pushed aside. A balloon
+   pushed down onto its hero has no tail (data-tail). */
+/* Its padding is the safe area, which board-bridge.js reads to keep the balloons out of it. */
+.ll-speech-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    overflow: hidden;
+    padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+    pointer-events: none;
+}
+.ll-speech {
+    --hero: var(--hero-thessa);
+    position: absolute;
+    top: 0;
+    left: 0;
+    visibility: hidden;
+    padding: 3px 10px 4px;
+    border: 3px solid var(--ink);
+    border-radius: 4px;
+    background: var(--marble);
+    color: var(--hero);
+    font: 400 calc(1.15rem * var(--text-scale))/1.1 var(--font-card-num);
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    /* A drop shadow rather than a box shadow, so the tail casts one too. */
+    filter: drop-shadow(4px 4px 0 rgba(var(--ink-rgb), 0.55));
+    rotate: -2deg;
+    /* It tilts and pops about its tail's tip, which stays on the hero. */
+    transform-origin: var(--tail-tip, 50%) calc(100% + var(--tail-h, 16px));
+    will-change: translate;
+    /* One second for the ping's life, paused: speech.js holds it at the ping's age with a negative delay. */
+    animation: ll-speech 1s linear both paused;
+}
+/* The tail is the speech balloon's (with .ll-chart-flare above): 22 px wide, its tip --tail-h below the box, 16 px
+   (TAIL_H in speech.js), longer where the box is pushed up. */
+.ll-speech[data-tail] { --tail-w: 22px; }
+@keyframes ll-speech {
+    0% { opacity: 0; scale: 0.4; }
+    5% { opacity: 1; scale: 1.12; }
+    9% { scale: 0.96; }
+    12% { scale: 1; }
+    82% { opacity: 1; }
+    100% { opacity: 0; scale: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ll-speech { animation: none; }
+    .ll-plaque,
+    .ll-hp__bar { transition: none; }
+    .ll-plaque__status,
+    .ll-plaque--foe,
+    .ll-raised { animation: none; }
+}
+
+/* The card in play, under the plaques: larger than the hand's cards, in the playing hero's seat color. It rises into
+   place when it is played. */
+.ll-inplay { display: flex; flex-direction: column; align-items: center; gap: 0.9rem; margin-top: 0.5rem; transform-origin: 100% 100%; animation: ll-inplay-enter 380ms var(--ease-out-soft) both; }
+.ll-inplay__who { align-self: stretch; padding: 0.15rem 0.6rem; border-left: 4px solid var(--seat0); color: var(--text-primary); font-family: var(--serif); font-size: calc(0.9rem * var(--text-scale)); text-shadow: 0 1px 2px #000; }
+.ll-inplay--seat1 .ll-inplay__who { border-left-color: var(--seat1); }
+.ll-inplay--still { animation: none; }
+.ll-inplay .ll-card { --card-w: 176px; }
+/* A tall window has room for a larger one under the plaques. A short one keeps the size that fits the panel. */
+@media (min-height: 860px) { .ll-inplay .ll-card { --card-w: 196px; } }
+/* The card grows out of its lower right corner, toward the hand, and stays inside the left panel, which would scroll to
+   show anything that went past its edge. */
+@keyframes ll-inplay-enter {
+    from { transform: scale(0.6); opacity: 0.2; }
+    to   { transform: none; opacity: 1; }
+}
+/* The card lands with a slam: it comes down a little large, gives under the blow and settles, while a comic burst
+   flares behind it (hand-motion.js sets data-landed once the card is in place). */
+.ll-inplay__card { position: relative; isolation: isolate; }
+.ll-inplay[data-landed] .ll-inplay__card > .ll-card { animation: ll-inplay-slam 340ms var(--ease-spring); }
+.ll-inplay[data-landed] .ll-burst { --burst-inset: -32% -52%; animation: ll-burst 520ms var(--ease-out-soft); }
+@keyframes ll-inplay-slam {
+    0%   { transform: scale(1.12); }
+    45%  { transform: scale(0.95); }
+    100% { transform: none; }
+}
+/* A comic burst flaring behind a card, hidden until an animation plays it: a card landing in play, an upgrade bought. */
+.ll-burst { position: absolute; z-index: -1; inset: var(--burst-inset); opacity: 0; pointer-events: none; }
+.ll-burst svg { display: block; width: 100%; height: 100%; overflow: visible; }
+@keyframes ll-burst {
+    0%   { opacity: 1; transform: scale(0.35) rotate(-12deg); }
+    60%  { opacity: 0.9; }
+    100% { opacity: 0; transform: scale(1.15) rotate(8deg); }
+}
+
+/* The card in play marks the step being resolved (CardView's StepAt): its sticker stands out on a gold glow and its
+   caption line is underlaid gold. A step resolved is stamped with a check and drained, with a punch as it resolves. */
+.ll-inplay .ll-card__sticker { transition: transform 0.2s var(--ease-spring); }
+.ll-card__step--now .ll-card__sticker { transform: scale(1.18); }
+.ll-card__step--now .ll-card__sticker::before {
+    content: "";
+    position: absolute;
+    inset: -22%;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(var(--gold-rgb), 0.95) 0 42%, rgba(var(--gold-rgb), 0) 70%);
+    animation: ll-step-now 0.9s ease-in-out infinite alternate;
+}
+@keyframes ll-step-now {
+    from { opacity: 0.45; transform: scale(0.9); }
+    to   { opacity: 1; transform: scale(1.08); }
+}
+.ll-card__step--done .ll-card__sticker {
+    transform: scale(0.86);
+    filter: var(--drained) drop-shadow(0.9cqw 1.1cqw 0 var(--ink));
+    animation: ll-step-stamp 0.42s var(--ease-spring);
+}
+@keyframes ll-step-stamp {
+    0%   { transform: scale(1.4); }
+    55%  { transform: scale(0.8); }
+    100% { transform: scale(0.86); }
+}
+.ll-card__done {
+    position: absolute;
+    left: 14cqw;
+    top: 12cqw;
+    width: 13cqw;
+    height: 13cqw;
+    padding: 2cqw;
+    animation: ll-step-check 0.42s var(--ease-spring);
+    border: 0.9cqw solid var(--ink);
+    border-radius: 50%;
+    background: var(--step-heal);
+    color: #fff;
+}
+@keyframes ll-step-check {
+    from { transform: scale(0) rotate(-30deg); }
+    to   { transform: none; }
+}
+.ll-card__done svg { position: static; width: 100%; height: 100%; }
+.ll-card__line--now { margin: 0 -1.6cqw; padding: 0 1.6cqw; border-radius: 1.6cqw; background: rgba(var(--gold-rgb), 0.55); }
+.ll-card__line--done { opacity: 0.45; }
+
+/* The retreat, above End turn. */
+.ll-retreat { padding: 0.45rem 0.6rem; }
+.ll-retreat h3 { margin: 0 0 0.3rem; }
+.ll-retreat p { font-size: calc(0.8rem * var(--text-scale)); color: var(--text-secondary); margin-bottom: 0.4rem; }
+.ll-retreat .ll-btn { margin: 0 0.3rem 0.2rem 0; }
+
+/* The bottom of the screen has no band of its own: the board shows down to the edge, and the hand and the turn
+   controls float over it. The tray is only their anchor, and takes no pointer itself. It stands inside the edges
+   the device keeps for itself, so the hand rests above an iPad's home indicator, and it is as tall as the band the
+   hand and the turn controls reach into (--hud-bottom), which the board measures to frame the island above it. */
+.ll-tray {
+    position: absolute;
+    left: var(--safe-left);
+    right: var(--safe-right);
+    bottom: var(--safe-bottom);
+    z-index: 6;
+    height: var(--hud-bottom);
+    pointer-events: none;
+}
+/* The hand between the piles and the turn controls, with the step banner over it. It reaches below the screen's
+   edge by --hand-sink, where the battle clips it. Only the cards and the banner's button take the pointer, so the board
+   beside the fan can still be clicked. */
+.ll-tray__hand {
+    position: absolute;
+    left: var(--hand-left);
+    right: calc(var(--hud-right) + 32px);
+    bottom: calc(var(--hand-sink) * -1);
+    height: var(--card-h);
+    display: flex;
+    align-items: flex-end;
+    pointer-events: none;
+}
+/* The piles, side by side at the bottom left of the hand: one symbol and count each on a small plate, with the pile
+   named in the title. The count is a little dimmer than the panels' text, so it does not draw the eye from the hand.
+   The plates have a fixed size, and a count's badge one wide enough for two digits, so the row keeps its shape as the
+   counts change. */
+.ll-piles {
+    position: absolute;
+    left: var(--hud-left);
+    bottom: 16px;
+    display: flex;
+    gap: var(--pile-gap);
+}
+.ll-pile {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: var(--pile-size);
+    height: var(--pile-size);
+    border: 1px solid var(--panel-edge);
+    border-radius: 12px;
+    background: var(--panel);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+    pointer-events: auto;
+}
+.ll-pile b {
+    position: absolute;
+    right: -7px;
+    bottom: -7px;
+    display: grid;
+    place-items: center;
+    min-width: 28px;
+    height: 24px;
+    padding: 0 4px;
+    border: 1px solid color-mix(in srgb, var(--gold-deep) 45%, var(--gold-dark));
+    border-radius: 12px;
+    background: var(--gold-dark);
+    color: color-mix(in srgb, var(--text-primary) 72%, var(--gold-dark));
+    font-size: calc(0.85rem * var(--text-scale));
+    font-variant-numeric: tabular-nums;
+}
+.ll-pile svg { width: 32px; height: 32px; fill: var(--paper); stroke: var(--paper-edge); stroke-width: 1.2; opacity: 0.85; }
+.ll-pile--discard svg { fill: var(--paper-deep); }
+.ll-pile__mark { fill: none; stroke: var(--paper-ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.ll-pile--exhausted svg { fill: #e0602c; stroke: #ffb347; }
+/* A short or narrow screen, such as a phone held sideways, and a touch screen, where the cards are larger, have smaller
+   piles closer together, so the hand keeps room. */
+@media (max-height: 500px), (max-width: 900px), (pointer: coarse) {
+    .ll-battle { --pile-size: 34px; --pile-gap: 8px; }
+    .ll-piles { bottom: 10px; }
+    .ll-pile { border-radius: 9px; }
+    .ll-pile svg { width: 22px; height: 22px; }
+    .ll-pile b { right: -5px; bottom: -5px; min-width: 22px; height: 18px; padding: 0 3px; font-size: calc(0.68rem * var(--text-scale)); }
+}
+
+/* The banner centered over the hand, in the comic print. With nothing to choose, it says what the battle waits for on a
+   small ink plate lettered in marble. While this player's hero chooses a step, it is a marble slab with an ink outline
+   and a hard shadow, as End turn is: the card in small capitals, then the step large in the display type on a sticker
+   of its step's color, then Skip step. A card raised out of the hand covers the waiting banner, but not one with a
+   step to choose: no card can be played until the step is done, and the pointer leaving a played card for Skip step
+   passes over the hand, which raises the card under it. On a narrow screen the card's name shortens, and the step and
+   Skip step are set smaller, so the step is never cut. */
+.ll-step {
+    position: absolute;
+    bottom: calc(100% + 40px);
+    left: 50%;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    padding: 0.35rem 1.1rem;
+    border: 2px solid var(--ink);
+    border-radius: 10px;
+    background: rgba(var(--ink-rgb), 0.9);
+    box-shadow: 3px 4px 0 rgba(var(--ink-rgb), 0.45);
+    color: var(--marble);
+    font: italic 800 calc(1.05rem * var(--text-scale))/1.1 var(--font-card-display);
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    max-width: 100%;
+    transform: translateX(-50%);
+    pointer-events: none;
+}
+/* On a narrow screen the banner keeps within the hand's width, shortening the card's name. */
+.ll-step__card { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ll-step .ll-btn { pointer-events: auto; }
+.ll-step--choose {
+    z-index: 31;
+    gap: 0.7rem;
+    padding: 0.4rem 0.45rem 0.4rem 1rem;
+    border-width: 3px;
+    background: var(--marble);
+    box-shadow: 4px 5px 0 var(--ink), 7px 9px 0 rgba(var(--ink-rgb), 0.35);
+    color: var(--ink);
+}
+.ll-step__card {
+    color: rgba(var(--ink-rgb), 0.75);
+    font: 700 calc(0.85rem * var(--text-scale))/1 var(--font-card-body);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+.ll-step--choose .ll-step__text {
+    --op: var(--gold);
+    flex-shrink: 0;
+    padding: 0.2rem 0.7rem 0.1rem;
+    border: 2.5px solid var(--ink);
+    border-radius: 8px;
+    background: var(--op);
+    box-shadow: 2px 3px 0 var(--ink);
+    color: var(--ink);
+    font: italic 900 calc(1.75rem * var(--text-scale))/1 var(--font-card-display);
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+.ll-step[data-op="move"]   .ll-step__text { --op: var(--step-move); }
+.ll-step[data-op="attack"] .ll-step__text { --op: var(--step-attack); }
+.ll-step[data-op="heal"]   .ll-step__text { --op: var(--step-heal); }
+.ll-step[data-op="shield"] .ll-step__text { --op: var(--step-shield); }
+.ll-step[data-op="draw"]   .ll-step__text { --op: var(--step-draw); }
+/* Skip step: a small ink plate, lettered in marble. */
+.ll-step--choose .ll-btn {
+    border: 2px solid var(--ink);
+    border-radius: 7px;
+    background: var(--ink);
+    color: var(--marble);
+    font: italic 800 calc(0.95rem * var(--text-scale))/1 var(--font-card-display);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+@media (max-width: 900px) {
+    .ll-step--choose { gap: 0.45rem; padding: 0.3rem 0.3rem 0.3rem 0.7rem; }
+    .ll-step--choose .ll-step__text { padding: 0.15rem 0.5rem 0.05rem; font-size: calc(1.3rem * var(--text-scale)); }
+    .ll-step--choose .ll-btn { padding-inline: 0.5rem; font-size: calc(0.85rem * var(--text-scale)); }
+}
+.ll-step--choose .ll-btn:hover:not(:disabled) { background: rgba(var(--ink-rgb), 0.82); }
+
+/* The turn's last seconds: a rope just over the hand, from the piles to End turn, that burns down toward End turn,
+   with a glowing tip. Its timing comes from the battle screen, which starts it as far in as the turn's clock is. */
+.ll-rope {
+    position: absolute;
+    bottom: calc(var(--hand-top) + 14px);
+    left: var(--hud-left);
+    right: calc(var(--hud-right) + 24px);
+    height: 12px;
+    display: flex;
+    justify-content: flex-end;
+    pointer-events: none;
+}
+.ll-rope__fuse {
+    position: relative;
+    width: 100%;
+    height: 6px;
+    margin-top: 3px;
+    border-radius: 3px;
+    background: repeating-linear-gradient(115deg, #d2a35a 0 6px, #8a5a26 6px 9px);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+    animation-name: ll-rope-burn;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+}
+.ll-rope__fuse::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: -11px;
+    width: 22px;
+    height: 22px;
+    margin-top: -11px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #fff8d0 0 16%, #ffc23a 34%, rgba(255, 92, 24, 0.75) 58%, transparent 72%);
+    animation: ll-rope-flicker 130ms ease-in-out infinite alternate;
+}
+.ll-rope--late .ll-rope__fuse { background: repeating-linear-gradient(115deg, #e0703a 0 6px, #8a2a16 6px 9px); }
+.ll-rope--late .ll-rope__fuse::before { left: -15px; width: 30px; height: 30px; margin-top: -15px; }
+@keyframes ll-rope-burn {
+    from { width: 100%; }
+    to   { width: 0; }
+}
+@keyframes ll-rope-flicker {
+    from { transform: scale(0.85); opacity: 0.8; }
+    to   { transform: scale(1.15); opacity: 1; }
+}
+
+/* The hand fan (HandFan.razor). Each slot's tilt and lift come from HandFanGeometry, in card widths. The space between
+   cards is the geometry's step, narrowed when the fan would not fit its room. */
+.ll-fan {
+    /* The fan lifts the card under the pointer itself, so CardView's own hover lift is turned off. */
+    --card-hover-lift: 0;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: flex-end;
+}
+/* Switching heroes: the hand shown slides down off the screen, and the other hero's hand slides up. The hand coming
+   in keeps no transform once it is in place, so the fan is not a stacking context and a raised card covers the quiet
+   step banner (one with a step to choose stays above it). */
+.ll-fan--leaving { animation: ll-fan-leave 170ms ease-in both; }
+.ll-fan--leaving .ll-fan__slot { pointer-events: none; }
+.ll-fan--entering { animation: ll-fan-enter 240ms var(--ease-out-soft) backwards; }
+@keyframes ll-fan-leave {
+    from { transform: none; }
+    to   { transform: translateY(115%); }
+}
+@keyframes ll-fan-enter {
+    from { transform: translateY(115%); }
+    to   { transform: none; }
+}
+.ll-fan__slot { pointer-events: auto; }
+.ll-fan__room {
+    flex: 1;
+    container-type: inline-size;
+    display: flex;
+    justify-content: center;
+    min-width: 0;
+}
+.ll-fan__arc {
+    /* The room keeps 0.3 card widths spare for the outer cards' tilted corners. In a room narrower than that, the cards
+       still step 8 px apart in hand order, reaching a little past the room's edges. */
+    --fan-step: max(8px, min(calc(var(--fan-step-max) * var(--card-w)), calc((100cqw - 1.3 * var(--card-w)) / var(--fan-gaps))));
+    position: relative;
+    flex: none;
+    width: calc(var(--fan-step) * (var(--fan-count) - 1) + var(--card-w));
+    height: var(--card-h);
+}
+/* A finger dragging a card moves the card, not the page (hand-motion.js). */
+.ll-fan__slot {
+    position: absolute;
+    left: calc(50% - var(--card-w) / 2);
+    bottom: 0;
+    transform: translate(calc(var(--fan-i) * var(--fan-step) + var(--fan-part, 0px)), calc(var(--fan-y) * var(--card-w) * -1)) rotate(var(--fan-rot));
+    transform-origin: 50% 120%;
+    transition: transform 260ms var(--ease-out-soft);
+    touch-action: none;
+}
+/* The cards beside the one raised, hovered or dragged out make room for it: its neighbours most, the rest a little. */
+html:not([data-input="touch"]) .ll-fan__slot:hover + .ll-fan__slot,
+.ll-fan__slot--raised + .ll-fan__slot,
+.ll-fan__slot[data-dragging] + .ll-fan__slot { --fan-part: calc(var(--card-w) * 0.3); }
+html:not([data-input="touch"]) .ll-fan__slot:hover + .ll-fan__slot ~ .ll-fan__slot,
+.ll-fan__slot--raised + .ll-fan__slot ~ .ll-fan__slot,
+.ll-fan__slot[data-dragging] + .ll-fan__slot ~ .ll-fan__slot { --fan-part: calc(var(--card-w) * 0.15); }
+html:not([data-input="touch"]) .ll-fan__slot:has(~ .ll-fan__slot:hover),
+.ll-fan__slot:has(~ .ll-fan__slot--raised),
+.ll-fan__slot:has(~ .ll-fan__slot[data-dragging]) { --fan-part: calc(var(--card-w) * -0.15); }
+html:not([data-input="touch"]) .ll-fan__slot:has(+ .ll-fan__slot:hover),
+.ll-fan__slot:has(+ .ll-fan__slot--raised),
+.ll-fan__slot:has(+ .ll-fan__slot[data-dragging]) { --fan-part: calc(var(--card-w) * -0.3); }
+/* The card under the pointer straightens and rises out of the fan, and so does the card a touch raised
+   (ll-fan__slot--raised). The slot itself stays put, so the area that keeps the card hovered does not move away from
+   the pointer. The hover rules apply unless the last press was a touch (data-input, set by tip.js): a tap would leave
+   the card it hit hovered.
+   The cards are held in 3D: at rest each leans back a little and turns toward the middle of the hand, and a raised
+   card stands up and turns toward the pointer resting on it (--tilt-x, --tilt-y, set by hand-motion.js). It rises on
+   a spring, overshooting a touch before it settles. Both transforms list the same functions, so one turns into the
+   other smoothly. */
+.ll-fan__lift {
+    --fan-rest: perspective(900px) translateY(0) rotate(0deg) rotateX(9deg) rotateY(calc(var(--fan-i) * -3deg)) scale(1);
+    /* Up by the part below the screen's edge and a little more, so the whole card shows, larger. */
+    --fan-raise: perspective(900px) translateY(calc(var(--hand-sink) * -1 - 14px)) rotate(calc(var(--fan-rot) * -1))
+                 rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) scale(1.4);
+    transform: var(--fan-rest);
+    transform-origin: 50% 100%;
+    transition: transform 420ms var(--ease-card-spring);
+}
+.ll-fan__slot--raised { z-index: 30 !important; }
+.ll-fan__slot--raised > .ll-fan__lift { transform: var(--fan-raise); }
+html:not([data-input="touch"]) .ll-fan__slot:hover { z-index: 30 !important; }
+html:not([data-input="touch"]) .ll-fan__slot:hover > .ll-fan__lift { transform: var(--fan-raise); }
+/* A spring: a quick rise past the end, a small swing back, and rest. It needs linear() easing: a browser without it (Safari before 17.2) would drop the whole transition, so
+   it keeps the soft ease. */
+@supports (transition-timing-function: linear(0, 1)) {
+    :root {
+        --ease-card-spring: linear(0, 0.18 6%, 0.55 15%, 0.9 25%, 1.07 34%, 1.1 40%, 1.07 48%, 1.01 60%, 0.99 72%, 1);
+    }
+}
+
+/* The card being dragged is shown by its copy under the pointer, and leaves a gap. */
+.ll-fan__slot[data-dragging] > .ll-fan__lift { opacity: 0; transition: none; }
+/* A card drawn while the board still plays back what came before waits unseen, then flies in from the draw pile
+   (hand-motion.js). */
+.ll-fan__motion { position: relative; }
+.ll-fan__motion--pending { opacity: 0; }
+
+/* The light on a hand card: a glare that follows the pointer on a raised card, and now and then a sheen across a
+   card that can be played, each card a moment after its left neighbour. Neither moves the card. */
+.ll-fan__glare {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: calc(var(--card-w) * 0.07);
+    pointer-events: none;
+}
+/* The blend costs a surface of its own, so only a card in the light has one. */
+html:not([data-input="touch"]) .ll-fan__slot:hover .ll-fan__glare,
+.ll-fan__slot--raised .ll-fan__glare { mix-blend-mode: soft-light; }
+.ll-fan__glare::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at var(--glare-x, 50%) var(--glare-y, 20%), rgba(255, 255, 255, 0.75), transparent 60%);
+    opacity: 0;
+    transition: opacity 200ms ease;
+}
+html:not([data-input="touch"]) .ll-fan__slot:hover .ll-fan__glare::after,
+.ll-fan__slot--raised .ll-fan__glare::after { opacity: 1; }
+.ll-fan__slot--playable .ll-fan__glare::before {
+    content: "";
+    position: absolute;
+    inset: -10% -60%;
+    background: linear-gradient(105deg, transparent 42%, rgba(255, 255, 255, 0.85) 50%, transparent 58%);
+    transform: translateX(-100%);
+    /* A few passes when the card becomes playable, then still, so the page is not redrawn all battle long. */
+    animation: ll-fan-sheen 5s ease-in-out 2;
+    animation-delay: calc(var(--fan-i) * 0.12s + 1.2s);
+}
+@keyframes ll-fan-sheen {
+    0%   { transform: translateX(-100%); }
+    18%  { transform: translateX(100%); }
+    100% { transform: translateX(100%); }
+}
+
+/* A dragged card: a copy of it that follows the pointer, leaning with its speed. Over the hand it is the card picked
+   up. Above the hand, a card that can be played glows gold, to say that letting go plays it, and one that cannot
+   fades. */
+.ll-drag-ghost {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 35;
+    pointer-events: none;
+    will-change: transform;
+}
+.ll-drag-ghost__inner {
+    transition: transform 160ms ease-out, filter 160ms ease;
+    will-change: transform;
+    filter: drop-shadow(0 18px 18px rgba(0, 0, 0, 0.45));
+}
+.ll-drag-ghost--armed .ll-drag-ghost__inner { filter: drop-shadow(0 0 14px rgba(var(--gold-rgb), 0.9)) drop-shadow(0 18px 18px rgba(0, 0, 0, 0.45)); }
+.ll-drag-ghost--blocked .ll-drag-ghost__inner { filter: grayscale(0.8) brightness(0.75) drop-shadow(0 18px 18px rgba(0, 0, 0, 0.45)); }
+
+/* A card in flight between the hand, play and the piles (hand-motion.js): a copy over everything on the battle screen,
+   whose transform the flight animates from its end box, the copy's own box. */
+.ll-flight {
+    position: absolute;
+    z-index: 34;
+    pointer-events: none;
+    transform-origin: 0 0;
+}
+.ll-flight--exhausted { filter: sepia(0.6) saturate(2.2) hue-rotate(-20deg) brightness(1.1); }
+/* A card back, for the discard pile shuffled into the draw pile. */
+.ll-card-back {
+    width: var(--card-w);
+    height: calc(var(--card-w) * 1.4);
+    border: 2px solid var(--paper-edge);
+    border-radius: 4px;
+    background: repeating-linear-gradient(45deg, var(--paper-deep) 0 3px, var(--paper) 3px 6px);
+    box-shadow: 0 3px 6px rgba(0, 0, 0, 0.4);
+}
+/* A card played from the hand lands in play by flight, rather than growing into place. */
+.ll-inplay[data-flown] { animation: none; }
+.ll-inplay[data-landing] .ll-card { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) {
+    .ll-inplay, .ll-fan--leaving, .ll-fan--entering, .ll-fan__glare::before { animation: none; }
+    .ll-bought > .ll-burst, .ll-bought .ll-card, .ll-bump, .ll-card__step--now .ll-card__sticker::before, .ll-card__step--done .ll-card__sticker, .ll-card__done { animation: none; }
+    .ll-rope__fuse::before { animation: none; }
+    .ll-hp__bar, .ll-hp__lag { transition: none; }
+    .ll-fan__slot, .ll-fan__lift { transition: none; }
+}
+
+/* The bottom right corner: End turn with the round on it, and the retreat above End turn. Only the controls themselves
+   take the pointer, so the board in the gaps between them can still be clicked. End turn stands in a box of its own that takes the pointer, so a tap on the disabled button, which lets the
+   press through, lands on the box and touch-hints.js finds the button there. */
+.ll-tray__controls {
+    position: absolute;
+    right: 16px;
+    bottom: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: var(--hud-right);
+    pointer-events: none;
+}
+.ll-tray__controls > .ll-retreat, .ll-endturn { pointer-events: auto; }
+/* The retreat's gold button is drawn as a plain one while disabled, instead of as faded gold. */
+.ll-retreat .ll-btn--gold:disabled {
+    opacity: 1;
+    background: var(--panel);
+    border-color: var(--panel-edge);
+    color: var(--text-secondary);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+/* End turn, in the comic print: a gold slab with an ink outline and a hard shadow, lettered in the display type. The
+   round stands on a marble sticker half out of its top edge, which slams in as a dialog's heading does each time the round changes and turns red
+   in the last round. While the player has no card play left, the slab glows on and off, as the Play button does. While
+   it cannot be pressed it is an ink plate with faded lettering, and the sticker keeps its colors. */
+/* A stacking context of its own, so the glow behind the button stays in front of the board. */
+.ll-endturn { position: relative; z-index: 0; margin-top: 12px; }
+.ll-endturn__button {
+    position: relative;
+    display: block;
+    width: 100%;
+    padding: 1.05rem 0.5rem 0.65rem;
+    border: 3px solid var(--ink);
+    border-radius: 10px;
+    /* Halftone dots in a deeper gold fill its lower right corner, as they fill a dialog's. */
+    background:
+        linear-gradient(135deg, var(--gold) 50%, rgba(var(--gold-rgb), 0) 95%),
+        radial-gradient(circle, var(--gold-deep) 1.9px, transparent 2.4px) 0 0 / 8px 8px,
+        var(--gold);
+    box-shadow: 4px 5px 0 var(--ink), 7px 9px 0 rgba(var(--ink-rgb), 0.35);
+    color: var(--ink);
+    font: italic 900 1.55rem/1 var(--font-card-display);
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: translate 0.08s, box-shadow 0.08s, filter 0.08s;
+}
+/* The glow is drawn by the box around the button, under the button and its hard shadow. */
+.ll-endturn::before { border-radius: 10px; box-shadow: 0 0 26px 4px rgba(var(--gold-rgb), 0.75); }
+.ll-endturn--ready::before { animation: ll-glow 1.8s ease-in-out infinite; }
+html:not([data-input="touch"]) .ll-endturn__button:hover:not(:disabled) { translate: 0 -2px; box-shadow: 4px 7px 0 var(--ink), 7px 11px 0 rgba(var(--ink-rgb), 0.35); filter: brightness(1.06); }
+.ll-endturn__button:active:not(:disabled) { translate: 2px 4px; box-shadow: 2px 1px 0 var(--ink), 5px 5px 0 rgba(var(--ink-rgb), 0.35); }
+.ll-endturn__button:disabled {
+    opacity: 1;
+    background: var(--ink);
+    box-shadow: 4px 5px 0 rgba(var(--ink-rgb), 0.55);
+    color: color-mix(in srgb, var(--marble) 45%, var(--ink));
+    cursor: default;
+}
+.ll-endturn__round {
+    position: absolute;
+    top: -13px;
+    left: 50%;
+    padding: 0.12rem 0.6rem 0.16rem;
+    border: 2.5px solid var(--ink);
+    border-radius: 6px;
+    background: var(--marble);
+    box-shadow: 2px 3px 0 var(--ink);
+    color: var(--ink);
+    font: 400 calc(0.78rem * var(--text-scale))/1.1 var(--font-card-num);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    translate: -50% 0;
+    rotate: -4deg;
+    animation: ll-modal-title 0.4s var(--ease-spring) both;
+}
+.ll-endturn__round b { font-size: 1.35em; font-weight: 400; font-variant-numeric: tabular-nums; }
+.ll-endturn__round span { margin-left: 0.15em; opacity: 0.7; }
+.ll-endturn__round--last { background: var(--step-attack); color: var(--marble); }
+@media (prefers-reduced-motion: reduce) {
+    .ll-endturn--ready::before, .ll-endturn__round { animation: none; }
+    /* Without the pulse the glow stays lit, so the ready state still shows. */
+    .ll-endturn--ready::before { opacity: 0.7; }
+}
+.ll-tray__prompt {
+    position: absolute;
+    left: 50%;
+    bottom: 40px;
+    transform: translateX(-50%);
+    color: var(--text-secondary);
+    font-family: var(--serif);
+    font-size: calc(0.92rem * var(--text-scale));
+    line-height: 1.3;
+    text-shadow: 0 1px 2px #000;
+}
+/* On a narrow screen the controls take less room, so the hand keeps some. */
+@media (max-width: 900px) {
+    .ll-battle { --hud-right: 130px; }
+    .ll-endturn__button { font-size: 1.15rem; }
+}
+/* A disabled button lets a finger's press through to what is behind it, where touch-hints.js finds the button under
+   the tap and shows its title. A mouse keeps the browser's own title tooltip on the button. */
+html[data-input="touch"] button:disabled { pointer-events: none; }
+.ll-plaque--switch { cursor: pointer; }
+/* The player's other hero under the pointer, and any hero the player inspects on the board, comes forward with a rim,
+   in full color unless it is down. */
+.ll-plaque--switch:hover:not(.ll-plaque--me),
+.ll-plaque--inspected:not(.ll-plaque--me) { --plaque-rim: 0 0 0 4.5px var(--ink), 0 0 0 6.5px var(--gold-deep); }
+.ll-plaque--switch:hover:not(.ll-plaque--me, .ll-plaque--down),
+.ll-plaque--inspected:not(.ll-plaque--me, .ll-plaque--down) { filter: none; }
+
+/* The post-battle tally (BattleTallyView.razor), in the comic print: the tier as display lettering, the score in a
+   marble ledger, and a strip per hero in the hero's color, where Renown pours into the level bar. Everything that
+   arrives pops in once; nothing loops. */
+.ll-tally-backdrop { background: rgba(var(--ink-rgb), 0.82); overflow-y: auto; }
+.ll-tally {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    width: min(780px, calc(100vw - 2rem));
+    padding: 1rem 0 1.25rem;
+    font-family: var(--font-card-body);
+    color: var(--ink);
+}
+/* A part laid out but not yet arrived: it holds its space, so the window keeps its size, and its pop plays when the
+   class goes. */
+.ll-tally__later { visibility: hidden; animation: none !important; }
+.ll-tally__head { display: flex; flex-direction: column; align-items: center; min-height: 8.5rem; justify-content: flex-end; }
+.ll-tally__tag {
+    margin-bottom: 0.2rem;
+    padding: 0.2rem 0.8rem;
+    background: var(--marble);
+    border: 3px solid var(--ink);
+    box-shadow: 0 5px 0 rgba(var(--ink-rgb), 0.55);
+    font-family: var(--font-card-num);
+    font-size: 1.2rem;
+    transform: rotate(3deg);
+    animation: ll-tally-pop 0.4s var(--ease-spring) both;
+}
+.ll-tally__tier {
+    font-family: var(--font-card-display);
+    font-style: italic;
+    font-weight: 900;
+    font-size: clamp(4rem, 12vh, 7rem);
+    line-height: 0.95;
+    text-transform: uppercase;
+    color: var(--gold);
+    -webkit-text-stroke: 9px var(--ink);
+    paint-order: stroke fill;
+    text-shadow: 6px 7px 0 var(--ink);
+    transform: rotate(-4deg);
+    animation: ll-tally-slam 0.55s var(--ease-spring) both;
+}
+.ll-tally__tier--none, .ll-tally__tier--footnote { color: var(--marble); }
+
+.ll-tally__ledger {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.8rem 1.3rem 1rem;
+    background: var(--marble);
+    border: 3px solid var(--ink);
+    box-shadow: 0 5px 0 rgba(var(--ink-rgb), 0.55);
+    animation: ll-tally-pop 0.4s var(--ease-spring) both;
+}
+.ll-tally__line {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    font-weight: 700;
+    font-size: calc(1.2rem * var(--text-scale));
+}
+.ll-tally__line b {
+    display: inline-block;
+    font-family: var(--font-card-num);
+    font-weight: 400;
+    font-size: 1.4rem;
+    font-variant-numeric: tabular-nums;
+    animation: ll-tally-pop 0.4s var(--ease-spring) both;
+}
+.ll-tally__line--total b { font-size: 2rem; }
+.ll-tally__dots { flex: 1; border-bottom: 3px dotted rgba(var(--ink-rgb), 0.35); transform: translateY(-0.35rem); }
+.ll-tally__track { position: relative; height: 2.6rem; margin: 0.6rem 0 0.4rem; }
+.ll-tally__track::before,
+.ll-tally__track-fill {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0.6rem;
+    height: 0.9rem;
+    box-sizing: border-box;
+    border: 3px solid var(--ink);
+}
+.ll-tally__track::before { right: 0; background: var(--paper-deep); }
+/* The fill is the frame's full width, scaled to the score, so it animates without layout. */
+.ll-tally__track-fill { right: 0; background: var(--gold); transform-origin: left; }
+.ll-tally__tick { position: absolute; top: 0; height: 2.1rem; width: 4px; margin-left: -2px; background: var(--ink); }
+.ll-tally__tick span {
+    position: absolute;
+    top: 2.2rem;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: var(--font-card-num);
+    font-size: calc(0.85rem * var(--text-scale));
+    white-space: nowrap;
+    color: rgba(var(--ink-rgb), 0.55);
+}
+.ll-tally__tick--reached span { color: var(--ink); }
+
+.ll-tally__heroes { display: flex; flex-direction: column; gap: 0.8rem; width: 100%; }
+.ll-tally-hero {
+    --hero: var(--hero-thessa);
+    display: flex;
+    min-height: 9rem;
+    background: var(--hero);
+    border: 3px solid var(--ink);
+    box-shadow: 0 5px 0 rgba(var(--ink-rgb), 0.55);
+    color: #fff;
+}
+.ll-tally__heroes--2 .ll-tally-hero { min-height: 7.5rem; }
+.ll-tally-hero__portrait {
+    position: relative;
+    flex: none;
+    width: 8.5rem;
+    overflow: hidden;
+    background: var(--gold);
+    border-right: 3px solid var(--ink);
+}
+.ll-tally-hero__portrait img {
+    position: absolute;
+    left: -0.5rem;
+    top: -0.3rem;
+    width: 10rem;
+    height: 15rem;
+    object-fit: cover;
+    object-position: center top;
+}
+.ll-tally-hero__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.7rem 1.1rem; }
+.ll-tally-hero__top { display: flex; align-items: center; gap: 0.8rem; }
+.ll-tally-hero__name {
+    flex: 1;
+    min-width: 0;
+    font-family: var(--font-card-display);
+    font-style: italic;
+    font-weight: 900;
+    font-size: 2.2rem;
+    line-height: 1;
+    text-transform: uppercase;
+    -webkit-text-stroke: 6px var(--ink);
+    paint-order: stroke fill;
+    transform: rotate(-2.5deg);
+    transform-origin: left;
+    position: relative;
+    z-index: 1;
+}
+/* The hero's own gold, counting up as the party's loot is paid to it. */
+.ll-tally-hero__purse { display: flex; align-items: center; gap: 0.35rem; }
+.ll-tally-hero__purse svg { width: 1.5rem; height: 1.5rem; fill: var(--gold); stroke: var(--ink); stroke-width: 1.5; paint-order: stroke; }
+.ll-tally-hero__purse b {
+    font-family: var(--font-card-num);
+    font-weight: 400;
+    font-size: 1.6rem;
+    color: var(--gold);
+    -webkit-text-stroke: 5px var(--ink);
+    paint-order: stroke fill;
+    font-variant-numeric: tabular-nums;
+}
+.ll-tally-hero__renown {
+    padding: 0.05rem 0.7rem;
+    background: var(--gold);
+    color: var(--ink);
+    border: 3px solid var(--ink);
+    box-shadow: 3px 4px 0 var(--ink);
+    font-family: var(--font-card-num);
+    font-size: 1.5rem;
+    transform: rotate(3deg);
+    animation: ll-tally-pop 0.4s var(--ease-spring) both;
+}
+.ll-tally-hero__renown b { display: inline-block; font-weight: inherit; text-align: right; font-variant-numeric: tabular-nums; }
+.ll-tally-hero__level { display: flex; align-items: center; gap: 0.9rem; }
+.ll-tally-hero__badge {
+    position: relative;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 3.6rem;
+    height: 3.6rem;
+    font-family: var(--font-card-num);
+    font-size: 1.8rem;
+    color: var(--ink);
+}
+.ll-tally-hero__num { position: relative; }
+.ll-tally-hero__hex { position: absolute; inset: 0; fill: var(--gold); stroke: var(--ink); stroke-width: 7; }
+.ll-tally-hero__hex svg, .ll-tally-hero__burst svg { display: block; width: 100%; height: 100%; }
+.ll-tally-hero__burst {
+    position: absolute;
+    left: -45%;
+    top: -45%;
+    width: 190%;
+    height: 190%;
+    fill: var(--card-boost);
+    stroke: var(--ink);
+    stroke-width: 3;
+    animation: ll-tally-burst 0.6s var(--ease-spring) both;
+}
+/* The name and the bar stand in front of a level's burst, which stays behind the badge. */
+.ll-tally-hero__bar-wrap { position: relative; z-index: 1; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.3rem; }
+.ll-tally-hero__bar { height: 1.4rem; background: var(--ink); border: 3px solid var(--ink); }
+.ll-tally-hero__bar div { height: 100%; background: var(--gold); transform-origin: left; }
+.ll-tally-hero__bar-text {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-weight: 700;
+    font-size: calc(0.95rem * var(--text-scale));
+    text-shadow: 0 2px 0 var(--ink);
+    /* Digits of one width, so the text keeps its length while the numbers count. */
+    font-variant-numeric: tabular-nums;
+}
+.ll-tally-hero__unlocks { display: flex; flex-wrap: wrap; gap: 0.5rem; min-height: 2.1rem; }
+.ll-tally-chip {
+    padding: 0.15rem 0.65rem;
+    background: var(--marble);
+    color: var(--ink);
+    border: 3px solid var(--ink);
+    box-shadow: 3px 4px 0 var(--ink);
+    font-weight: 700;
+    font-size: calc(0.95rem * var(--text-scale));
+    animation: ll-tally-pop 0.4s var(--ease-spring) both;
+}
+.ll-tally-chip b { margin-right: 0.3rem; font-family: var(--font-card-num); font-weight: 400; }
+.ll-tally-chip--card b { color: var(--hero-thessa); }
+.ll-tally-chip--island b { color: var(--step-move); }
+.ll-tally-chip--points { background: var(--card-boost); }
+.ll-tally-chip--afford b { color: var(--hero-evadne); }
+.ll-tally-chip--deed b { color: var(--step-attack); }
+
+.ll-tally__foot { display: flex; align-items: center; gap: 0.8rem; width: 100%; }
+.ll-tally__looted { flex: 1; }
+.ll-tally__loot {
+    display: inline-block;
+    padding: 0.05rem 0.6rem;
+    background: var(--gold);
+    color: var(--ink);
+    border: 3px solid var(--ink);
+    font-family: var(--font-card-num);
+    transform: rotate(-2deg);
+    animation: ll-tally-pop 0.4s var(--ease-spring) both;
+}
+
+.ll-tally__foot .ll-btn {
+    border-radius: 0;
+    border: 3px solid var(--ink);
+    box-shadow: 0 4px 0 rgba(var(--ink-rgb), 0.55);
+    font-family: var(--font-card-num);
+    font-weight: 400;
+}
+.ll-tally__skip { background: var(--marble); color: var(--ink); }
+
+/* A short screen, such as a phone held sideways, puts the heroes beside the score and the buttons under the score, so
+   nothing is below the fold. */
+@media (max-height: 600px) and (min-width: 700px) {
+    .ll-tally {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-areas: "head heroes" "ledger heroes" "foot heroes";
+        grid-template-rows: auto auto 1fr;
+        align-items: start;
+        column-gap: 1rem;
+        row-gap: 0.6rem;
+        width: min(1100px, calc(100vw - 2rem));
+        padding: 0.5rem 0;
+    }
+    .ll-tally__head { grid-area: head; min-height: 0; }
+    .ll-tally__ledger { grid-area: ledger; padding: 0.5rem 0.9rem 0.7rem; }
+    .ll-tally__heroes { grid-area: heroes; gap: 0.5rem; }
+    .ll-tally__foot { grid-area: foot; align-self: end; flex-wrap: wrap; }
+    .ll-tally__tier { font-size: 3.6rem; -webkit-text-stroke-width: 7px; }
+    .ll-tally__tag { font-size: 1rem; }
+    .ll-tally__line { font-size: 1rem; }
+    .ll-tally__line--total b { font-size: 1.5rem; }
+    .ll-tally-hero, .ll-tally__heroes--2 .ll-tally-hero { min-height: 0; }
+    .ll-tally-hero__portrait { width: 4.5rem; }
+    .ll-tally-hero__portrait img { width: 6rem; height: 9rem; }
+    .ll-tally-hero__body { gap: 0.3rem; padding: 0.4rem 0.7rem; }
+    .ll-tally-hero__name { font-size: 1.5rem; -webkit-text-stroke-width: 5px; }
+    .ll-tally-hero__renown { font-size: 1.1rem; }
+    .ll-tally-hero__purse svg { width: 1.1rem; height: 1.1rem; }
+    .ll-tally-hero__purse b { font-size: 1.2rem; -webkit-text-stroke-width: 4px; }
+    .ll-tally-hero__badge { width: 2.6rem; height: 2.6rem; font-size: 1.3rem; }
+    .ll-tally-hero__unlocks { min-height: 0; gap: 0.35rem; }
+    .ll-tally-chip { padding: 0.05rem 0.45rem; border-width: 2px; box-shadow: 2px 3px 0 var(--ink); font-size: calc(0.8rem * var(--text-scale)); }
+}
+
+/* From its first frame only, so an element keeps its own transform, such as the tag's tilt, once it has popped in. */
+@keyframes ll-tally-pop { from { opacity: 0; transform: translateY(10px) scale(0.9); } }
+@keyframes ll-tally-slam {
+    0%   { opacity: 0; transform: scale(2.6) rotate(-4deg); }
+    60%  { opacity: 1; transform: scale(0.94) rotate(-4deg); }
+    100% { transform: scale(1) rotate(-4deg); }
+}
+@keyframes ll-tally-burst {
+    from { opacity: 0; transform: scale(0.2) rotate(0deg); }
+    to   { opacity: 1; transform: scale(1) rotate(25deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .ll-tally__tag, .ll-tally__tier, .ll-tally__line, .ll-tally__track, .ll-tally-hero__renown,
+    .ll-tally-hero__burst, .ll-tally-chip, .ll-tally__loot { animation: none; }
+}
+
+/* The muster covers the board, which is not mounted until the island is chosen. Nothing is chosen here: the two
+   heroes stand side by side until every player has arrived. */
+.ll-muster {
+    position: absolute;
+    inset: calc(var(--hud-top) + 4px) calc(16px + var(--safe-right)) calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left));
+    z-index: 8;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.5rem;
+}
+.ll-muster__title { font-size: 2rem; color: var(--gold); text-shadow: 0 3px 0 var(--gold-shadow); }
+.ll-muster__seats { display: flex; gap: 3rem; }
+.ll-seat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+    width: 240px;
+    padding: 1rem;
+    border-radius: 14px;
+    border-bottom: 5px solid var(--seat0);
+    background: var(--panel);
+    animation: mp-pop-in 0.3s var(--ease-spring, ease-out) both;
+}
+.ll-seat[data-testid="seat-1"] { border-bottom-color: var(--seat1); animation-delay: 0.1s; }
+.ll-seat--me { box-shadow: 0 0 0 2px var(--gold-deep), 0 10px 30px rgba(0, 0, 0, 0.5); }
+.ll-seat--waiting img { opacity: 0.4; filter: grayscale(0.8); }
+.ll-seat img { width: 200px; height: 220px; object-fit: contain; }
+.ll-seat__hero { font-family: var(--serif); font-size: 1.4rem; font-weight: 700; }
+.ll-seat__level { color: var(--gold); font-size: 0.85rem; }
+
+/* The hint a tap shows for an element's title (touch-hints.js, tip.js): a small caption box in the comic print. It is a
+   popover, so it shows over the game's dialogs. */
+.touch-hint {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    overflow: visible;
+    max-width: 260px;
+    padding: 0.4rem 0.6rem;
+    border: 2.5px solid var(--ink);
+    border-radius: 4px;
+    background: var(--marble);
+    color: var(--ink);
+    font: 600 calc(0.82rem * var(--text-scale))/1.35 var(--font-card-body);
+    pointer-events: none;
+    box-shadow: 3px 3px 0 rgba(var(--ink-rgb), 0.55);
+}
+
+/* The bar Blazor shows after an unhandled error (index.html; its base rules are app-base.css's): a caption box in the
+   attack's red along the bottom of the screen, with an inked Reload. Blazor shows it by setting its display, and
+   index.html then opens it as a modal dialog, with no dimming behind it. */
+#blazor-error-ui {
+    inset: auto 0 calc(12px + var(--safe-bottom));
+    max-height: none;
+    width: max-content;
+    max-width: calc(100vw - 2rem);
+    margin-inline: auto;
+    padding: 0.5rem 2.6rem 0.5rem 1rem;
+    border: 3px solid var(--ink);
+    border-radius: 4px;
+    background: var(--step-attack);
+    box-shadow: 5px 5px 0 rgba(var(--ink-rgb), 0.55);
+    color: var(--marble);
+    font: 600 calc(0.95rem * var(--text-scale))/1.3 var(--font-card-body);
+}
+#blazor-error-ui::backdrop { background: none; }
+/* Its Reload is the inked button (.ll-chart-flare__join), in marble. */
+#blazor-error-ui .reload { display: inline-block; margin-left: 0.6rem; padding: 0.2rem 0.7rem; background: var(--marble); color: var(--ink); text-decoration: none; }
+#blazor-error-ui .dismiss { right: 0.8rem; padding: 0; border: 0; background: none; color: inherit; font: 700 1.4rem/1 var(--font-card-body); }
+
+/* ---------------------------------------------------------------------------
+   Sizes for a finger: where the pointer is a finger, controls are at least 44 pixels in both directions, the small
+   text is larger, and the cards grow with the screen, their text with them. The small text is the text sized with
+   --text-scale: a fifth larger brings the smallest panel text, at 0.75rem, to 0.9rem. A desktop window of any size
+   keeps the sizes above. The panels grow with these, and the board frames the island in what they leave free
+   (board-bridge.js).
+   --------------------------------------------------------------------------- */
+@media (pointer: coarse) {
+    :root {
+        --text-scale: 1.2;
+        /* Capped so a full hand still fits between the piles and the turn controls. */
+        --card-w: clamp(150px, 12vw, 170px);
+    }
+    .ll-battle { --side-w: 264px; }
+
+    .ll-btn { min-height: 44px; }
+    .ll-btn--small { min-width: 44px; }
+    :root { --menu-button: 44px; }
+    .ll-menu__item { min-height: 44px; }
+    /* The home panel's larger text: the hero's panel is taller for it, and the gaps are smaller. The standees take
+       the height left. */
+    .ll-home__side { gap: 0.7rem; }
+    .ll-hero-panel { height: 15.5rem; }
+    /* The island window's close button is a full square for a finger, in the corner. */
+    .ll-island__close { top: 0; right: 0; width: 44px; height: 44px; }
+
+    .ll-hp { height: 20px; }
+    .touch-hint { max-width: 300px; }
+}
+
+/* ---------------------------------------------------------------------------
+   The prompt to turn the device (index.html): on a touch device held upright, a panel covers the whole app. It is the
+   only way to ask for landscape that works everywhere: Safari ignores the manifest's orientation, and a browser locks
+   the orientation from a script only in full screen. Turning the device back shows the game where it was. It follows
+   how the device is held (data-device-portrait, index.html), not the window's shape, so a tablet held sideways with
+   the game in a narrow window beside another app is not covered.
+   --------------------------------------------------------------------------- */
+.ll-turn { display: none; }
+@media (pointer: coarse) {
+    html[data-device-portrait] .ll-turn {
+        position: fixed;
+        inset: 0;
+        width: auto;
+        height: auto;
+        margin: 0;
+        border: 0;
+        overflow: hidden;
+        color: inherit;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.75rem;
+        padding: calc(2rem + var(--safe-top)) calc(2rem + var(--safe-right)) calc(2rem + var(--safe-bottom)) calc(2rem + var(--safe-left));
+        background: radial-gradient(ellipse at 50% 35%, var(--glow-violet) 0%, var(--bg-primary) 65%);
+        text-align: center;
+    }
+    /* The prompt is an open popover over the game's dialogs, which keeps it in view, but a modal dialog leaves everything
+       outside it inert, the prompt too, so a tap on the prompt would reach the dialog under it. While the prompt shows,
+       the dialogs take no pointer. */
+    html[data-device-portrait] .mp-dialog,
+    html[data-device-portrait] .mp-dialog * {
+        pointer-events: none !important;
+    }
+}
+.ll-turn__tablet {
+    width: 112px;
+    height: 112px;
+    margin-bottom: 0.75rem;
+    fill: none;
+    stroke: var(--gold);
+    stroke-width: 2.5;
+    animation: ll-turn 2.6s ease-in-out infinite;
+}
+.ll-turn__tablet circle { fill: var(--gold); stroke: none; }
+@keyframes ll-turn {
+    0%, 25%   { transform: rotate(0deg); }
+    55%, 100% { transform: rotate(-90deg); }
+}
+@media (prefers-reduced-motion: reduce) { .ll-turn__tablet { animation: none; transform: rotate(-90deg); } }
+.ll-turn__title { color: var(--gold); font-family: var(--serif); font-size: 1.8rem; font-weight: 700; }
+.ll-turn__text { color: var(--text-secondary); font-size: 1.05rem; }
+
+/* The startup screen, index.html's and then StartupSplash's (app-base.css, .mp-startup): a comic cover. The splash art
+   fills the screen, the wordmark stands on the starburst at its middle, and the spinner and message sit in a marble
+   caption box at the bottom, over the download's progress bar. */
+.mp-startup {
+    display: grid;
+    grid-template-columns: auto auto;
+    align-content: end;
+    align-items: end;
+    gap: 0;
+    padding: 0 1.5rem calc(7vh + var(--safe-bottom));
+    background:
+        linear-gradient(180deg, transparent 55%, color-mix(in srgb, var(--bg-primary) 65%, transparent)),
+        url("art/splash.webp") 50% 40% / cover no-repeat,
+        var(--bg-primary);
+}
+.mp-startup::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 36%;
+    width: min(60vw, 86vh, 760px);
+    aspect-ratio: 900 / 504;
+    translate: -50% -50%;
+    rotate: -4deg;
+    background: url("art/wordmark.webp") center / contain no-repeat;
+    filter: drop-shadow(0.5vmin 0.9vmin 0 rgba(var(--ink-rgb), 0.55));
+}
+/* The wordmark slams in once, on index.html's loading screen, as soon as its picture has arrived: index.html holds it
+   hidden (ll-startup-wait) until then. StartupSplash's copy takes its place without either. */
+.ll-startup-wait::before { opacity: 0; }
+.ll-startup-first::before { animation: ll-wordmark-slam 0.5s var(--ease-spring) both; }
+@keyframes ll-wordmark-slam {
+    from { scale: 1.9; opacity: 0; rotate: -14deg; }
+    60%  { opacity: 1; }
+}
+/* The spinner and the message side by side: a marble badge turning beside a marble caption box, both inked. The
+   reconnecting dialog's spinner is the same badge. */
+.mp-startup > .mp-spinner, .mp-conn-dialog .mp-spinner {
+    width: 1.5rem;
+    height: 1.5rem;
+    border: 4px solid var(--ink);
+    border-right-color: transparent;
+    background: var(--marble);
+    box-shadow: 0 0 0 3px var(--marble), 0 0 0 6px var(--ink);
+}
+.mp-startup > .mp-spinner { margin: 0 0.6rem 0.35rem 0; }
+.mp-startup__text {
+    margin: 0;
+    padding: 0.5rem 1rem;
+    border: 3px solid var(--ink);
+    border-radius: 4px;
+    background: var(--marble);
+    box-shadow: 0 5px 0 rgba(var(--ink-rgb), 0.55);
+    rotate: -1.5deg;
+    color: var(--ink);
+    font: 1.05rem var(--font-card-num);
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+/* The live update's dialog in place of all of them (live-update.js), which takes the pointer that the startup screen
+   lets through. */
+.mp-startup > .ll-modal { grid-column: 1 / -1; justify-self: center; pointer-events: auto; }
+/* The progress bar under them, inked, filling with gold. */
+.mp-startup__bar {
+    grid-column: 1 / -1;
+    justify-self: center;
+    width: min(16rem, 70vw);
+    height: 0.6rem;
+    margin-top: 1rem;
+    border: 2px solid var(--ink);
+    background: var(--marble);
+    box-shadow: 0 3px 0 rgba(var(--ink-rgb), 0.55);
+}
+.mp-startup__bar::after { background: var(--gold); }
+@media (prefers-reduced-motion: reduce) { .ll-startup-first::before { animation: none; } }
+
+/* ---------------------------------------------------------------------------
+   The battle's entrance (Home.razor, BattleEntry.cs): an ink iris with a gold rim, like the edge of a comic panel,
+   closes on the battle's island as the chart's camera arrives there (--entry-x and --entry-y, which chart-bridge.js
+   sets to where the island ends up; the middle of the screen without the chart). The battle screen opens under it, and
+   it opens again from the same point once the board has drawn. A band of halftone dots trails the rim. The iris's
+   radius is a registered property, so it animates. It takes no input while it closes or is closed. A player who asks
+   for reduced motion gets a plain crossfade through ink instead.
+   --------------------------------------------------------------------------- */
+@property --iris { syntax: "<length>"; inherits: true; initial-value: 0px; }
+.ll-cover {
+    --cx: var(--entry-x, 50%);
+    --cy: var(--entry-y, 50%);
+    --iris: 150vmax;
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    background: radial-gradient(circle at var(--cx) var(--cy), transparent var(--iris), var(--gold) calc(var(--iris) + 1px), var(--gold) calc(var(--iris) + 9px), var(--ink) calc(var(--iris) + 10px));
+}
+.ll-cover::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle, color-mix(in srgb, var(--marble) 22%, transparent) 1.6px, transparent 2.2px) 0 0 / 9px 9px;
+    -webkit-mask: radial-gradient(circle at var(--cx) var(--cy), transparent calc(var(--iris) + 10px), #000 calc(var(--iris) + 12px), transparent calc(var(--iris) + 120px));
+    mask: radial-gradient(circle at var(--cx) var(--cy), transparent calc(var(--iris) + 10px), #000 calc(var(--iris) + 12px), transparent calc(var(--iris) + 120px));
+}
+.ll-cover--closing { animation: ll-iris-close 0.6s cubic-bezier(0.35, 0, 0.75, 0.6) forwards; }
+.ll-cover--covered { --iris: -12px; }
+.ll-cover--opening { --iris: -12px; pointer-events: none; animation: ll-iris-open 0.45s cubic-bezier(0.2, 0.6, 0.4, 1) forwards; }
+/* The dots trail the rim only while it moves: they fade as the iris shuts, and come back as it opens. */
+.ll-cover--covered::after { opacity: 0; }
+.ll-cover--closing::after { animation: ll-iris-dots 0.6s ease-in reverse forwards; }
+.ll-cover--opening::after { animation: ll-iris-dots 0.45s ease-out forwards; }
+/* The closing iris starts just past the corners of a wide or tall screen, so its rim is in sight from early on. */
+@keyframes ll-iris-close { from { --iris: 120vmax; } to { --iris: -12px; } }
+@keyframes ll-iris-open { from { --iris: -12px; } to { --iris: 150vmax; } }
+@keyframes ll-iris-dots { 0%, 20% { opacity: 0; } 100% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+    .ll-cover { --iris: -12px; opacity: 0; }
+    .ll-cover::after { display: none; }
+    .ll-cover--closing { animation: mp-fade-in 0.25s ease forwards; }
+    .ll-cover--covered { opacity: 1; }
+    .ll-cover--opening { opacity: 1; animation: mp-fade-in 0.3s ease reverse forwards; }
+}

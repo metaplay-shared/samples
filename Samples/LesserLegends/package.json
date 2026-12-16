@@ -1,0 +1,35 @@
+{
+  "name": "lesser-legends-board",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lookdev": "vp dev --open /board/lookdev/index.html",
+    "build:board": "vp build",
+    "build:scripts": "vp build -c vite.scripts.config.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/three": "^0.187.0",
+    "three": "^0.187.0",
+    "typescript": "~7.0.2",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
+    "vite-plus": "1.8.0"
+  },
+  "overrides": {
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "npm",
+      "version": "12.2.3",
+      "onFail": "download"
+    }
+  },
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "patchedDependencies": {
+    "vite-plus@1.8.0": "patches/vite-plus@1.8.0.patch"
+  }
+}

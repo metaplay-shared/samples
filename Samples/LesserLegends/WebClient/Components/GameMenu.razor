@@ -1,0 +1,150 @@
+@inject NavigationManager Navigation
+@* The menu behind the button in the screen's top-right corner, on every screen of the game. It opens a panel with the
+   player's profile: the name, the player id and the connection to the game server. Below that are what the player
+   does rarely: on the home screen installing the game, where this browser can add it to the home screen and it does
+   not run installed already, the list of past battles and starting over as a new player, and in a battle leaving it,
+   in red. Leaving and starting over ask before they act, because neither can be undone.
+   Each screen draws its own menu, so a question left open goes with the screen, and the screen's own dialogs cover the
+   button. Escape closes the open panel, and so does Android's back button in the store app (data-back,
+   native-shell.js). In a battle, where back has nothing else to close, it opens the panel, which holds the way out of
+   the battle. *@
+
+<button type="button" class="ll-menu-button" data-testid="menu-open" aria-label="Menu" aria-haspopup="dialog"
+        aria-expanded="@(_open ? "true" : "false")" data-back="@(InBattle && !_open ? "" : null)" @onclick="Toggle">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+</button>
+
+@if (_open)
+{
+    @* A dialog to the back button: while the panel is open, back closes it and reaches nothing under it. *@
+    <div class="ll-menu" data-testid="menu" data-back-scope>
+        <div class="ll-menu__scrim" data-back @onclick="@(() => _open = false)"></div>
+        <div class="ll-menu__panel" role="dialog" aria-label="Menu" tabindex="-1" @ref="_panel" @onkeydown="OnPanelKey">
+            <section class="ll-menu__profile" data-testid="menu-profile">
+                <b class="ll-menu__name">@Service.PlayerModel?.PlayerName</b>
+                <span class="ll-menu__id" data-testid="menu-player-id">@Service.PlayerId</span>
+                @{ (string dot, string text) = Status; }
+                <span class="ll-menu__status"><span class="ll-menu__dot @dot"></span>@text</span>
+            </section>
+            @if (OnInstall.HasDelegate)
+            {
+                <button type="button" class="ll-menu__item" data-testid="open-install" title="Add the game to your home screen" @onclick="OpenInstall">Install</button>
+            }
+            @if (OnHistory.HasDelegate)
+            {
+                <button type="button" class="ll-menu__item" data-testid="open-history" @onclick="OpenHistory">History</button>
+            }
+            @if (InBattle)
+            {
+                <button type="button" class="ll-menu__item ll-menu__item--danger" data-testid="menu-leave" @onclick="@(() => Confirm(MenuConfirm.Leave))">Leave battle</button>
+            }
+            @if (CanReset && Service.ConnectionStatus == ConnectionStatus.Connected)
+            {
+                <button type="button" class="ll-menu__item ll-menu__item--danger" data-testid="menu-reset" @onclick="@(() => Confirm(MenuConfirm.Reset))">Reset player</button>
+            }
+        </div>
+    </div>
+}
+
+@if (_confirm == MenuConfirm.Leave && InBattle)
+{
+    @ConfirmDialog("leave", "Leave battle", "Leave this battle for good?", "Leave", "Stay", () => Service.Battle.Leave())
+}
+else if (_confirm == MenuConfirm.Reset)
+{
+    @ConfirmDialog("reset", "Reset player", "Start over as a new player? This player's heroes, Renown and history are lost.", "Reset", "Cancel", Reset)
+}
+
+@code {
+    [Parameter, EditorRequired] public MetaplayClientService Service { get; set; }
+    /// <summary>Opens the list of past battles, where the screen shows it (the home screen). Without it the menu has no History.</summary>
+    [Parameter] public EventCallback OnHistory { get; set; }
+    /// <summary>Installs the game, where the screen offers it and this browser can (the home screen). Without it the menu has no Install.</summary>
+    [Parameter] public EventCallback OnInstall { get; set; }
+    /// <summary>Whether the menu offers Reset player, which only the home screen's does.</summary>
+    [Parameter] public bool CanReset { get; set; }
+
+    enum MenuConfirm { None, Leave, Reset }
+
+    bool             _open;
+    MenuConfirm      _confirm;
+    ElementReference _panel;
+    /// <summary>The panel was opened by the last render, and takes the keyboard's focus after it.</summary>
+    bool             _focusPanel;
+
+    bool InBattle => Service.Battle.IsAttached;
+
+    /// <summary>
+    /// The connection's dot class and its words. An unhealthy connection is WebClientBase's ConnectionWarning's to show.
+    /// </summary>
+    (string Dot, string Text) Status => Service.ConnectionStatus switch
+    {
+        ConnectionStatus.Connected  => ("ll-menu__dot--connected", "Connected"),
+        ConnectionStatus.Connecting => ("ll-menu__dot--connecting", "Connecting…"),
+        ConnectionStatus.Error      => ("ll-menu__dot--error", "Connection lost"),
+        _                           => ("", "Offline"),
+    };
+
+    Task OpenHistory()
+    {
+        _open = false;
+        return OnHistory.InvokeAsync();
+    }
+
+    Task OpenInstall()
+    {
+        _open = false;
+        return OnInstall.InvokeAsync();
+    }
+
+    void Toggle()
+    {
+        _open       = !_open;
+        _focusPanel = _open;
+    }
+
+    void OnPanelKey(KeyboardEventArgs key)
+    {
+        if (key.Key == "Escape")
+            _open = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusPanel)
+            return;
+        _focusPanel = false;
+        await _panel.FocusAsync();
+    }
+
+    void Confirm(MenuConfirm confirm)
+    {
+        _open    = false;
+        _confirm = confirm;
+    }
+
+    /// <summary>Reset, then reload as a new player, in the same offline mode or on the same game server.</summary>
+    void Reset()
+    {
+        if (Service.Reset())
+            StartPage.Reload(Navigation);
+    }
+
+    /// <summary>
+    /// A question before an action that cannot be undone. A press outside it, Escape, the cancel button and the back
+    /// button in the store app answer no. Its test ids are <c>{name}-dialog</c>, <c>{name}-confirm</c> and
+    /// <c>{name}-cancel</c>.
+    /// </summary>
+    RenderFragment ConfirmDialog(string name, string title, string question, string yes, string no, Action onYes) => __builder =>
+    {
+        <Modal LabelledBy="@($"ll-{name}-title")" TestId="@($"{name}-dialog")" OnClose="@(() => _confirm = MenuConfirm.None)">
+            <h2 id="@($"ll-{name}-title")">@title</h2>
+            <p>@question</p>
+            <div class="ll-modal__buttons">
+                <button type="button" class="ll-btn ll-btn--danger" data-testid="@($"{name}-confirm")"
+                        @onclick="@(() => { _confirm = MenuConfirm.None; onYes(); })">@yes</button>
+                <button type="button" class="ll-btn" data-testid="@($"{name}-cancel")" data-back @onclick="@(() => _confirm = MenuConfirm.None)">@no</button>
+            </div>
+        </Modal>
+    };
+}

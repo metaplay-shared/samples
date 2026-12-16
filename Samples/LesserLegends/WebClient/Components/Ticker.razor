@@ -1,0 +1,28 @@
+@implements IDisposable
+@* Renders its content again twice a second, and nothing else on the page. A countdown goes inside it, so the clock
+   moves without the whole screen rendering again. *@
+
+@ChildContent
+
+@code {
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; }
+
+    readonly CancellationTokenSource _stop = new CancellationTokenSource();
+
+    protected override void OnInitialized() => _ = TickAsync();
+
+    async Task TickAsync()
+    {
+        using PeriodicTimer timer = new PeriodicTimer(TimeSpan.FromMilliseconds(500));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_stop.Token))
+                await InvokeAsync(StateHasChanged);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    public void Dispose() => _stop.Cancel();
+}
