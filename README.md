@@ -165,6 +165,36 @@ for four players, in which bots fill any seat that no person takes.
 
 <br clear="right" />
 
+### Lesser Legends
+
+<img align="right" src=".github/images/lesser-legends.jpg" width="320" alt="Two heroes and a band of bandits on the hex island, with a ping saying Attack!" />
+
+> * **Platform:** Browser (Blazor WebAssembly)
+> * **Source:** [`Samples/LesserLegends`](Samples/LesserLegends)
+> * [**▶️ Play now**](https://every-snakes-brush-quickly-assets.p2-eu.metaplay.dev/)
+
+Lesser Legends is a two-player co-op tactics game. Two heroes fight growing waves of bandits on a hex island for
+up to six rounds, and both players play their cards at the same time before the enemies act. Every battle runs on
+the server. The sample's code covers the rules, the screens and the content, and Metaplay provides the
+networking, saving, state sync between the players and config delivery.
+
+**Features:**
+
+- **Co-op battles on a multiplayer entity.** Each battle is an in-memory multiplayer entity whose rules are shared game logic. The clients send what their players want to do, and the server decides.
+- **Custom matchmaker.** A singleton service entity pairs the two players who have waited longest, and a CPU sidekick takes the second seat after 20 seconds.
+- **CPU sidekick and rejoining.** The sidekick also plays the seat of a player who stays disconnected for 30 seconds, and a new session rejoins a battle in progress.
+- **Live world map.** The home screen is a map of every online player and every running battle, served by an in-memory singleton entity that every session subscribes to. A player can join the player who has waited longest for a partner from it.
+- **Signals outside the game state.** Pings and each player's pointer go through the battle entity, which validates and rate-limits them and relays them without changing the battle's state.
+- **Hero levels and card upgrades.** A battle's score levels up the hero and felled bandits drop gold, which together pay for card upgrades. The progress is state in the player model, changed by player actions.
+- **Game configs from CSV sheets.** Heroes, cards, Deeds, enemies, islands and levels are CSV sheets. The config build validates them, and new configs are published over the air from the LiveOps Dashboard.
+- **3D board in three.js.** The screens are Blazor components, and the 3D board and the world map are a three.js module. The two sides talk through a typed protocol that a test checks from both ends.
+- **Installable web app and store app.** The web client can be installed from the browser, and a Capacitor project, with Android and iOS projects, packages it as a store app that updates its client from the CDN on each start.
+- **Bot client.** Bots play through the same matchmaking and battles as people, at a person's pace to populate a test server, or at full speed for load tests.
+- **Offline mode.** The SDK's offline server hosts the session and the player model in the browser, with no game server.
+- **Tests.** Unit tests cover the battle rules, the logic of the server entities and the config build, and Playwright browser tests play the game against a real game server, including co-op battles between two browsers.
+
+<br clear="right" />
+
 ### Ninja Time Trial
 
 <img align="right" src=".github/images/ninja-run.jpg" width="220" alt="The ninja running a course, with an opponent&#x27;s ghost ahead" />
