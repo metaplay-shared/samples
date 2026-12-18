@@ -10,7 +10,7 @@ This doc covers the platform every screen builds on. The game's screens are in
 [`design/battle-client.md`](design/battle-client.md), and the 3D views in [`design/3d-views.md`](design/3d-views.md).
 
 **Browsers.** The client needs Chromium 114, Safari 17 or Firefox 126 or later: the connection warning uses the
-popover API, and the home screen's panel scales with CSS `zoom`.
+popover API.
 
 ## The browser build
 

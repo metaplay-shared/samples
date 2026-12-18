@@ -1,6 +1,6 @@
---- a/dist/command-CgoPcrq0.js	
-+++ b/dist/command-CgoPcrq0.js	
-@@ -216,26 +216,113 @@
+--- a/dist/command-8e4b6ab2.js	
++++ b/dist/command-8e4b6ab2.js	
+@@ -222,26 +222,113 @@
  		return resolveCommandAttempt(parsed) || resolveCommandAttempt(parsed, true);
  	}
  	module.exports = resolveCommand;
@@ -126,7 +126,7 @@
  // ../../node_modules/.pnpm/shebang-regex@3.0.0/node_modules/shebang-regex/index.js
  var require_shebang_regex = /* @__PURE__ */ __commonJSMin(((exports, module) => {
  	module.exports = /^#!(.*)/;
-@@ -251,83 +338,146 @@
+@@ -257,83 +344,146 @@
  		if (binary === "env") return argument;
  		return argument ? `${binary} ${argument}` : binary;
  	};
@@ -134,7 +134,7 @@
 -// ../../node_modules/.pnpm/cross-spawn@7.0.6/node_modules/cross-spawn/lib/util/readShebang.js
 +// ../../node_modules/.pnpm/cross-spawn@7.1.0/node_modules/cross-spawn/lib/util/readShebang.js
  var require_readShebang = /* @__PURE__ */ __commonJSMin(((exports, module) => {
- 	const fs = __require("fs");
+ 	const fs = (/* @__PURE__ */ __require())("fs");
  	const shebangCommand = require_shebang_command();
 +
  	function readShebang(command) {
@@ -174,7 +174,7 @@
 -// ../../node_modules/.pnpm/cross-spawn@7.0.6/node_modules/cross-spawn/lib/parse.js
 +// ../../node_modules/.pnpm/cross-spawn@7.1.0/node_modules/cross-spawn/lib/parse.js
  var require_parse = /* @__PURE__ */ __commonJSMin(((exports, module) => {
- 	const path = __require("path");
+ 	const path = (/* @__PURE__ */ __require())("path");
  	const resolveCommand = require_resolveCommand();
  	const escape = require_escape();
  	const readShebang = require_readShebang();
@@ -209,7 +209,7 @@
 +	    }
 +
 +	    return parsed.file;
- 	}
++	}
 +
 +	function isBatchFile(parsed, commandFile) {
 +	    if (commandFile) {
@@ -222,7 +222,7 @@
 +	    const file = command !== parsed.command ? resolveCommand(Object.assign({}, parsed, { command })) : null;
 +
 +	    return isBatchFileRegExp.test(file || command);
-+	}
+ 	}
 +
  	function parseNonShell(parsed) {
 -		if (!isWin) return parsed;

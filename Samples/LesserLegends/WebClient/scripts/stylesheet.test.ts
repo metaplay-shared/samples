@@ -16,7 +16,7 @@ const sizing = new RegExp(
     '^(padding|margin)(-(top|right|bottom|left|inline|block)(-(start|end))?)?$',
     '^(min-|max-)?(width|height|inline-size|block-size)$',
     '^(font|font-size|font-weight|font-stretch|line-height|letter-spacing|word-spacing)$',
-    '^(gap|row-gap|column-gap|zoom|flex|flex-basis|grid-template-rows|grid-template-columns)$',
+    '^(gap|row-gap|column-gap|flex|flex-basis|grid-template-rows|grid-template-columns)$',
     '^border(-(top|right|bottom|left))?(-width)?$',
   ].join('|'),
 );
@@ -99,4 +99,16 @@ test('a hovered control never scales down', () => {
     }
   }
   expect(found).toEqual([]);
+});
+
+// Nothing is scaled with CSS zoom. WebKit, the engine of every browser on iOS, does not follow the standard zoom the
+// other engines do: it applies zoom twice to container query units and reports boxes under zoom smaller than they show,
+// so a zoomed panel looks right in the tests' Chromium and wrong on an iPhone. Scale with a transform instead, which
+// every engine draws and measures alike (docs/screen-layout.md).
+test('nothing is scaled with zoom', () => {
+  const found: string[] = [];
+  for (const { selector, body } of rules)
+    for (const [name, value] of readDeclarations(body))
+      if (name === 'zoom') found.push(`${selector.replace(/\s+/g, ' ')} { zoom: ${value} }`);
+  expect(found, 'scale with transform, not zoom').toEqual([]);
 });

@@ -519,9 +519,17 @@ h3 { font-size: 0.95rem; margin: 0.75rem 0 0.4rem; }
     box-shadow: 10px 0 36px rgba(0, 0, 0, 0.45);
 }
 /* The panel is laid out for 560 px of height. A shorter window, such as a phone held sideways, scales it down to fit
-   (--home-scale, index.html), so the shelf of heroes keeps its place. */
+   (--home-scale, index.html), so the shelf of heroes keeps its place. It is laid out that much taller and scaled with
+   a transform, not with zoom: WebKit, the engine of every browser on iOS, applies zoom twice to the container query
+   units the shelf is sized in (docs/screen-layout.md). */
 @media (orientation: landscape) {
-    .ll-home__side, .ll-home__go { zoom: var(--home-scale, 1); }
+    .ll-home__side {
+        bottom: auto;
+        height: calc(100% / var(--home-scale, 1));
+        transform: scale(var(--home-scale, 1));
+        transform-origin: 0 0;
+    }
+    .ll-home__go { transform: scale(var(--home-scale, 1)); transform-origin: 100% 100%; }
 }
 
 /* Only for screen readers: the page's heading, which the screen shows in other ways. */
@@ -3032,7 +3040,7 @@ html:not([data-input="touch"]) .ll-fan__slot:has(+ .ll-fan__slot:hover),
     --fan-rest: perspective(900px) translateY(0) rotate(0deg) rotateX(9deg) rotateY(calc(var(--fan-i) * -3deg)) scale(1);
     /* Up by the part below the screen's edge and a little more, so the whole card shows, larger. */
     --fan-raise: perspective(900px) translateY(calc(var(--hand-sink) * -1 - 14px)) rotate(calc(var(--fan-rot) * -1))
-                 rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) scale(1.4);
+                 rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) scale(var(--fan-raise-scale, 1.4));
     transform: var(--fan-rest);
     transform-origin: 50% 100%;
     transition: transform 420ms var(--ease-card-spring);
@@ -3668,6 +3676,36 @@ html[data-input="touch"] button:disabled { pointer-events: none; }
    the game in a narrow window beside another app is not covered.
    --------------------------------------------------------------------------- */
 .ll-turn { display: none; }
+/* A phone held sideways: a window under 500 px tall, which is every phone, since a smaller one's page is laid out at
+   390 px and scaled to fit (index.html). As in a card game made for a phone, the board takes the space. The hand rests
+   low and small, its cards' names and first steps in view, and a tapped card rises out of it large enough to read.
+   The plaques keep all they show in less room. After the touch screen's sizes above, which are a tablet's. */
+@media (max-height: 500px) {
+    .ll-battle {
+        --card-w: 116px;
+        --card-h: calc(var(--card-w) * 1.4);
+        --hand-sink: calc(var(--card-h) * 0.56);
+        --fan-raise-scale: 1.9;
+        --side-w: 208px;
+        /* The small hand's arc and End turn reach less far above the cards' tops, so the band is lower and the island
+           larger. The rope over the hand, shown only as the turn runs out, may lie over the island's shore. */
+        --hud-bottom: calc(var(--hand-top) + 12px);
+    }
+    .ll-side--left { gap: 0.45rem; padding: 6px 10px 4px 6px; }
+    .ll-plaque { grid-template-areas: "portrait name" "portrait player" "portrait hp" "tray tray" "deeds deeds"; column-gap: 8px; padding: 5px 10px 6px 6px; border-width: 3px; }
+    .ll-plaque__name { font-size: 1.15rem; -webkit-text-stroke-width: 3.5px; }
+    .ll-plaque__player { margin-top: 0; font-size: 0.72rem; }
+    .ll-hp { height: 15px; margin-top: 2px; }
+    .ll-hp__text { font-size: 0.75rem; }
+    .ll-plaque__tray { gap: 8px; margin-top: 4px; }
+    .ll-plays__card svg { width: 24px; height: 24px; }
+    .ll-momentum__pip svg { width: 15px; height: 15px; }
+    .ll-plaque__deeds { gap: 4px 6px; margin-top: 5px; }
+    .ll-plaque__deed { padding: 0 5px 1px; font-size: 0.7rem; }
+    .ll-inplay { gap: 0.5rem; margin-top: 0.25rem; }
+    .ll-inplay .ll-card { --card-w: 128px; }
+}
+
 @media (pointer: coarse) {
     html[data-device-portrait] .ll-turn {
         position: fixed;

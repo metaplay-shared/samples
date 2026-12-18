@@ -201,3 +201,68 @@ export function framingDistance(points: Iterable<FramedPoint>, area: FramingArea
   }
   return distance;
 }
+
+/** The framed points as the camera sees them: across, toward it and up, from the point it looks at. */
+function place(points: readonly FramedPoint[], pitch: number) {
+  const sin = Math.sin(pitch),
+    cos = Math.cos(pitch);
+  return points.map(([x, y, z]) => ({ x, nearer: y * sin + z * cos, up: y * cos - z * sin }));
+}
+
+/** How far up the screen the highest and the lowest point are from a distance, as the tangents of their angles. */
+function spanAt(placed: readonly { nearer: number; up: number }[], distance: number) {
+  let top = -Infinity,
+    bottom = Infinity;
+  for (const p of placed) {
+    const t = p.up / (distance - p.nearer);
+    top = Math.max(top, t);
+    bottom = Math.min(bottom, t);
+  }
+  return { top, bottom };
+}
+
+/**
+ * The closest distance from which every point fits the area once the view is shifted up or down to center them
+ * (framedRise). framingDistance keeps the point the camera looks at in the area's middle, so it keeps the same reach
+ * above that point and below: a board whose figures stand up from its far edge reaches higher than its near edge goes
+ * low, and is framed smaller than the area allows. Here only the points' height on the screen has to fit, wherever it
+ * sits. Across, the view stays centered, as in framingDistance.
+ */
+export function shiftedFramingDistance(points: readonly FramedPoint[], area: FramingArea): number {
+  const tan = Math.tan(area.fov / 2);
+  const reachY = tan * area.height,
+    reachX = tan * area.aspect * area.width;
+  if (!(reachX > 0 && reachY > 0) || points.length === 0) return Infinity;
+  const placed = place(points, area.pitch);
+  let across = 0,
+    nearest = -Infinity;
+  for (const p of placed) {
+    across = Math.max(across, Math.abs(p.x) / reachX + p.nearer);
+    nearest = Math.max(nearest, p.nearer);
+  }
+  // Centered on the point looked at, the points fit from framingDistance's distance, and from nowhere nearer than the
+  // nearest point. Between the two, the farther the camera, the smaller the points' height on the screen.
+  let far = framingDistance(points, area),
+    near = nearest;
+  for (let i = 0; i < 50; i++) {
+    const mid = (near + far) / 2;
+    const { top, bottom } = spanAt(placed, mid);
+    if (top - bottom <= 2 * reachY) far = mid;
+    else near = mid;
+  }
+  return Math.max(far, across);
+}
+
+/**
+ * How far above the point the camera looks at the middle of the points' height is on the screen, from a distance, as a
+ * share of half the screen's height. Shifting the view down by it centers the points up and down.
+ */
+export function framedRise(
+  points: readonly FramedPoint[],
+  area: Pick<FramingArea, 'pitch' | 'fov'>,
+  distance: number,
+): number {
+  if (points.length === 0 || !Number.isFinite(distance)) return 0;
+  const { top, bottom } = spanAt(place(points, area.pitch), distance);
+  return (top + bottom) / 2 / Math.tan(area.fov / 2);
+}

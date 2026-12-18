@@ -2,7 +2,7 @@
 // pitch that goes with each distance, and the bound that keeps the camera looking at a point over the island.
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { framingDistance, keepNearAlong, pitchAt } from './camera.ts';
+import { framedRise, keepNearAlong, pitchAt, shiftedFramingDistance } from './camera.ts';
 import type { FramedPoint, GroundPoint, ZoomRange } from './camera.ts';
 import { SQ3, key, neighborsOf } from './hex.ts';
 import type { Inset } from './marker.ts';
@@ -49,9 +49,10 @@ export function framedPoints(cells: readonly GroundPoint[]): FramedPoint[] {
 /**
  * Sets the framing distance, where the camera has the framing view's own pitch: far enough that the framed points fit
  * the area the inset leaves free of the canvas (taken as 1600 by 1000 while it has no size yet), for a camera with the
- * given vertical field of view in degrees, and
- * no farther, so a small island is drawn as large as a big one. It follows the canvas's size and the panels, whether or
- * not the camera is framed.
+ * given vertical field of view in degrees, and no farther, so a small island is drawn as large as a big one. It follows
+ * the canvas's size and the panels, whether or not the camera is framed. Returns how far up the screen the framed
+ * points' middle is from the point the camera looks at, as a share of half the canvas's height, at that distance: the
+ * view is shifted down by it, so the island is centered in the free area and not only the point it looks at.
  */
 export function fitZoomRange(
   zoom: ZoomRange,
@@ -59,17 +60,22 @@ export function fitZoomRange(
   fov: number,
   canvas: HTMLCanvasElement,
   inset: Inset,
-): void {
+): number {
   const w = canvas.clientWidth || 1600,
     h = canvas.clientHeight || 1000;
-  const distance = framingDistance(framed, {
+  const area = {
     pitch: PITCH.home,
     fov: THREE.MathUtils.degToRad(fov),
     aspect: w / h,
     width: (FILL * (w - inset.left - inset.right)) / w,
     height: (FILL * (h - inset.top - inset.bottom)) / h,
-  });
-  zoom.home = THREE.MathUtils.clamp(distance, NEAREST_FRAMING, zoom.max);
+  };
+  zoom.home = THREE.MathUtils.clamp(
+    shiftedFramingDistance(framed, area),
+    NEAREST_FRAMING,
+    zoom.max,
+  );
+  return framedRise(framed, area, zoom.home);
 }
 
 const lookOff = new THREE.Vector3(),

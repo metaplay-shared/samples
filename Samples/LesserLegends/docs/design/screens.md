@@ -126,6 +126,12 @@ the first steps show, and the board keeps the rest of the screen. The card under
 straightens, rises wholly into view and grows so all its steps can be read. Cards the hero can play now are haloed
 and the rest dimmed. The fan's shape is a pure function of the hand's size (`HandFanGeometry.cs`).
 
+**On a phone** held sideways, where a browser's toolbars leave little height, the hand is a drawer, as in Hearthstone
+on a phone: the cards are smaller and rest lower, with only their names and costs in view, and a tapped card rises to
+nearly twice their size, so it reads whole over the board. The plaques are narrower and tighter, and keep all they
+show. The board takes the rest. This is the battle's layout for any window under 500 px tall
+([`../screen-layout.md`](../screen-layout.md#the-smallest-window) is how a phone's page is sized).
+
 The hand moves as a held hand of cards does (`WebClient/scripts/hand-motion.ts`):
 
 - **The fan is held in 3D.** Each card leans back a little and turns toward the middle of the hand. A raised card

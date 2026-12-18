@@ -38,10 +38,26 @@ No screen scrolls as a whole. A screen that has too little height for its conten
 screen's panel is laid out for a fixed height, and a shorter window, such as a phone held sideways, scales it to fit
 (`--home-scale`, set in `index.html`).
 
+Scale with a transform (`transform: scale()` or the `scale` property), never with CSS `zoom`. WebKit, the engine of
+every browser on iOS, does not follow the standard zoom that Chromium and Firefox do: it applies zoom twice to container
+query units and reports boxes under zoom smaller than they show. A zoomed panel passes the tests, which run Chromium,
+and is broken on an iPhone. `stylesheet.test.ts` fails on `zoom` in `app.css`.
+
+## The smallest window
+
+The screens are laid out for windows of at least 844 × 390 CSS pixels, a phone held sideways with nothing else on the
+screen. A phone in a browser has less: its toolbars leave an iPhone 16 Pro in Safari about 874 × 292. On a touch
+screen held sideways that is smaller than 844 × 390, `index.html` asks the browser through the viewport tag for a page
+at least that large, at a scale below 1. The browser lays the page out at that size and shrinks the whole of it to fit,
+so the screens never see a smaller window: their media queries, pointer positions, dialogs and 3D views all measure the
+larger page. A desktop browser ignores the tag, and the page puts it back when it comes out at another width than it
+asked for. The two numbers in `index.html` are the smallest of the sizes the tests check the screens at, below.
+
 An area that must scroll, such as a long list, gets `overflow-y: auto`, and the regions around it stay in place.
 
-The page does not zoom: `index.html`'s viewport tag has `maximum-scale=1.0, user-scalable=no`, and a `gesturestart`
-handler stops Safari's pinch, which ignores the tag. On the battle screen a pinch zooms the board
+The page does not zoom: `index.html`'s viewport tag fixes the page's scale, at 1 or at the scale that fits a small
+phone ([above](#the-smallest-window)), with `user-scalable=no`, and a `gesturestart` handler stops Safari's pinch,
+which ignores the tag. On the battle screen a pinch zooms the board
 ([`design/input.md`](design/input.md)).
 
 ## Checking the fit
@@ -50,3 +66,6 @@ Call `ExpectScreenFitsAsync` (`WebClient.Tests/GamePageTest.cs`) from each scree
 controls the player must reach, as the home, deck and battle screens' tests do. A screen clips its own content, so it
 checks that those controls are in view, not cut off by the window or by a box that clips them. It checks that the screen
 fits each of `SupportedWindowSizes`: the desktop and tablet windows of the style guide, and a phone held sideways.
+`ExpectScreenFitsPhoneAsync`, from a test in a mobile browser context (`TouchTests`), checks the same at the windows
+of phones in a browser (`PhoneBrowserWindowSizes`), and that the page was scaled up to the smallest supported window
+there.

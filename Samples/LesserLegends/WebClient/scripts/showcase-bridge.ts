@@ -76,8 +76,10 @@ export function watchShelf(shelf: HTMLElement, dotnetRef: DotNetRef) {
     dragged = 0,
     pointer: number | null = null,
     samples: { t: number; x: number }[] = [],
-    // The slot width and the selected hero's place, read once per press: neither changes during a drag.
+    // The slot width on the screen, the panel's scale (--home-scale, a transform), and the selected hero's place, read
+    // once per press: none changes during a drag. The pointer moves in screen pixels and the track in the panel's own.
     slot = 1,
+    scale = 1,
     index = 0;
   // The shelf's offset for a pointer moved by `dx`: one to one between the ends, and with growing resistance past them.
   const offset = (dx: number) => {
@@ -95,7 +97,9 @@ export function watchShelf(shelf: HTMLElement, dotnetRef: DotNetRef) {
     startX = e.clientX;
     dragged = 0;
     samples = [{ t: e.timeStamp, x: e.clientX }];
-    slot = track.firstElementChild?.getBoundingClientRect().width || 1;
+    const first = track.firstElementChild as HTMLElement | null;
+    slot = first?.getBoundingClientRect().width || 1;
+    scale = first?.offsetWidth ? slot / first.offsetWidth : 1;
     index = Number(getComputedStyle(track).getPropertyValue('--index')) || 0;
   };
   const move = (e: PointerEvent) => {
@@ -106,7 +110,7 @@ export function watchShelf(shelf: HTMLElement, dotnetRef: DotNetRef) {
     if (Math.abs(dragged) < 6) return;
     if (!shelf.hasPointerCapture(pointer)) shelf.setPointerCapture(pointer);
     track.classList.add('ll-home__track--dragging');
-    track.style.setProperty('--drag', `${offset(dragged)}px`);
+    track.style.setProperty('--drag', `${offset(dragged) / scale}px`);
   };
   const up = (e: PointerEvent) => {
     if (e.pointerId !== pointer) return;

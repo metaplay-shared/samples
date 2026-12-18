@@ -89,8 +89,10 @@ it is given each frame; it never changes that state. Every position is in axial 
 as the game's `Hex`.
 
 **The inset** is the screen pixels the interface panels cover, so the board frames the map in the space left. The
-framing fits the island's own hexes and the figures standing on them into that space (`framingDistance` in
-`board/camera.ts`), so a small island is drawn as large as a big one. A new inset on a mounted board centers the
+framing fits the island's own hexes and the figures standing on them into that space (`shiftedFramingDistance` in
+`board/camera.ts`), so a small island is drawn as large as a big one. The figures stand up from the island's far edge,
+so the island reaches higher above the point the camera looks at than it goes below it. The view is shifted to center
+the island's height in the space (`framedRise`), and the camera comes as close as that height allows. A new inset on a mounted board centers the
 board in the new free space, and frames it again only until the player first moves the camera, so a panel that
 changes size never takes the view away from the player.
 

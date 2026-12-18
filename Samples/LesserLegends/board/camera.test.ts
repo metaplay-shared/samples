@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'vite-plus/test';
 
 import {
+  framedRise,
   framingDistance,
+  shiftedFramingDistance,
   keepNear,
   keepNearAlong,
   keyVelocity,
@@ -243,5 +245,49 @@ describe('framingDistance', () => {
       widest = Math.max(widest, across / tilted.width, up / tilted.height);
     }
     expect(widest).toBeCloseTo(1);
+  });
+});
+
+describe('shiftedFramingDistance', () => {
+  const area = { pitch: Math.PI / 2, fov: Math.PI / 2, aspect: 2, width: 1, height: 1 };
+
+  test('fits a board lying off the middle as close as one in the middle', () => {
+    // Straight down, a board 6 deep fits from 3 when centered; framingDistance stands back to 5 for one from z -5 to 1.
+    const off = [
+      [0, 0, -5],
+      [0, 0, 1],
+    ] as const;
+    expect(framingDistance(off, area)).toBeCloseTo(5);
+    expect(shiftedFramingDistance(off, area)).toBeCloseTo(3);
+    // From there, its middle is 2 above the point looked at, two thirds of the way up half the screen.
+    expect(framedRise(off, area, 3)).toBeCloseTo(2 / 3);
+  });
+
+  test('still fits the board across', () => {
+    expect(shiftedFramingDistance([[8, 0, 0]], area)).toBeCloseTo(4);
+  });
+
+  test('is never farther than framingDistance', () => {
+    const tilted = { pitch: 0.75, fov: 0.49, aspect: 1.78, width: 0.8, height: 0.8 };
+    const points = [
+      [-9, 0, -6],
+      [9, 0, -6],
+      [-9, 0, 6],
+      [9, 0, 6],
+      [0, 3, -6],
+    ] as const;
+    const distance = shiftedFramingDistance(points, tilted);
+    expect(distance).toBeLessThanOrEqual(framingDistance(points, tilted) + 1e-9);
+    // The points' height on the screen fits the area's, wherever it sits.
+    const sin = Math.sin(tilted.pitch),
+      cos = Math.cos(tilted.pitch);
+    const ups = points.map(([, y, z]) => (y * cos - z * sin) / (distance - (y * sin + z * cos)));
+    expect(Math.max(...ups) - Math.min(...ups)).toBeLessThanOrEqual(
+      2 * Math.tan(tilted.fov / 2) * tilted.height + 1e-9,
+    );
+  });
+
+  test('stands infinitely far back when the area has no room', () => {
+    expect(shiftedFramingDistance([[0, 0, 3]], { ...area, height: 0 })).toBe(Infinity);
   });
 });

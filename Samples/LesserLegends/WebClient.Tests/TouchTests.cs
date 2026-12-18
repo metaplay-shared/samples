@@ -32,6 +32,20 @@ public class TouchTests : LegendsPageTest
     }
 
     /// <summary>
+    /// On a phone held sideways in a browser, whose toolbars leave a window shorter than any the screens are laid out
+    /// for, the home screen and the battle are laid out at the smallest supported window and scaled to fit, with their
+    /// controls in view.
+    /// </summary>
+    [Test]
+    public async Task OnAPhoneInABrowser_TheScreensAreScaledToFit()
+    {
+        await OpenHomeAsync(Page);
+        await ExpectScreenFitsPhoneAsync(Page, "play-coop", "hero-panel", "open-deck", "menu-open");
+        await StartSoloAsync(Page);
+        await ExpectScreenFitsPhoneAsync(Page, "end-turn", "menu-open", "plaque-0", "plaque-1", "draw-pile");
+    }
+
+    /// <summary>
     /// A tap on a foe in an island's window shows the foe's popover, and a tap anywhere else in the window hides it: a
     /// touch is not pointing, so the popover does not stay up as if the finger still hovered over the foe.
     /// </summary>

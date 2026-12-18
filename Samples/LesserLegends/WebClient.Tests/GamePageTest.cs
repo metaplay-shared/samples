@@ -330,6 +330,15 @@ public abstract class GamePageTest : PageTestBase
     private static readonly (int Width, int Height)[] SupportedWindowSizes = [(1600, 900), (1440, 900), (1180, 820), (1024, 768), (844, 390)];
 
     /// <summary>
+    /// Phones held sideways in a browser, whose toolbars leave a window smaller than any of
+    /// <see cref="SupportedWindowSizes"/>: an iPhone 16 Pro in Safari with its tab bar, an iPhone SE in Safari, and an
+    /// Android phone in Chrome. The page lays them out at the smallest supported size and the browser scales it to fit
+    /// (index.html's viewport tag), which only a mobile browser context does. <see cref="ExpectScreenFitsPhoneAsync"/>
+    /// checks a screen at these.
+    /// </summary>
+    private static readonly (int Width, int Height)[] PhoneBrowserWindowSizes = [(874, 292), (667, 258), (915, 340)];
+
+    /// <summary>
     /// The script that lists what does not fit: <c>.mp-screen</c> or the page taller or wider than it shows, and each
     /// control marked with one of the test ids that is missing, or cut off by the window or by an element around it that
     /// clips its content. A screen clips its own content (overflow hidden or clip), so a control pushed out of view shows
@@ -341,9 +350,12 @@ public abstract class GamePageTest : PageTestBase
             const found = [];
             const screen = document.querySelector('.mp-screen');
             const page = document.scrollingElement;
+            // The page is measured against the window's exact size: a page scaled to fit a phone (index.html's
+            // viewport tag) is a fraction of a pixel larger or smaller than the whole pixels its scroll size rounds to.
+            const view = window.visualViewport ?? { width: page.clientWidth, height: page.clientHeight };
             const over = Math.max(
                 screen.scrollHeight - screen.clientHeight, screen.scrollWidth - screen.clientWidth,
-                page.scrollHeight - page.clientHeight, page.scrollWidth - page.clientWidth);
+                Math.floor(page.scrollHeight - view.height), Math.floor(page.scrollWidth - view.width));
             if (over > 0) found.push(`the screen by ${over} px`);
             for (const id of {{System.Text.Json.JsonSerializer.Serialize(controls)}}) {
                 const el = document.querySelector(`[data-testid="${id}"]`);
@@ -369,14 +381,50 @@ public abstract class GamePageTest : PageTestBase
     /// <paramref name="controls"/> (test ids) in view, then gives the page its window size back. Call it from each
     /// screen's test once the screen is up.
     /// </summary>
-    protected static async Task ExpectScreenFitsAsync(IPage page, params string[] controls)
+    protected static Task ExpectScreenFitsAsync(IPage page, params string[] controls)
+        => ExpectScreenFitsAtAsync(page, SupportedWindowSizes, controls);
+
+    /// <summary>
+    /// Checks that the screen <paramref name="page"/> shows fits each of <see cref="PhoneBrowserWindowSizes"/> as
+    /// <see cref="ExpectScreenFitsAsync"/> does, and that the page is laid out there at no less than the smallest of
+    /// <see cref="SupportedWindowSizes"/>, scaled to fit. The page must be in a mobile browser context
+    /// (<c>IsMobile</c>), which reads the viewport tag.
+    /// </summary>
+    protected static async Task ExpectScreenFitsPhoneAsync(IPage page, params string[] controls)
+    {
+        int minWidth  = SupportedWindowSizes.Min(size => size.Width);
+        int minHeight = SupportedWindowSizes.Min(size => size.Height);
+        await ExpectScreenFitsAtAsync(page, PhoneBrowserWindowSizes, controls, async (width, height) =>
+        {
+            // The page asks for its size when the window changes, and the browser lays it out again at that size.
+            try
+            {
+                await page.WaitForFunctionAsync($"() => innerWidth >= {minWidth} - 1 && innerHeight >= {minHeight} - 1", null,
+                    new PageWaitForFunctionOptions { PollingInterval = 50, Timeout = 5000 });
+                return null;
+            }
+            catch (TimeoutException)
+            {
+                int[] laidOut = await ReadPageAsync<int[]>(page, "() => [innerWidth, innerHeight]");
+                return $"laid out at {laidOut[0]}x{laidOut[1]}, not scaled up to at least {minWidth}x{minHeight}";
+            }
+        });
+    }
+
+    private static async Task ExpectScreenFitsAtAsync(IPage page, (int Width, int Height)[] sizes, string[] controls,
+        Func<int, int, Task<string?>>? settle = null)
     {
         PageViewportSizeResult? before = page.ViewportSize;
         string script = ComputeOverflowsScript(controls);
         List<string> overflows = [];
-        foreach ((int width, int height) in SupportedWindowSizes)
+        foreach ((int width, int height) in sizes)
         {
             await page.SetViewportSizeAsync(width, height);
+            if (settle != null && await settle(width, height) is string unsettled)
+            {
+                overflows.Add($"{width}x{height}: {unsettled}");
+                continue;
+            }
             foreach (string overflow in await ReadPageAsync<string[]>(page, script))
                 overflows.Add($"{width}x{height}: {overflow}");
         }

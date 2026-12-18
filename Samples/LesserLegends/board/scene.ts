@@ -187,7 +187,14 @@ export async function createBoard(host: HTMLElement, opts: BoardOptions): Promis
     c.y = c.type === 'Water' ? -0.3 : (hash(c.q, c.r) - 0.5) * 0.05 + (c.blocked ? 0.05 : 0);
   }
   const framed = framedPoints(cells);
-  const fitZoom = () => fitZoomRange(zoomRange, framed, camera.fov, canvas, inset);
+  // How far up the screen the island's middle is from the point the camera looks at, from the framing distance
+  // (fitZoomRange), as a share of half the canvas's height. The view is shifted down by it. A close-up keeps the point
+  // it looks at in the middle.
+  let rise = 0;
+  const fitZoom = () => {
+    const framedRise = fitZoomRange(zoomRange, framed, camera.fov, canvas, inset);
+    rise = at ? 0 : framedRise;
+  };
   const frameBoard = () => {
     fitZoom();
     frameView(camera, controls, zoomRange, at);
@@ -501,25 +508,24 @@ export async function createBoard(host: HTMLElement, opts: BoardOptions): Promis
     shared.uRes.value = h;
     fitView();
   }
-  // Fits the view to the canvas's size and the panels' insets, for a resize and for new panel sizes alike. The board's
-  // middle moves to the middle of what the panels leave free. The camera is framed afresh only until the player has
-  // moved it (viewMoved); after, it keeps the point it looks at and its distance, and its pitch follows the new framing
-  // distance (lockPitch).
+  // Fits the view to the canvas's size and the panels' insets, for a resize and for new panel sizes alike. The island
+  // moves to the middle of what the panels leave free: the point the camera looks at across, and the island's height
+  // up and down (rise). The camera is framed afresh only until the player has moved it (viewMoved); after, it keeps the
+  // point it looks at and its distance, and its pitch follows the new framing distance (lockPitch).
   function fitView() {
     const w = canvas.clientWidth || 1,
       h = canvas.clientHeight || 1;
+    fitZoom();
     camera.setViewOffset(
       w,
       h,
       (inset.right - inset.left) / 2,
-      (inset.bottom - inset.top) / 2,
+      (inset.bottom - inset.top) / 2 - (rise * h) / 2,
       w,
       h,
     );
-    if (viewMoved) {
-      fitZoom();
-      lockPitch();
-    } else frameBoard();
+    if (viewMoved) lockPitch();
+    else frameView(camera, controls, zoomRange, at);
   }
   const observer = new ResizeObserver(resize);
 

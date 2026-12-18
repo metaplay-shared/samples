@@ -25,16 +25,54 @@
          screen.height cannot answer on iOS, where they stay in portrait terms whichever way the device is held. Where
          neither exists, the window's shape is all there is to go by.
          --home-scale: how far the home screen's panel scales down to fit a window shorter than the 560 px it is laid out
-         for (.ll-home__side). -->
+         for (.ll-home__side).
+         The viewport tag: the screens are laid out for a window of at least MIN_W x MIN_H CSS pixels, the smallest
+         of the sizes the browser tests check them at (SupportedWindowSizes in WebClient.Tests/GamePageTest.cs). A
+         smaller touch screen held sideways, such as a phone in a browser with its toolbars, gets a wider page at a
+         scale below 1 from the tag, so the page is laid out at that size and the browser shrinks all of it to fit:
+         media queries, pointer positions, dialogs and the 3D views all see the larger page. A desktop browser ignores
+         the tag, which is put back when the page comes out at another width than it asked for
+         (docs/screen-layout.md). -->
     <script>
         (function () {
             var root = document.documentElement;
+            var MIN_W = 844, MIN_H = 390;
+            var tag = document.querySelector('meta[name="viewport"]');
+            var natural = tag.getAttribute('content');
+            // The scale the tag sets, and the page width it asks for at that scale. The window's size at scale 1 is
+            // the size the browser reports times the scale, so it is read the same way whatever the tag says.
+            var scale = 1, asked = 0, honored = true;
+            function fitViewport() {
+                if (!honored) return;
+                var w = window.innerWidth * scale, h = window.innerHeight * scale;
+                // Upright, the prompt to turn the device covers the game, and is laid out for the window as it is.
+                var fit = w < h ? 1 : Math.min(1, w / MIN_W, h / MIN_H);
+                // The page's height is a whole number of pixels, so the screen that fills it ends on the window's edge
+                // and the page does not scroll by the fraction of a pixel left over.
+                if (fit < 1) fit = h / Math.ceil(h / fit);
+                if (Math.abs(fit - scale) < 0.005) return;
+                scale = fit;
+                asked = Math.ceil(w / fit);
+                tag.setAttribute('content', fit === 1 ? natural
+                    : 'width=' + asked + ', initial-scale=' + fit + ', minimum-scale=' + fit + ', maximum-scale=' + fit
+                      + ', user-scalable=no, viewport-fit=cover');
+                // Checked once the browser has had time to lay the page out again, which a phone may take a few
+                // frames for: checked too soon, a tag being applied would be taken for one that is ignored.
+                if (fit < 1) setTimeout(checkHonored, 500);
+            }
+            function checkHonored() {
+                if (scale === 1 || Math.abs(root.clientWidth - asked) <= 2) return;
+                honored = false;
+                scale = 1;
+                tag.setAttribute('content', natural);
+            }
             function devicePortrait() {
                 if (screen.orientation && screen.orientation.type) return screen.orientation.type.indexOf('portrait') === 0;
                 if (typeof window.orientation === 'number') return Math.abs(window.orientation) !== 90;
                 return matchMedia('(orientation: portrait)').matches;
             }
             function update() {
+                fitViewport();
                 root.toggleAttribute('data-device-portrait', devicePortrait());
                 root.style.setProperty('--home-scale', String(Math.min(1, window.innerHeight / 560)));
             }

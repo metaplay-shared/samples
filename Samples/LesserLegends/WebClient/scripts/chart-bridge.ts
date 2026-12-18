@@ -556,45 +556,12 @@ function splitKey(key: string) {
 /** The elements matching `covers`, or none when no selector was given. */
 const coverEls = (): Element[] => (covers ? [...document.querySelectorAll(covers)] : []);
 
-/**
- * Whether the browser reports an element under CSS zoom at the size it shows, as Chromium does from version 128.
- * WebKit and older Chromium report it in the element's own zoomed pixels, smaller than it shows by its zoom. A probe
- * with a known zoom tells the two apart, once.
- */
-let rectsShowZoom: boolean | null = null;
-function rectsShowZoomed() {
-  if (rectsShowZoom === null) {
-    const probe = document.createElement('div');
-    probe.style.cssText =
-      'position: absolute; visibility: hidden; width: 100px; height: 1px; zoom: 0.5';
-    document.body.append(probe);
-    rectsShowZoom = probe.getBoundingClientRect().width < 75;
-    probe.remove();
-  }
-  return rectsShowZoom;
-}
-
-/**
- * The element's box on the screen, in screen pixels. The home screen's panel is scaled with CSS zoom
- * (--home-scale, app.css), which a browser that reports zoomed pixels has to be corrected for.
- */
-function screenRect(el: Element) {
-  const rect = el.getBoundingClientRect();
-  const zoom = parseFloat(getComputedStyle(el).zoom) || 1;
-  if (zoom === 1 || rectsShowZoomed()) return rect;
-  return {
-    left: rect.left * zoom,
-    top: rect.top * zoom,
-    right: rect.right * zoom,
-    bottom: rect.bottom * zoom,
-    width: rect.width * zoom,
-    height: rect.height * zoom,
-  };
-}
-
 /** The screen pixels the panels matching `covers` hide of the chart's element, on each side. */
 function insetOf() {
-  return insetFrom(host!.getBoundingClientRect(), coverEls().map(screenRect));
+  return insetFrom(
+    host!.getBoundingClientRect(),
+    coverEls().map((el) => el.getBoundingClientRect()),
+  );
 }
 
 function updateInset() {
