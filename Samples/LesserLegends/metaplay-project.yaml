@@ -54,3 +54,4 @@ environments:
     humanId: every-snakes-brush-quickly
     type: development
     stackDomain: p2-eu.metaplay.dev
+    botclientValuesFile: Backend/Deployments/quickly-botclients.yaml

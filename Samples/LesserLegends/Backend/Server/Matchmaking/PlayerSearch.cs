@@ -70,6 +70,9 @@ namespace Game.Server.Matchmaking
         /// <summary>The island the running co-op search asks for, or null for any.</summary>
         public IslandId Island { get; private set; }
 
+        /// <summary>Whether the running co-op search's ticket has been asked out of the queue because the client's connection closed (<see cref="OnClientLost"/>).</summary>
+        bool _leftOnClientLoss;
+
         /// <summary>Whether a co-op search runs: the player waits in the queue, or for the battle it forms.</summary>
         public bool IsQueued => QueuedAt != MetaTime.Epoch;
 
@@ -107,6 +110,7 @@ namespace Game.Server.Matchmaking
             EndsAt      = endsAt;
             AnswerDueAt = endsAt + answerMargin;
             Island      = island;
+            _leftOnClientLoss = false;
         }
 
         /// <summary>The running search, if any, has ended.</summary>
@@ -117,6 +121,22 @@ namespace Game.Server.Matchmaking
             EndsAt      = MetaTime.Epoch;
             AnswerDueAt = MetaTime.Epoch;
             Island      = null;
+            _leftOnClientLoss = false;
+        }
+
+        /// <summary>
+        /// The player's client connection closed, or the session ended. Returns true when the running co-op search's ticket
+        /// is to be taken out of the queue: the SDK keeps a session for a while after its connection closes, so the client
+        /// may resume it, and the queue would pair a player who is not there with a partner who then waits for them.
+        /// True once for each search. The queue's answer to the cancel ends the search, and a battle the queue formed before
+        /// the cancel reached it is the answer instead.
+        /// </summary>
+        public bool OnClientLost()
+        {
+            if (!IsQueued || _leftOnClientLoss)
+                return false;
+            _leftOnClientLoss = true;
+            return true;
         }
 
         /// <summary>

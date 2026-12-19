@@ -76,6 +76,25 @@ namespace Game.Server.Tests
         }
 
         [Test]
+        public void ALostClient_LeavesTheQueue_OnceForEachCoopSearch()
+        {
+            PlayerSearch search = Queued(Start);
+            Assert.That(search.OnClientLost(), Is.True, "the ticket of a queued player whose connection closed is taken out");
+            Assert.That(search.OnClientLost(), Is.False, "the session's end after the closed connection asks no second time");
+            Assert.That(search.IsSearching, Is.True, "the queue's answer to the cancel ends the search");
+
+            search.End();
+            Assert.That(search.OnClientLost(), Is.False, "no search runs");
+            search.BeginQueued(Start + MetaDuration.FromMinutes(2), Start + MetaDuration.FromMinutes(2) + FillWait, Margin, null);
+            Assert.That(search.OnClientLost(), Is.True, "a new search, after the client came back, leaves the queue again");
+
+            PlayerSearch solo = new PlayerSearch();
+            solo.BeginSolo();
+            Assert.That(solo.OnClientLost(), Is.False, "a solo search has no ticket");
+            Assert.That(new PlayerSearch().OnClientLost(), Is.False);
+        }
+
+        [Test]
         public void TheAnswerToTheRunningSearch_EndsIt()
         {
             PlayerSearch withBattle = Queued(Start);

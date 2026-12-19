@@ -39,6 +39,9 @@ namespace Game.BotClient
             {
                 if (refusal.RequestId != _awaitedRequestId)
                     return;
+                // A refusal is normal when the partner's action reached the host first, and a sign of a bug when it repeats:
+                // the bot chooses the same intent again from the same battle.
+                _log.Warning("Intent {RequestId} for seat {Seat} was refused: {Reason}, at action {ActionCount}", refusal.RequestId, _awaitedSeat, refusal.Reason, CommittedModel.ActionCount);
                 _awaitedRequestId     = 0;
                 _refusedAtActionCount = CommittedModel.ActionCount;
             });
@@ -61,6 +64,12 @@ namespace Game.BotClient
             _awaitedRequestId = 0;
             return true;
         }
+
+        /// <summary>What the bot waits on before it may choose again, for a warning: an answer, the battle to move on after a refusal, or nothing.</summary>
+        public string WaitState
+            => _awaitedRequestId != 0 ? $"an answer to intent {_awaitedRequestId} for {(DateTime.UtcNow - _awaitedSince).TotalSeconds:0}s"
+             : _refusedAtActionCount == CommittedModel.ActionCount ? "the battle to move on after a refusal"
+             : "nothing";
 
         /// <summary>
         /// Send an intent for one of the bot's seats. The answer is the action it becomes, or a refusal. Request ids count up

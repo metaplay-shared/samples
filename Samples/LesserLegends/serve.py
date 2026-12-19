@@ -69,9 +69,6 @@ def start_bots(count, env, play=SERVED_PLAY):
     command = ["dotnet", "run", "--no-build", "--",
                "-MaxBots=%d" % count,
                *play,
-               # A bot's session ends, and the bot leaves its battle, after half to one and a half times this. The
-               # waiting bot may wait long before a player joins it, so the sessions outlast a day of serving.
-               "-ExpectedSessionDuration=7.00:00:00",
                "--Bot:ServerPort=%d" % ports["CLIENT_TCP"],
                "--Bot:CdnBaseUrl=http://localhost:%d/" % ports["CDN"]]
     with open(log_path, "w") as log:

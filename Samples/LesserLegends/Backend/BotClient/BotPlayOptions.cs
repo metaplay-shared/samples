@@ -7,11 +7,14 @@ namespace Game.BotClient
     [RuntimeOptions("BotPlay", isStatic: true, "How the bots play their battles.")]
     public class BotPlayOptions : RuntimeOptionsBase
     {
-        [MetaDescription("The shortest time a bot takes over each battle decision, as a person would. Zero for both times takes the thinking time away, for a load test. A bot with another player as its partner still shows each decision for half a second before it acts.")]
+        [MetaDescription("The shortest time a bot takes over each battle decision, as a person would, except a step of a card it has started (CardStepThink). Zero for both times takes the thinking time away, for a load test. A bot with another player as its partner still shows each decision for half a second before it acts.")]
         public TimeSpan MinThink { get; private set; } = TimeSpan.FromSeconds(6);
 
         [MetaDescription("The longest time a bot takes over each battle decision. A time below MinThink counts as MinThink. Near the end of a turn's time the bot decides faster, to finish its turn. With the defaults a battle lasts roughly ten minutes.")]
         public TimeSpan MaxThink { get; private set; } = TimeSpan.FromSeconds(14);
+
+        [MetaDescription("How long a bot takes over each step of a card it has started to play, such as picking its target, instead of MinThink to MaxThink: the card is chosen, so its steps come soon, with time for a partner to follow them. With another player as its partner, the bot also shows each step for half a second before it acts.")]
+        public TimeSpan CardStepThink { get; private set; } = TimeSpan.FromSeconds(0.5);
 
         [MetaDescription("Keep one bot waiting in the co-op queue at all times, for a player to be paired with: one bot waits, giving up and searching again before the queue would give it the sidekick, a second stands by to take its place, and the rest play solo battles. Off, each bot picks solo or the queue at random, and bots are paired with each other.")]
         public bool KeepOneWaiting { get; private set; } = false;
@@ -30,5 +33,8 @@ namespace Game.BotClient
 
         [MetaDescription("The longest time a bot stays in port between battles. A time below MinPortIdle counts as MinPortIdle.")]
         public TimeSpan MaxPortIdle { get; private set; } = TimeSpan.Zero;
+
+        [MetaDescription("About how long a bot plays before it ends its session, for a new bot to take its place: a time between half and one and a half of this, picked at random. It ends its session only between battles and out of the co-op queue, so it never leaves a partner mid-battle. The SDK's own session end, Bot:ExpectedSessionDuration, is set far longer, since it would end the session wherever the bot is.")]
+        public TimeSpan SessionLength { get; private set; } = TimeSpan.FromMinutes(30);
     }
 }

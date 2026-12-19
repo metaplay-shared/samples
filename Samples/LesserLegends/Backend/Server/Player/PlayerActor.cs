@@ -393,9 +393,20 @@ namespace Game.Server.Player
             // the player is still marked online, and must not put the ship back.
             _hasShip = false;
             base.OnOwnerSessionEnded(subscriber, wasKicked);
-            // A player who closes the game while searching leaves the queue.
-            if (_search.IsSearching)
-                CancelTicket();
+        }
+
+        /// <summary>
+        /// A player whose client connection closes while queued leaves the queue at once, as does one whose session ends
+        /// (<see cref="PlayerSearch.OnClientLost"/>). A client that resumes the session finds the search ended. The SDK
+        /// runs this on a session's end too, after <see cref="OnOwnerSessionEnded"/>.
+        /// </summary>
+        protected override void OnClientConnectivityStatusChanged()
+        {
+            base.OnClientConnectivityStatusChanged();
+            if (Model.IsClientConnected || !_search.OnClientLost())
+                return;
+            _log.Info("The client's connection closed during the co-op search; leaving the queue");
+            CancelTicket();
         }
 
         #endregion

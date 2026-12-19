@@ -1,0 +1,15 @@
+# Helm values for the bots in the Develop environment (every-snakes-brush-quickly), which `metaplay deploy botclient`
+# reads through the environment's botclientValuesFile in metaplay-project.yaml.
+botclients:
+  # One pod of nine bots. The chart passes botsPerPod to the bots as Bot:MaxBots, in an options file it loads after
+  # the files below, so the number of bots is set here and not in the bots' own runtime options.
+  replicas: 1
+  botsPerPod: 9
+  # The bots' runtime options: the base, then the cloud's (Backend/BotClient/Config).
+  configFiles:
+    - ./Config/Options.base.yaml
+    - ./Config/Options.cloud.yaml
+  # No session length from the chart, which would override the bots' own (Bot:ExpectedSessionDuration in
+  # Options.base.yaml). The CLI's default is 20 seconds, and a bot whose session ends leaves its battle: its partner
+  # would see the card it raised, and nothing played.
+  botSessionDuration: null

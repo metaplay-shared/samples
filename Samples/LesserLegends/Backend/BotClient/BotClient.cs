@@ -121,6 +121,9 @@ namespace Game.BotClient
         DateTime  _searchAgainAt;
         /// <summary>Until when the bot stays in port, after its session started or its last battle ended (<see cref="BotPlayOptions.MinPortIdle"/>).</summary>
         DateTime  _inPortUntil;
+        /// <summary>When the bot ends its session, at its next chance between battles (<see cref="BotPlayOptions.SessionLength"/>).</summary>
+        DateTime  _sessionEndsAt = DateTime.MaxValue;
+        bool      _ending;
         /// <summary>The request id of the next intent. It counts up for the bot's whole session.</summary>
         int  _nextRequestId = 1;
         int  _battlesFinished;
@@ -177,6 +180,7 @@ namespace Game.BotClient
             State       = BotClientState.Main;
             _searching  = false;
             StayInPort();
+            _sessionEndsAt = DateTime.UtcNow + Options.SessionLength * (0.5 + _rnd.NextDouble());
 
             return Task.CompletedTask;
         }
@@ -218,6 +222,19 @@ namespace Game.BotClient
                 return;
             }
             _inQueue = false;
+            // Between battles and out of the queue: the one time the bot may end its session without leaving a partner. A
+            // bot holding a place gives it up first, for another to take it at once.
+            if (now >= _sessionEndsAt)
+            {
+                if (!_ending)
+                {
+                    _ending = true;
+                    WaitingDesk.Leave(this);
+                    _log.Info("Ending the session between battles, after {Battles} battles", _battlesFinished);
+                    RequestShutdown();
+                }
+                return;
+            }
             if (now < _searchAgainAt)
                 return;
 
@@ -323,14 +340,17 @@ namespace Game.BotClient
         DateTime? _decideAt;
 
         /// <summary>
-        /// How long the bot takes over its next decision: a time between the options' two, picked evenly, and at most a
-        /// quarter of the time left before the battle's deadline. However many decisions a turn takes, the bot makes them
-        /// all before the deadline, at which the host would play its hero out.
+        /// How long the bot takes over its next decision for the seat: a time between the options' two, picked evenly, or
+        /// <see cref="BotPlayOptions.CardStepThink"/> for a step of a card the seat has started, and at most a quarter of
+        /// the time left before the battle's deadline. However many decisions a turn takes, the bot makes them all before
+        /// the deadline, at which the host would play its hero out.
         /// </summary>
-        TimeSpan ThinkTime(BattleModel battle)
+        TimeSpan ThinkTime(BattleModel battle, int seat)
         {
             BotPlayOptions options = Options;
-            double         think   = Between(options.MinThink, options.MaxThink).TotalSeconds;
+            double         think   = battle.Heroes[seat].HasActiveCard
+                ? options.CardStepThink.TotalSeconds
+                : Between(options.MinThink, options.MaxThink).TotalSeconds;
             if (battle.Pacing.DeadlineAt is MetaTime deadline)
                 think = Math.Min(think, Math.Max(0, (deadline - battle.CurrentTime).ToSecondsDouble()) / 4);
             return TimeSpan.FromSeconds(think);
@@ -371,10 +391,11 @@ namespace Game.BotClient
             {
                 if (!Sidekick.IsWaitingFor(battle, mine))
                     continue;
+                WatchWait(context, battle, mine);
                 // The battle waits for the bot: it thinks first, then chooses from the battle as it is by then, and shows a
                 // partner what it chose before it sends it.
                 DateTime now = DateTime.UtcNow;
-                _decideAt ??= now + ThinkTime(battle);
+                _decideAt ??= now + ThinkTime(battle, mine);
                 if (now < _decideAt.Value)
                     return;
                 BattleIntent intent = Sidekick.Choose(battle, mine);
@@ -382,10 +403,37 @@ namespace Game.BotClient
                     return;
                 _decideAt = null;
                 _announcedFor = null;
+                _waitWatch = null;
                 context.SendIntent(intent, mine, _nextRequestId++);
                 return;
             }
             _decideAt = null;
+        }
+
+        /// <summary>
+        /// Since when the battle has waited for the bot's seat without the bot sending an intent, and whether that was
+        /// warned about: the battle, the seat and its action count, so a new decision starts a new watch.
+        /// </summary>
+        (EntityId Battle, int Seat, int ActionCount, DateTime Since, bool Warned)? _waitWatch;
+
+        /// <summary>
+        /// Warn when the battle has waited for the bot longer than its longest think time and a margin, with what the bot
+        /// is waiting on: no decision should take that long, so the warning marks a stall to look into.
+        /// </summary>
+        void WatchWait(BotBattleClientContext context, BattleModel battle, int seat)
+        {
+            DateTime now = DateTime.UtcNow;
+            if (_waitWatch is not { } watch || watch.Battle != battle.EntityId || watch.Seat != seat || watch.ActionCount != battle.ActionCount)
+            {
+                _waitWatch = (battle.EntityId, seat, battle.ActionCount, now, false);
+                return;
+            }
+            TimeSpan limit = Options.MaxThink + AnnounceLead + TimeSpan.FromSeconds(15);
+            if (watch.Warned || now - watch.Since < limit)
+                return;
+            _waitWatch = watch with { Warned = true };
+            _log.Warning("Battle {Battle} has waited {Seconds:0}s for seat {Seat} at action {ActionCount}: waiting on {WaitState}, deciding at {DecideAt}, announced {Announced}",
+                battle.EntityId, (now - watch.Since).TotalSeconds, seat, battle.ActionCount, context.WaitState, _decideAt, _announcedFor.HasValue);
         }
 
         /// <summary>How long the bot shows its partner what it is about to do before it does it.</summary>

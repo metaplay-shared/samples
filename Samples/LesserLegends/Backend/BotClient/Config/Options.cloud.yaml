@@ -1,0 +1,5 @@
+# Runtime options for the bots in a cloud environment, over Options.base.yaml: Backend/Deployments/quickly-botclients.yaml
+# lists both files. The bots play there as serve.py's do, for people to play with.
+BotPlay:
+  # One bot always waits in the co-op queue for a player, and the others play solo battles.
+  KeepOneWaiting: true

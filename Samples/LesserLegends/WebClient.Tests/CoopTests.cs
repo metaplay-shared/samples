@@ -423,6 +423,37 @@ public class CoopTests : LegendsPageTest
     }
 
     /// <summary>
+    /// A player whose connection closes while searching leaves the queue, although the server keeps their session for a
+    /// resume: B searches and closes the game, A then searches in the same lane, and A's battle is formed with the
+    /// sidekick after the fill wait. Paired with B, A would wait in a battle for a player who is not there.
+    /// </summary>
+    [Test]
+    public async Task APlayerWhoClosesTheGameWhileSearching_IsNotPaired()
+    {
+        IPage a = Page;
+        IPage b = await NewPlayerPageAsync();
+        string url = GameUrlWith($"speed=0.1&{CoopLane.NewQuery()}");
+        await Task.WhenAll(OpenHomeAsync(a, url), OpenHomeAsync(b, url));
+        await WatchSearchAsync(a);
+
+        TestState battle;
+        using (await CoopQueue.TakeAsync())
+        {
+            await b.GetByTestId("play-coop").ClickAsync();
+            await ExpectTestStateAsync(b, s => s.Matchmaking == "Queued", "B's search", CancelWithinMs);
+            await b.CloseAsync();
+            // The server hears of the closed connection within milliseconds on this machine. The second gives it time to
+            // take B's ticket out, so that a failure here means it was not taken out, not that A searched first.
+            await Task.Delay(1000);
+            await a.GetByTestId("play-coop").ClickAsync();
+            battle = await ExpectTestStateAsync(a, s => s.Screen == "battle" && s.MySeat >= 0, "A's battle", FillTimeout);
+        }
+        Assert.That(battle.SeatStatus![1 - battle.MySeat!.Value], Is.EqualTo("sidekick"), "A was paired with B, whose connection had closed");
+        SearchSeen seen = await SearchSeenAsync(a);
+        Assert.That(seen.Partner, Is.EqualTo("sidekick"));
+    }
+
+    /// <summary>
     /// What a lone player sees: the countdown, the sidekick revealed as the partner, and the sidekick's pings in the battle.
     /// When the queue forms the battle is proven by MatchQueueTests; this test waits out the fill wait only because a
     /// lone player in the queue gets the sidekick no sooner.

@@ -2,6 +2,7 @@
 Bot:
   MaxBots:                  1
   SpawnRate:                10
-  # Long enough for a few battles at a person's pace (BotPlay): a bot whose session ends leaves its battle.
-  ExpectedSessionDuration:  00:30:00
+  # The SDK ends a bot's session at this, wherever the bot is, and a bot whose session ends leaves its battle. The bots
+  # end their sessions themselves, between battles (BotPlay:SessionLength), so this is only a backstop.
+  ExpectedSessionDuration:  7.00:00:00
   #ForceConflictingPlayerId: true

@@ -26,11 +26,27 @@ The game server and the web client deploy separately: the server image does not 
 metaplay build image
 metaplay deploy server <environment> <image>
 
+metaplay deploy botclient <environment> <image tag>   # the bots, from the server's image
+
 rm -rf WebClient/bin/Release/net10.0-browser/publish   # a publish never deletes files
 dotnet publish WebClient -c Release
 metaplay deploy webclient <environment>
 metaplay deploy webclient <environment> --dry-run   # what would be uploaded, with which headers
 ```
+
+**The bots in the cloud** are one pod of nine, playing as `serve.py`'s do: one always waits in the co-op queue for a
+player. `Backend/Deployments/quickly-botclients.yaml`, the Develop environment's `botclientValuesFile` in
+`metaplay-project.yaml`, sets them up:
+
+- **The number of bots** is the chart's `botsPerPod`. The chart passes it to the bots as `Bot:MaxBots`, in an options
+  file it loads after the bots' own, so a `MaxBots` in `Backend/BotClient/Config` does not reach the cloud.
+- **The session length** is the bots' own: a bot ends its session after about `BotPlay:SessionLength`, once its
+  battle is over and it is out of the co-op queue, so it never leaves a partner mid-battle. The SDK's
+  `Bot:ExpectedSessionDuration` ends a session wherever the bot is, so `Options.base.yaml` sets it to a week, as a
+  backstop. The values file clears the chart's `botSessionDuration`, which the CLI sets to 20 seconds and which would
+  override that week.
+- **How they play** is `Backend/BotClient/Config/Options.cloud.yaml`, which the values file loads over
+  `Options.base.yaml`. It is in the server image, so a change to it takes an image build and a deploy of the bots.
 
 `metaplay deploy webclient` uploads the published client to the environment's CDN and prints the URL it is served
 at. The `webClients` entry in `metaplay-project.yaml` says what is uploaded, with the SDK's `blazor` preset
